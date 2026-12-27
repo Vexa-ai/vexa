@@ -1,12 +1,13 @@
-# Make a stable version public: move the moving image tags to it and publish its GitHub release.
+# Make a stable version public: publish its GitHub release, and move the image tags that follow it.
 # Dispatched by a maintainer after release-images.yml built the version and a person has used it.
 #
 #   checks       the full run, security and sign-off are green on the tagged commit
 #   witness      a person's signed account of using this version is on main
 #                (shared/docs/releases/<version>/witness.json)
 #   candidate    the published images pass release-candidate.yml again
-#   publish      waits for the owner's approval (environment release-promote), then moves :v012 to the
-#                version's own digests and reads them back
+#   publish      waits for the owner's approval (environment release-promote), then reads the version's own
+#                digests back. Only a 0.12 version moves :v012: compose files of 0.12 name their bot by that
+#                tag, so a later version there would put a new bot under old services
 #   release      publishes the draft that release-images.yml made, and starts release-verify.yml on the tag
 #
 # The way back: dispatch it with a version that is already out, and the public tags return to that version's
@@ -184,7 +185,7 @@ jobs:
               --repository "$image" \
               --source-tag "$VERSION" \
               --target-tag "$target" \
-              "${unchanged[@]}"
+              ${unchanged[@]+"${unchanged[@]}"}
           }
 
           # The repositories a frozen map names, under the names it was frozen with (the
@@ -199,9 +200,19 @@ jobs:
             exit 1
           fi
 
-          for img in $images; do
-            move "$img" v012
-          done
+          # :v012 belongs to the 0.12 line and stays there when a later version is published.
+          case "$VERSION" in
+            v0.12.*)
+              READBACK_TAG=v012
+              for img in $images; do
+                move "$img" v012
+              done
+              ;;
+            *)
+              READBACK_TAG="$VERSION"
+              echo "· :v012 untouched ($VERSION is not a 0.12 version)"
+              ;;
+          esac
           if [ "$PROMOTE_LATEST" = "true" ]; then
             for img in $images; do
               if [ "$img" = "vexaai/vexa-bot" ]; then
@@ -222,7 +233,7 @@ jobs:
           MAP_PLATFORMS="$(jq '[.images[].platforms | length] | add' "$MAP_FILE")"
           node shared/checks/release/registry-candidate-validate.mjs \
             --candidate-map "$MAP_FILE" \
-            --tag v012 \
+            --tag "$READBACK_TAG" \
             --expected-map-stable-tag "$VERSION" \
             --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
             --expected-top-descriptors "$MAP_TOP" \

@@ -56,8 +56,8 @@ One version tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases the images and the GitHub r
 3. **A person uses the release** in a real meeting and signs for what they saw, in
    `shared/docs/releases/<version>/witness.json`.
 4. **`release-publish`** is started by a maintainer. It needs the checks, the witness and a new pass of
-   `release-candidate`, then waits for the owner's approval. It moves the public image tag `v012`, moves `latest` only
-   when asked to, and publishes the draft. It never moves `vexa-bot:latest` or a `dev` tag.
+   `release-candidate`, then waits for the owner's approval. It publishes the draft and moves `latest` only when
+   asked to. The image tag `v012` stays on the 0.12 line. It never moves `vexa-bot:latest` or a `dev` tag.
 5. **`release-verify`** checks the published release once more, takes a stable one without its witness or its checks
    back to draft, and attaches the source archive with signed provenance. It also checks every day that `latest`
    is not left behind.

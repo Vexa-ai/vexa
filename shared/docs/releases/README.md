@@ -9,7 +9,7 @@ tagged. `v0.12.23/candidate-images.bootstrap.json` is that release's map as firs
 
 ## The two-phase release flow (enforced)
 
-Building and publishing are **separate acts**: neither the public tag `:v012` moves nor the GitHub release
+Building and publishing are **separate acts**: neither a public tag moves nor the GitHub release
 of a stable version goes public before the witness pass is signed.
 
 0. **Version-bump (before you tag)** — `node shared/checks/release/version.mjs set X.Y.Z` writes the root
@@ -146,9 +146,9 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
 3. **Publish** — dispatch `release-publish` with `version: vX.Y.Z`. Three things run first: `checks` (gates,
    security and sign-off green on the tagged commit), `witness` (the receipt on `main` is complete and names
    this version) and `candidate` (the published images pass again). Then it pauses on the
-   **`release-promote` Environment** for the owner's approval. On approval `:v012` moves (`:latest` only with
-   `promote_latest`), the draft release is published, and `release-verify` starts: it takes the release back to
-   draft if the witness or the checks are missing, and attaches the source archive with its provenance.
+   **`release-promote` Environment** for the owner's approval. On approval the draft release is
+   published. `:latest` moves only with `promote_latest`, `:v012` only for a 0.12 version. Then `release-verify` starts:
+   it takes the release back to draft if the witness or the checks are missing, and attaches the source archive with its provenance.
 
    **To go back**, dispatch it with a version that is already out, for example `v0.12.28`: after the same
    approval `:v012` returns to that version's digests. v0.12.18, v0.12.23, v0.12.27 and v0.12.28 were

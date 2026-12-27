@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { guardTree } from "../../tests/test-tree.mjs";
 
@@ -345,4 +345,27 @@ test("the freeze build hands off to release-candidate, and moves no public tag",
   assert.match(imagesYaml, /uses: \.\/\.github\/workflows\/release-candidate\.yml/);
   assert.doesNotMatch(imagesYaml, /registry-manifest-alias\.mjs/);
   assert.doesNotMatch(candidateYaml, /registry-manifest-alias\.mjs/);
+});
+
+test("only a 0.12 version moves :v012, and a later one is read back under its own tag", (t) => {
+  const body = extractRunBlock(publishYaml, "Manifest-preserving promotion and exact readback");
+  const dir = mkdtempSync(join(tmpdir(), "release-publish-tags-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const calls = join(dir, "calls");
+  writeFileSync(join(dir, "node"), `#!/bin/sh\necho "$@" >> "${calls}"\n`, { mode: 0o755 });
+  const publish = (version, latest) => {
+    mkdirSync(join(dir, "shared/docs/releases", version), { recursive: true });
+    writeFileSync(join(dir, "shared/docs/releases", version, "candidate-images.json"),
+      JSON.stringify({ images: { "vexaai/vexa-bot": { platforms: ["a"] }, "vexaai/vexa-lite": { platforms: ["a", "b"] } } }));
+    writeFileSync(calls, "");
+    // the version stands in the place of a reviewed one
+    const run = spawnSync("bash", ["-c", body.replace("v0.12.18)", `${version})`)], { cwd: dir, encoding: "utf8",
+      env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`, VERSION: version, PROMOTE_LATEST: String(latest), PROMOTE_REPOSITORY: "all" } });
+    assert.equal(run.status, 0, run.stderr);
+    const said = readFileSync(calls, "utf8");
+    return { moved: [...said.matchAll(/--repository (\S+) .*--target-tag (\S+)/g)].map((m) => `${m[1]}:${m[2]}`), read: /validate\.mjs .*--tag (\S+)/.exec(said)?.[1] };
+  };
+  assert.deepEqual(publish("v0.12.18", false), { moved: ["vexaai/vexa-bot:v012", "vexaai/vexa-lite:v012"], read: "v012" });
+  assert.deepEqual(publish("v1.2.3", false), { moved: [], read: "v1.2.3" });
+  assert.deepEqual(publish("v1.2.3", true), { moved: ["vexaai/vexa-lite:latest"], read: "v1.2.3" });
 });
