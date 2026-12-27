@@ -127,8 +127,8 @@ meeting-api writes recordings over S3 to the bucket configured by `MINIO_*`
 ([Configuration](/configuration#database-&-storage)), or to
 [Azure Blob Storage](/configuration#recordings-in-azure-blob-storage) or
 [Google Cloud Storage](/configuration#recordings-in-google-cloud-storage); clients only ever receive the bytes through the
-API above. On a self-host that's infrastructure you control; a no-egress deployment keeps recordings
-entirely in-VPC.
+API above. On a self-host that's infrastructure you control; with object storage inside your network, the recordings
+stay there.
 
 Lite and Compose run that S3 store themselves: versitygw, whose POSIX backend keeps each object as a
 plain file. The volume holds the bucket as a directory:

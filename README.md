@@ -35,8 +35,8 @@ a token from vexa.ai, the quicker way to try it, the sound goes to
 our hosted speech service, which uses Cloudflare Workers AI.
 `TRANSCRIPTION_SERVICE_URL` decides which; it is empty until you set it.
 
-1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Zoom's transcript not yet shown
-   with this release, Jitsi tried live with synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
+1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Zoom's sound and transcript not yet
+   shown with this release, Jitsi tried live with synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
    genuinely hard part — a "chat with your docs" tool starts *after* a transcript exists. Vexa
    produces it.
 
@@ -236,7 +236,7 @@ Companion** on the axes they structurally can't move:
 | Speech-to-text | Vendor-hosted, fixed | **Bring your own** — the bundled GPU or CPU unit, or any compatible service |
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
-| Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (Zoom's transcript not yet shown with this release; + Jitsi, tried with synthetic speakers only) |
+| Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (Zoom's sound and transcript not yet shown with this release; + Jitsi, tried with synthetic speakers only) |
 | Data control | Transits the vendor's cloud | **Recordings and transcripts on your servers**; the sound goes only to the meeting platform and the speech service you set, unless you send it elsewhere |
 | Extensibility | Closed black box | Open source, API-first |
 
@@ -291,7 +291,7 @@ at `/mcp` for agent clients ([docs](https://docs.vexa.ai/vexa-mcp)). Full refere
 While a bot is in a meeting, `PUT /bots/{…}/config` changes its transcription language, `POST /bots/{…}/speak` says a
 text aloud (a bot started with `voice_agent_enabled`, on a deployment with a text-to-speech service; not yet heard
 in a live meeting with this release), `POST /bots/{…}/chat` writes to the meeting chat on Google Meet, Jitsi, Teams and Zoom
-(experimental; not yet seen in a live Google Meet), and `/ws` streams
+(experimental; not yet seen in a live Google Meet, Teams or Zoom meeting), and `/ws` streams
 transcripts, meeting status and chat. See [Interactive bots](https://docs.vexa.ai/interactive-bots).
 
 ---
@@ -316,7 +316,7 @@ Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roa
 | WebSocket: transcript, meeting status and chat on one socket | ✅ Available ([guide](https://docs.vexa.ai/how-to/stream-transcript)) |
 | At-rest encryption (transcripts · recordings) | 🔵 Planned |
 | Change a running bot's transcription language | ✅ Available |
-| Send to the meeting chat (Google Meet, Jitsi, Teams, Zoom) | 🆕 Experimental; not yet witnessed in a live Google Meet |
+| Send to the meeting chat (Google Meet, Jitsi, Teams, Zoom) | 🆕 Experimental; not yet witnessed in a live Google Meet, Teams or Zoom meeting |
 | Speak in the meeting (Meet, Teams, Zoom, Jitsi) | 🆕 Served ([guide](https://docs.vexa.ai/interactive-bots)); not yet heard in a live meeting with this release |
 
 ✅ Production · 🟡 In progress · 🔵 Planned
