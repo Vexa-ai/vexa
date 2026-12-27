@@ -106,7 +106,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
                             FROM (SELECT public.b2_json(n.body) AS b, m.place FROM public.record_head h JOIN public.node n ON n.id = h.node, LATERAL (SELECT public.core_place_made(n.id) AS place OFFSET 0) m
                                     WHERE h.kind = 'Setup' AND EXISTS (SELECT 1 FROM fresh) AND public.core_may_see(n.id)
                                       AND m.place IN (SELECT u.place FROM public.core_places_up(public.core_place_now()) u) OFFSET 0) x, public.core_release_setup_names(x.b) s
-                           WHERE x.b->>'name' IS DISTINCT FROM pkg),
+                           WHERE x.b->>'name' IS DISTINCT FROM pkg
+                          UNION   -- what a package's Setup listed once and no longer does, kept at each landing
+                          SELECT r.package, r.scope = public.core_place_now(), r.sort, r.name
+                            FROM public.landed_name r JOIN public.landed l ON l.scope = r.scope AND l.name = r.package
+                           WHERE EXISTS (SELECT 1 FROM fresh) AND r.package IS DISTINCT FROM pkg AND public.core_may_see(l.setup)
+                             AND r.scope IN (SELECT u.place FROM public.core_places_up(public.core_place_now()) u)),
   live AS MATERIALIZED (SELECT l.name AS of, ARRAY(SELECT s.sort || ' ' || s.name FROM public.core_release_setup_names(public.b2_json(n.body)) s) AS lists FROM public.landed l JOIN public.node n ON n.id = l.setup
                          WHERE l.scope = public.core_place_now() AND EXISTS (SELECT 1 FROM fresh) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = l.setup)),
   held AS MATERIALIZED (SELECT s.of, s.sort, s.name, coalesce(s.here AND s.sort || ' ' || s.name <> ALL (l.lists), false) AS given_up FROM fresh f JOIN setups s USING (sort, name) LEFT JOIN live l ON l.of = s.of)

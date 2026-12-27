@@ -9,6 +9,7 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `erase_stopped_first.py`: an erase stops the person before the broker is told to end what is theirs, and takes the stop back when the broker refuses
 - `erase_holds.py`: an erase that has begun to end things outside ends erased, also when its transaction dies after the outside step
 - `erase_landing.py`: a setup in force does not stop the erase of its maker; for others it stays in force
+- `erase_landed_name.py`: an erase takes the kept names of the landings it removes, and no others
 - `erase_kept.py`: what a package keeps for its books stays, with no link to the person who deleted themselves
 - `erase_keeps_no_permission.py`: no package keeps a permission, a connection or a credential of a person who deleted themselves
 - `erase_sign_in.py`: a person's own delete takes their sign-in record and their budget

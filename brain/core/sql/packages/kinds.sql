@@ -50,15 +50,29 @@ CREATE TABLE landed_kind (
   PRIMARY KEY (scope, kname)
 );
 CREATE INDEX landed_kind_kname ON landed_kind (kname);
+-- Every Kind and tool name that a Setup of a package landed in a scope ever listed: what a package gave up is known when it keeps one
+-- Setup for all its versions. A row counts only while the package's row in landed stands (core_release_taken joins the two)
+CREATE TABLE landed_name (
+  scope   uuid NOT NULL,
+  package text NOT NULL,
+  sort    text NOT NULL CHECK (sort IN ('Kind', 'tool')),
+  name    text NOT NULL,
+  PRIMARY KEY (scope, package, sort, name)
+);
+CREATE INDEX landed_name_name ON landed_name (sort, name);
 -- A caller sees a landing on "all", or on a scope it may see. Callers never write these tables; the functions below run as the owner.
-GRANT SELECT ON landed, landed_kind TO core_app;
+GRANT SELECT ON landed, landed_kind, landed_name TO core_app;
 ALTER TABLE landed ENABLE ROW LEVEL SECURITY;
 ALTER TABLE landed FORCE ROW LEVEL SECURITY;
 ALTER TABLE landed_kind ENABLE ROW LEVEL SECURITY;
 ALTER TABLE landed_kind FORCE ROW LEVEL SECURITY;
+ALTER TABLE landed_name ENABLE ROW LEVEL SECURITY;
+ALTER TABLE landed_name FORCE ROW LEVEL SECURITY;
 CREATE POLICY landed_see ON landed FOR SELECT
   USING (scope = '00000000-0000-0000-0000-000000000001' OR public.core_may_see(scope));
 CREATE POLICY landed_kind_see ON landed_kind FOR SELECT
+  USING (scope = '00000000-0000-0000-0000-000000000001' OR public.core_may_see(scope));
+CREATE POLICY landed_name_see ON landed_name FOR SELECT
   USING (scope = '00000000-0000-0000-0000-000000000001' OR public.core_may_see(scope));
 
 -- ---- Does a body fit its kind
@@ -410,6 +424,9 @@ BEGIN
   END LOOP;
   INSERT INTO public.landed (scope, name, setup, version, by) VALUES (sc, nm, st, v, public.core_caller())
     ON CONFLICT (scope, name) DO UPDATE SET setup = EXCLUDED.setup, version = EXCLUDED.version, by = EXCLUDED.by, at = now();
+  INSERT INTO public.landed_name (scope, package, sort, name)
+    SELECT sc, nm, s.sort, s.name FROM public.core_release_setup_names(sb) s WHERE sb->>'kind' = 'Setup'
+    ON CONFLICT DO NOTHING;
 END$$;
 
 CREATE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$

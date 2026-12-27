@@ -84,6 +84,10 @@ C.add("3 one group's package gives it up", ask(rel("Mine", "Bee", "2.0.0"), me=m
 why = ask(rel("Next", "Fish", "1.0.0"), look=True, me=other, at=H); C.add("3 in the other group it is still held", "is already Yours's" in why, why)
 C.add("3 and in the first another package of the group takes it", ask(rel("Next", "Fish", "1.0.0"), me=maker, at=G) == "", ask(rel("Next", "Fish", "1.0.0"), look=True, me=maker, at=G))
 
+gear = "a setup of Toolbox has the tool new_gear"
+C.add("3 a tool given up above", ask(rel("Toolbox", "Gear", "1.0.0")) == "" and ask(rel("Toolbox", "Cog", "2.0.0")) == "")
+why = ask(rel("Mine", "Gear", "2.5.0"), look=True, me=maker, at=G); C.add("3 is not taken by a group's package", gear in why, why)
+
 # ---- 4
 C.add("4 the package drops the collection too", ask(rel("People", "Other", "5.0.0", box=False)) == "" and w.one("SELECT reason FROM node_end WHERE node = %s", (box,)) == "retired")
 C.add("4 the records are there, and whoever read them reads them", state() == was)
@@ -118,4 +122,8 @@ def uses(r, **what):
         if x["body"]["kind"] == "PackageRelease": x["body"]["uses"] = what
     return r
 why = ask(uses(rel("People", "Other", "12.0.0"), Crm="^5.0"), rel("Crm", "Human", "5.0.0")); C.add("6 the one that gives it up uses the one that takes it, and stands first", why == "" and holder() == [("Crm", False)] and state() == was, why)
+subset = w.one("""SELECT count(*) FROM landed_name r WHERE NOT EXISTS (
+    SELECT 1 FROM record_head h JOIN node n ON n.id = h.node, core_release_setup_names(b2_json(n.body)) s
+     WHERE h.kind = 'Setup' AND b2_json(n.body)->>'name' = r.package AND core_place_made(n.id) = r.scope AND s.sort = r.sort AND s.name = r.name)""")
+C.add("the names kept beside landed are a part of what the Setups say, one Setup a version" if not w.one("SELECT core_one_setup()") else "the names kept beside landed (one Setup kept)", w.one("SELECT core_one_setup()") or subset == 0, subset)
 finish("name_passes", C, "a kind or a tool passes to another package once the first has given it up")
