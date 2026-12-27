@@ -17,7 +17,7 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
-    ('one_setup', 'false'::jsonb) $$;
+    ('one_setup', 'true'::jsonb) $$;
 
 -- every core setting: (key, value set, default)
 CREATE FUNCTION core_settings() RETURNS TABLE (key text, value jsonb, fallback jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
