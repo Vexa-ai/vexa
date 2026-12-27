@@ -22,6 +22,7 @@ from core.api.tools import declared_tools
 from core.api.tools import generic_tools
 from core.api.tools import input_keys
 from core.api.tools import offer as tools_offer
+from core.api.tools import operator_records
 from core.api.tools import problems
 from core.api.tools import reads
 from core.api.tools import session as tools_session
@@ -585,7 +586,7 @@ def sent_by_caller(args, sch, calls):
 def step_limits(me, ops, args, vouched, tool_id="", sch=None, calls=None, open_ids=(), own=(), owned=()):
     """a declared tool's step touches only what the same call creates and the ids the caller sent; never a grant, membership or
     landing link, a consent fact, the caller's own identity node (but a link to or from it of a kind >= 100, not landing) or an
-    operator-vouched node; a fixed id the author wrote only when
+    operator-vouched node (operator_records.py: not a plain record of a person who is a member of the operator's group); a fixed id the author wrote only when
     the tool itself is vouched by the operator at its current revision, or as files_in_own_box says; so is the place a step names. own: the ids own_keyed filled, not counted
     as sent: each only as the dst of an `in` link whose src this call made, refused anywhere else. owned: the ids own_tool_node
     filled ($own), not counted as sent: each only as the id of an end, unend or edit. existing: only "unend", on a keyed create
@@ -603,9 +604,8 @@ def step_limits(me, ops, args, vouched, tool_id="", sch=None, calls=None, open_i
         step_ids(me, i, a, op, made, sent, own, owned, vouched, bad, ids)
         if op == "node" and isinstance(a.get("as"), str): made[a["as"]] = made.get(a["as"], True) and not a.get("existing") and a.get("key") not in pressed
     if ids and not vouched:                                          # a vouched tool is the operator's own: its fixed targets stand
-        with transaction.tx(me) as c:
-            vv = {str(r[0]) for r in c.execute("SELECT n.id FROM node n WHERE n.id = ANY (%s::uuid[]) AND core_operator_member(n.by)", ([v for _, v in ids],)).fetchall()}
-        bad += ["step %d: an operator-vouched node" % i for i, v in ids if v in vv]
+        shut = operator_records.closed(me, {v for _, v in ids})
+        bad += ["step %d: an operator-vouched node" % i for i, v in ids if v in shut]
     return bad
 
 
