@@ -90,4 +90,21 @@ for i, (name, back, one, who) in enumerate(FILLS):
     gone = left_of(taken)
     numbers[name] = {"taken": len(taken), "longest_call_s": round(longest, 3), "ended": ended, "errors": errors[:2]}
     C.add("%s: no row of the erased comes back" % name, taken and not gone and ended, [gone, numbers[name]])
+# rows written beside the fills: an erased person's automation keeps its schedule (run_due), and a use of a consent noted while its
+# person is being erased (consent_used). The person's own id is asked too: only the tables in KEEP may hold it, each for its reason.
+TOMB = "the erased person stays as one record, its tombstone: the rows every record has"
+KEEP = {t: TOMB for t in ("node.id", "node.by", "link.src", "link.dst", "link.by", "link_grant.src", "link_grant.dst", "link_grant.by",
+                          "core_creator.node", "core_creator.holder", "fact.node", "fact.by", "node_hand.node", "node_hand.by", "node_head.node",
+                          "search_idx.key", "search_idx.node", "search_doc.node", "search_doc.keys", "sort_key.key", "sort_key.node",
+                          "change_in.node", "node_now.node", "node_now.first_by")}
+X = person(w, 900, "Xa"); auto = new(w, X, {"kind": "Automation", "name": "every hour"})
+w.su.execute("INSERT INTO run_due (automation, schedule, since) VALUES (%s, '{\"every\": 3600}', now())", (auto,))
+e = app_conn(w.db); e.execute("BEGIN"); e.execute("SELECT set_config('core.caller', %s, true)", (X,))
+e.execute("SELECT core_erase_self('fills-erase:people')")
+w.su.execute("INSERT INTO consent_used (who, consent, at) VALUES (%s, 1, now()) ON CONFLICT DO NOTHING", (X,))
+e.execute("COMMIT"); e.close(); drained()
+gone = left_of([auto])
+C.add("an erased person's automation leaves no row, its schedule included", not gone, gone)
+own = [r for r in left_of([X]) if r.split(":")[0] not in KEEP]
+C.add("the erased person's own id stays only where a table keeps it by name", not own, [own, sorted(KEEP)])
 finish("fills_erase", C, "every fill beside an erase held open %s s puts back no row of what it took" % HOLD, numbers)
