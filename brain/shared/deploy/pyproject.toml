@@ -12,6 +12,8 @@ dependencies = [
     "psycopg-pool==3.3.3",
     "cryptography==51.0.1",
     "Pillow==13.0.0",
+    # the installer checks a package's Connection with it, and ./brain packages runs the installer in this image
+    "jsonschema==4.26.0",
 ]
 
 [tool.uv]

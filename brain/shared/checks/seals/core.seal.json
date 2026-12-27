@@ -1433,7 +1433,7 @@
   "shared/contracts/worker.v1/worker.schema.json": "a5b80e7827d4113c422b6ddb7ed013b76f60aa4767e0636e23aacf7e336e6b4b",
   "shared/deploy/proofs/imagecheck.sh": "4c0a2cb6e463e6694d991700835baf0ccc8233a2b142e18de1662a7fc6a142dc",
   "shared/deploy/proofs/loadloop.py": "2a2080aaac201642188408524e5e038952ee33a8cb46c3de2724f9c8284d2834",
-  "shared/deploy/pyproject.toml": "72be8e4fcea7316f06e8c653b1393c130ce705f1800e066db075a3fde2494468",
+  "shared/deploy/pyproject.toml": "a0a8cb97e50abcd69842e046bb00a0e874890e1d0f6a6bb859e832a522a9f75f",
   "shared/deploy/run/README.md": "f43031eaa913c1d095bfa20c9aa6ef632ecdce0c305395d41a523bbdb7722e6e",
   "shared/deploy/run/entry": "7a808be61f1b653abb6beea2304f61276d467b19d625dd7bcf1b86ad5605f1ae",
   "shared/deploy/run/migrate": "9ed395e856c251e7df68b941aa7997d25077d01f6e25a096c185b1dfdd91a0f9",
@@ -1446,6 +1446,6 @@
   "shared/deploy/sql/worker-collections.sql": "1a0dc2ddc2e7d831c5fa4fca27ae6133396a9668a30cbe2bd04cd7d7739fb28c",
   "shared/deploy/stepup/README.md": "75eaea70144e26bc83fc68174d06f2d6f6a66aa1dd5033184be5e7f516fc0661",
   "shared/deploy/stepup/persons.json": "8360b9ab021fff385cd0cc716aa8ae01819e4b04a6cd0121f2c6187cace61674",
-  "shared/deploy/uv.lock": "e0d3f4a4edccbee1394e5bd47cc31b1157bf8bb62fad12d4bd49241a30f01250"
+  "shared/deploy/uv.lock": "6ec01470d83d9681a37e4083a08efedba20ebb5a84be713199487845a1dec44e"
  }
 }

@@ -6,4 +6,5 @@
 - [`run_tests.py`](run_tests.py): every test of the installer and of the open packages; a part of `shared/checks/check full`.
 
 It needs Python 3.10 or newer. For a package with a Connection it also needs jsonschema, at the version in
-[`core/api/requirements.txt`](../core/api/requirements.txt): `python3 -m pip install jsonschema==4.26.0`.
+[`core/api/requirements.txt`](../core/api/requirements.txt): `python3 -m pip install jsonschema==4.26.0`. The brain image has it, so
+`./brain packages` needs nothing more.
