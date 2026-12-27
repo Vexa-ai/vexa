@@ -613,7 +613,7 @@
   "shared/contracts/api.v1/golden/mcp-41-open-13-an-item-tool-called-with-an-entry-open-refused-409-f.json": "c22c8a8623a7a66cb266da76ac2690c784b71879f3d9b38b8031623ab85c6eb7",
   "shared/contracts/api.v1/mcp.schema.json": "1b93a6b0a1e322cc02336e9df9debcdf53b2e1f2417b34a74e6ece70fa4665e6",
   "shared/contracts/api.v1/release.keys.json": "2d273bbca45785c6433bf95e31f2dac7ae01402cd366c785d3335a1bc4007d1c",
-  "shared/contracts/api.v1/routes.schema.json": "9501cca101c058cb7498677654e4715fddf39ed191caecd8bc5aedc2d5defbca",
+  "shared/contracts/api.v1/routes.schema.json": "266f3177146e1883a79bef28c7973c49522bbd0c79d6a089154921df36a06172",
   "shared/contracts/api.v1/writes.schema.json": "f88139fd5328e64e0911025cedf63146b034179049da736916339e973ffa6ab9",
   "shared/contracts/automation.v1/README.md": "0aa448d44f60019ad3e17e373edf0cfe170bfd2ebcaba5564d29e4d698ac747c",
   "shared/contracts/automation.v1/automation.schema.json": "5097c9725025f1b878aab7cf7b767bb87ba307b42e5fd2832effed26956889ad",
