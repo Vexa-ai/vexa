@@ -49,6 +49,7 @@ reading/neighbours.sql
 reading/changes.sql
 reading/stream.sql
 work/queue.sql
+work/events.sql
 packages/tools.sql
 packages/release-read.sql
 packages/release-checks.sql
