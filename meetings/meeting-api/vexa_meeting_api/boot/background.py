@@ -15,7 +15,12 @@ from vexa_meeting_api.boot import loops_bots, loops_outbound, loops_transcript
 from vexa_meeting_api.boot.parts import BootParts, Pass
 from vexa_meeting_api.boot.settings import LoopSettings
 from vexa_meeting_api.events import webhooks
-from vexa_meeting_api.machinery.infra.single_flight import PgAdvisoryLock, run_single_flight, sweep_lock_key
+from vexa_meeting_api.machinery.infra.single_flight import (
+    AdvisoryLock,
+    PgAdvisoryLock,
+    run_single_flight,
+    sweep_lock_key,
+)
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -95,7 +100,9 @@ def attach_background_loops(parts: BootParts) -> None:
 
     @asynccontextmanager
     async def lifespan(_app):
-        tasks = _start(parts)
+        # Without Postgres there is one replica, and nothing to lock against.
+        lock = PgAdvisoryLock(parts.session_factory) if parts.session_factory is not None else None
+        tasks = _start(parts, lock)
         log.info("meeting-api background loops started: %s", [t.get_name() for t in tasks])
         try:
             yield
@@ -104,13 +111,15 @@ def attach_background_loops(parts: BootParts) -> None:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            if lock is not None:
+                await lock.close()
 
     parts.app.router.lifespan_context = lifespan
 
 
-def _start(parts: BootParts) -> list[asyncio.Task]:
+def _start(parts: BootParts, lock: Optional[AdvisoryLock]) -> list[asyncio.Task]:
     """One task per loop that has a pass here, plus one drain per system webhook target."""
-    guard = _single_flight(parts)
+    guard = _single_flight(lock)
     tasks = []
     for loop in LOOPS:
         one_pass = loop.make(parts)
@@ -148,10 +157,9 @@ async def _guarded(guard, name: str, one_pass: Pass) -> None:
         one_pass.skipped()
 
 
-def _single_flight(parts: BootParts):
-    """`guard(loop_name, body)`: run `body` unless another replica holds this loop's Postgres
-    advisory lock, and say whether it ran. Without Postgres there is one replica and it always runs."""
-    lock = PgAdvisoryLock(parts.session_factory) if parts.session_factory is not None else None
+def _single_flight(lock: Optional[AdvisoryLock]):
+    """`guard(loop_name, body)`: run `body` unless another replica holds this loop's advisory lock, and
+    say whether it ran. With no lock it always runs."""
 
     async def guard(loop_name: str, body: Pass) -> bool:
         return await run_single_flight(lock, sweep_lock_key(loop_name), body)
