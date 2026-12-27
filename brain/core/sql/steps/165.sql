@@ -6,7 +6,7 @@
 -- Access       nobody sees or changes anything they could not before: the tables have no policy and no grant. The application may call
 --              core_sight_mark_now, which gives a record's sight mark only to who may read it there, as a read of the facts does
 -- Way back     steps/165.undo.sql, after 153's: the triggers, functions and tables dropped. The rows are made again from the facts at any time
--- from_sql: bd084b36ee01e745
+-- from_sql: 401b6af81706c9c5
 -- compat_min: 56
 -- locks_shared: fact
 SET ROLE core_owner;
