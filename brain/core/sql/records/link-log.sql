@@ -195,7 +195,7 @@ $$;
 CREATE FUNCTION core_link_log_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE p public.link_log_fill; last xid8; fs public.fact[];
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   PERFORM public.core_link_log_pieces();
   INSERT INTO public.link_log_fill (name, upto) VALUES ('link_log', pg_snapshot_xmin(pg_current_snapshot())) ON CONFLICT (name) DO NOTHING;
   SELECT * INTO p FROM public.link_log_fill WHERE name = 'link_log' AND NOT done AND NOT stopped FOR UPDATE SKIP LOCKED;

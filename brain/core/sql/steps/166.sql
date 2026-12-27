@@ -5,7 +5,7 @@
 -- Access       nobody sees or changes anything they could not before: switched on, each reader answers from the rows what it answered from
 --              the facts; the application gains no right and no function
 -- Way back     the setting set off or deleted, at once; or steps/166.undo.sql, the functions as step 165 left them
--- from_sql: a130acdc3a6c177b
+-- from_sql: 7d3c063fc6e88635
 -- compat_min: 56
 SET ROLE core_owner;
 

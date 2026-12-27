@@ -6,7 +6,7 @@
 -- Access       nobody sees or changes anything they could not before: the tables have no policy and no grant. The application may call
 --              core_sight_mark_now, which gives a record's sight mark only to who may read it there, as a read of the facts does
 -- Way back     steps/165.undo.sql, after 153's: the triggers, functions and tables dropped. The rows are made again from the facts at any time
--- from_sql: a130acdc3a6c177b
+-- from_sql: 7d3c063fc6e88635
 -- compat_min: 56
 -- locks_shared: fact
 SET ROLE core_owner;
@@ -273,7 +273,7 @@ CREATE OR REPLACE FUNCTION core_rights_fill_more(lim int) RETURNS int LANGUAGE p
 DECLARE p public.rights_fill; fs public.fact[]; n int; want int := greatest(coalesce(lim, 500), 1);
 BEGIN
   IF public.core_rights_filled() THEN RETURN 0; END IF;   -- once done, a call reads one row and takes no lock
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF NOT EXISTS (SELECT 1 FROM public.rights_fill) THEN
     INSERT INTO public.rights_fill (name, upto) VALUES ('rights', pg_current_xact_id()) ON CONFLICT (name) DO NOTHING;
     INSERT INTO public.clock_place SELECT * FROM public.core_clock_place_rebuilt() ON CONFLICT (name) DO NOTHING;

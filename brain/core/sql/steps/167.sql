@@ -7,7 +7,7 @@
 -- Access       nobody sees or changes anything they could not before: the tables have no policy and no grant, the functions none either
 --              but core_fills, which answers one yes or no a fill
 -- Way back     the program of step 166, as it was: nothing it calls changed. The rows are made again from the halves at any time
--- from_sql: a76434822392c609
+-- from_sql: 7d3c063fc6e88635
 -- compat_min: 56
 -- locks_shared: fact
 SET ROLE core_owner;
@@ -198,7 +198,7 @@ $$;
 CREATE OR REPLACE FUNCTION core_link_log_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE p public.link_log_fill; last xid8; fs public.fact[];
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   PERFORM public.core_link_log_pieces();
   INSERT INTO public.link_log_fill (name, upto) VALUES ('link_log', pg_snapshot_xmin(pg_current_snapshot())) ON CONFLICT (name) DO NOTHING;
   SELECT * INTO p FROM public.link_log_fill WHERE name = 'link_log' AND NOT done AND NOT stopped FOR UPDATE SKIP LOCKED;

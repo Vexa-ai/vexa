@@ -252,6 +252,11 @@ BEGIN
   IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
   IF me = public.core_operator() THEN
     RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  -- the mark first, before any row is locked: a fill holds core_erasing in share mode to the end of its transaction, so the erase
+  -- waits for it with empty hands. The mark lets the guards through for this transaction: facts may go, a sum written below is
+  -- already in the counter, links end without the caller's rights and a landing goes with one of its ends; and a record may lose its
+  -- last change right until the links are deleted
+  INSERT INTO public.core_erasing (xid, person, last_change) VALUES (pg_current_xact_id(), me, true);
   PERFORM 1 FROM public.node WHERE id = me FOR NO KEY UPDATE;   -- one erase of a person at a time; what refers to the person goes on
   IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
   IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN
@@ -275,10 +280,6 @@ BEGIN
                     UNION ALL SELECT r.by, r.said, coalesce(r.ended, r.at) FROM public.run r WHERE r.automation = ANY (t) AND r.said IS NOT NULL
                     UNION ALL SELECT k.by, k.body, k.at FROM public.run_kept k WHERE (k.node = ANY (t) OR k.node = me) AND k.body->>'kind' <> 'run') f
    WHERE f.by <> me;
-
-  -- the guards let this transaction through: facts may go, a sum written below is already in the counter, links end without the caller's
-  -- rights and a landing goes with one of its ends; and a record may lose its last change right until the links are deleted
-  INSERT INTO public.core_erasing (xid, person, last_change) VALUES (pg_current_xact_id(), me, true);
 
   -- the nodes that go and are named as the writer of a row that stays: the text goes now, under a change right of the caller's that the
   -- delete of the links takes away again; the row itself is a tombstone
