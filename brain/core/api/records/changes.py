@@ -66,11 +66,20 @@ def part(caller, lo, after, upto, nodes, lim):
 
 
 def groups_touched(caller, w, after, scopes):
+    if w.get("pos"): return groups_touched_at(caller, w, after, scopes)
     """for the worker, one read whatever the number of groups -> (whether something that a group's package brought was changed in the window w,
     the ones of scopes that something happened in): core_groups_touched"""
     with transaction.tx(caller) as cn:
         r = cn.execute("SELECT changed, touched::text[] FROM core_groups_touched(%s::numeric, %s::numeric, %s, %s, %s::uuid[])",
                        (w["lo"], w["hi"], after, w.get("upto"), scopes)).fetchone()
+    return bool(r[0]), frozenset(r[1] or ())
+
+
+def groups_touched_at(caller, w, after, scopes):
+    """groups_touched over the positions (after, w's top]"""
+    with transaction.tx(caller) as cn:
+        r = cn.execute("SELECT changed, touched::text[] FROM core_groups_touched_at(%s, %s, %s::numeric, %s::uuid[])",
+                       (after, w["hi"], w.get("floor"), scopes)).fetchone()
     return bool(r[0]), frozenset(r[1] or ())
 
 
@@ -108,8 +117,63 @@ def _stream_cursor(caller, cur, nodes):
         if not isinstance(c, dict): raise errors.Fail(400, "cursor is not valid (expired by a restart, or not ours)")
         if c.get("who") != caller or c.get("nodes") != _nodes_id(nodes): raise errors.Fail(400, "cursor belongs to another caller or node list")
         return c
-    with transaction.tx(caller) as cn: lo, t = cn.execute("SELECT h::text, t FROM core_stream_mark()").fetchone()
+    with transaction.tx(caller) as cn:
+        if by_pos(cn): return {"who": caller, "nodes": _nodes_id(nodes), "pos": cn.execute("SELECT core_change_mark()").fetchone()[0], "floor": None}
+        lo, t = cn.execute("SELECT h::text, t FROM core_stream_mark()").fetchone()
     return {"who": caller, "nodes": _nodes_id(nodes), "lo": lo, "t": t.isoformat(), "hi": None, "th": None, "after": 0}
+
+
+# The stream by position (reading/stream-read.sql) is read only while the database says so (core_change_on). A cursor moves between the
+# two ways at the edge of a window: from a window's bottom to a position and a floor, or from a position to the lowest transaction not read.
+BACK_S = 60   # a reader asks core_change_back this long; then it goes back by core_change_lo, which loses nothing and may repeat
+
+
+def by_pos(cn):
+    """whether readers read the stream by position now; asked each time, so a database whose step was taken out reads the old stream at once
+    (to_regprocedure reads the catalog's cache, no page)"""
+    return bool(cn.execute("SELECT to_regprocedure('core_change_on()') IS NOT NULL").fetchone()[0]) and cn.execute("SELECT core_change_on()").fetchone()[0]
+
+
+def back(cn, c, at):
+    """the transaction the old stream reads on from for c, whose place is the position at: exact, or None to ask again; after BACK_S of
+    overlapping writes, core_change_lo, with which a row may come twice and none is lost. c keeps when it first asked (back_since)"""
+    lo = cn.execute("SELECT core_change_back(%s, %s::numeric)::text", (at, c.get("floor"))).fetchone()[0]
+    if lo is not None: return lo
+    c.setdefault("back_since", time.time())
+    if time.time() - c["back_since"] < BACK_S: return None
+    return cn.execute("SELECT core_change_lo(%s, %s::numeric)::text", (at, c.get("floor"))).fetchone()[0]
+
+
+def _moved(cn, c):
+    """the cursor c in the way the database reads now; one inside a window of transactions stays there until the window ends"""
+    on = by_pos(cn)
+    if on and "pos" not in c and c["hi"] is None:
+        after, floor, upto = cn.execute("SELECT after, floor::text, upto FROM core_change_from(%s::numeric)", (c["lo"],)).fetchone()
+        if after is None: return c   # a committed row below lo still waits to be numbered: asked again on the next look
+        return {"who": c["who"], "nodes": c["nodes"], "pos": after, "floor": floor, "floor_upto": upto}
+    if not on and "pos" in c:   # only once the old stream would give no row read already; until then it stays on positions
+        lo = back(cn, c, c["pos"])
+        if lo is None: return c
+        t = cn.execute("SELECT now()").fetchone()[0]
+        return {"who": c["who"], "nodes": c["nodes"], "lo": lo, "t": t.isoformat(), "hi": None, "th": None, "after": 0}
+    return c
+
+
+def _events_at(cn, c, nodes, lim):
+    """a page of the stream by position for the cursor c, which moves to the last position read"""
+    ev, upto, _ = read_at(cn, c["pos"], None, c["floor"], nodes, lim)
+    if upto is not None: c["pos"] = upto
+    if c.get("floor_upto") is not None and c["pos"] >= c["floor_upto"]: c["floor"] = c["floor_upto"] = None   # no row below the floor is left
+    return [{k: v for k, v in e.items() if k != "pos"} for e in ev]   # the answer keeps its shape: the cursor holds the place
+
+
+def read_at(cn, after, hi, floor, nodes, lim):
+    """-> (the events at the next lim positions in (after, hi] that cn's caller may see, each with its pos; the last position read, or None;
+    how many positions were read)"""
+    rows = cn.execute("SELECT pos, id, node, body, source, by, at, upto FROM core_change_read(%s, %s, %s::numeric, %s::uuid[], %s)",
+                      (after, hi, floor, nodes, lim)).fetchall()
+    ev = [{"id": r[1], "node": str(r[2]), "body": r[3], "source": r[4], "by": str(r[5]), "at": r[6].isoformat(), "pos": r[0]} for r in rows if r[1] is not None]
+    return ev, (rows[-1][7] if rows else None), (rows[-1][0] if rows else 0)
 
 
 class Reading:
@@ -127,6 +191,8 @@ class Reading:
         """reads the stream once, as the caller -> the events that came, at most a page of them"""
         c, s.read_at = s.at, time.monotonic()
         with transaction.tx(s.caller) as cn:
+            c = s.at = _moved(cn, c)
+            if "pos" in c: return _events_at(cn, c, s.nodes, s.lim)
             if c["hi"] is None:
                 hi, th = cn.execute("SELECT h::text, t FROM core_stream_mark()").fetchone(); c["hi"], c["th"] = hi, th.isoformat()
             ev = _events(cn, c["lo"], c["hi"], c["t"], c["after"], s.nodes, s.lim)

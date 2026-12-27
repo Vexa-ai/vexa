@@ -49,6 +49,7 @@ reading/one-record.sql
 reading/neighbours.sql
 reading/changes.sql
 reading/stream.sql
+reading/stream-read.sql
 work/queue.sql
 work/events.sql
 packages/tools.sql

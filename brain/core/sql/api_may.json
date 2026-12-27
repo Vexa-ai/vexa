@@ -454,6 +454,34 @@
   "core_search_drain": {"file": "reading/index-words.sql", "takes": "lim integer, ms integer", "gives": "TABLE(nodes uuid[], queued bigint, oldest_s numeric)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "call": [100, 50], "gives": "?"}
   ]},
+  "core_change_on": {"file": "reading/stream-read.sql", "takes": "", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [], "gives": false}
+  ]},
+  "core_change_from": {"file": "reading/stream-read.sql", "takes": "lo numeric, OUT after bigint, OUT floor numeric, OUT upto bigint", "gives": "record", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0], "gives": "?"}
+  ]},
+  "core_change_lo": {"file": "reading/stream-read.sql", "takes": "after bigint, floor numeric", "gives": "numeric", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, null], "gives": "?"}
+  ]},
+  "core_change_back": {"file": "reading/stream-read.sql", "takes": "after bigint, floor numeric", "gives": "numeric", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, null], "gives": "?"}
+  ]},
+  "core_change_read": {"file": "reading/stream-read.sql", "takes": "after bigint, hi bigint, floor numeric, nodes uuid[], lim integer", "gives": "TABLE(pos bigint, id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone, upto bigint)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, null, null, null, 10], "gives": "?"}
+  ]},
+  "core_change_top": {"file": "reading/stream-read.sql", "takes": "after bigint, lim integer, OUT hi bigint, OUT more boolean", "gives": "record", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, 10], "gives": "?"}
+  ]},
+  "core_change_nodes": {"file": "reading/stream-read.sql", "takes": "after bigint, lim integer", "gives": "TABLE(hi bigint, nodes uuid[], whole boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, 10], "gives": "?"}
+  ]},
+  "core_groups_touched_at": {"file": "reading/stream-read.sql", "takes": "after bigint, upto bigint, floor numeric, scopes uuid[], OUT changed boolean, OUT touched uuid[]", "gives": "record", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [0, 0, null, ["$folder"]], "gives": {"changed": false, "touched": []}},
+    {"as": "ben", "call": [0, 0, null, ["$folder"]], "refuses": "42501"}
+  ]},
+  "core_tools_moved_at": {"file": "reading/stream-read.sql", "takes": "after bigint, upto bigint", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, 1], "gives": false}
+  ]},
   "core_change_seq": {"file": "reading/stream.sql", "takes": "lim integer", "gives": "integer", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "call": [100], "gives": "?"}
   ]},

@@ -122,6 +122,7 @@ class Listener:
         s.pooled, s._said_pooled = None, 0.0  # why this process's session is pooled (latched), and when it was last said
         s.fill_fn, s.filled = False, False  # core_search_fill present; the search index fill answered done
         s.drain_fn, s._drain_at, s._fill_at = False, 0.0, 0.0  # core_search_drain present; no drain, and no drain with the fills, before these
+        s.by_pos = False                     # the stream is read by position (core_change_on), asked with the schema; the window's lo is then 'p<pos>'
         s.seq_fn, s._upkeep_at = False, 0.0   # core_change_seq present; no stream upkeep before this monotonic time
         s.search_queue = None  # the last drain's {queued, oldest_s, at} (/readyz); None: this process does not drain
         s.tool_lookup, s._look_at = None, 0.0  # the last look at the tools {ms, failed, at} (/readyz), None before the first; no look before this monotonic time
@@ -241,14 +242,20 @@ class Listener:
         nxt = time.monotonic()
         while True:
             nxt += TICK_S; time.sleep(max(0.0, nxt - time.monotonic()))
-            hi, nodes, whole, pid, tag = c.execute("SELECT hi::text, nodes::text[], whole, pg_backend_pid(), current_setting('brain.listener', true) "
+            if s.by_pos != (lo is not None and lo.startswith("p")):   # the way the stream is read moved: start from now, and everybody reads once
+                lo = c.execute("SELECT 'p' || core_change_mark()" if s.by_pos else "SELECT hi::text FROM core_stream_changes(NULL, 1)").fetchone()[0]
+                s._wake(None); s._tools()
+            hi, nodes, whole, pid, tag = c.execute("SELECT 'p' || hi, nodes::text[], whole, pg_backend_pid(), current_setting('brain.listener', true) "
+                                                   "FROM core_change_nodes(substr(%s, 2)::bigint, %s)" if s.by_pos else
+                                                   "SELECT hi::text, nodes::text[], whole, pg_backend_pid(), current_setting('brain.listener', true) "
                                                    "FROM core_stream_changes(%s::numeric, %s)", (lo, LIM)).fetchone()
             if not s.pooled: s._own(pid, tag, "a tick")
             s.counts["ticks"] += 1; was, lo = lo, hi; s.last_ok = time.monotonic()
             if s.last_ok - s._schema_at > SCHEMA_S: s._read_schema(c)
             if whole: s.counts["changed"] += LIM; s._wake(None)
             elif nodes: s.counts["changed"] += len(nodes); s._wake(nodes)
-            if (whole or nodes) and (not s.tools_fn or c.execute("SELECT core_tools_moved(%s::numeric, %s::numeric)", (was, hi)).fetchone()[0]):
+            if (whole or nodes) and (not s.tools_fn or c.execute("SELECT core_tools_moved_at(substr(%s, 2)::bigint, substr(%s, 2)::bigint)" if s.by_pos
+                                                                 else "SELECT core_tools_moved(%s::numeric, %s::numeric)", (was, hi)).fetchone()[0]):
                 s._tools()
             if s.leader and s.drain_fn and time.monotonic() >= s._drain_at: s._drain(c)
             if s.leader and s.seq_fn: s._sequence(c)
@@ -325,6 +332,7 @@ class Listener:
                                                        "to_regprocedure('core_search_fill(integer)') IS NOT NULL, "
                                                        "to_regprocedure('core_search_drain(integer,integer)') IS NOT NULL, "
                                                        "to_regprocedure('core_change_seq(integer)') IS NOT NULL").fetchone()
+        s.by_pos = c.execute("SELECT to_regprocedure('core_change_on()') IS NOT NULL").fetchone()[0] and c.execute("SELECT core_change_on()").fetchone()[0]
         if c.execute("SELECT to_regclass('brain_deploy.schema_version') IS NOT NULL").fetchone()[0]:
             s.schema = c.execute("SELECT seq, compat_min FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1").fetchone()
         else: s.schema = None
