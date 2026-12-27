@@ -47,6 +47,7 @@ reading/prepared.sql
 reading/one-record.sql
 reading/neighbours.sql
 reading/changes.sql
+reading/stream.sql
 work/queue.sql
 packages/tools.sql
 packages/release-read.sql

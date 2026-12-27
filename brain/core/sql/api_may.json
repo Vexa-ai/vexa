@@ -434,6 +434,12 @@
   "core_search_drain": {"file": "reading/index-words.sql", "takes": "lim integer, ms integer", "gives": "TABLE(nodes uuid[], queued bigint, oldest_s numeric)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "call": [100, 50], "gives": "?"}
   ]},
+  "core_change_seq": {"file": "reading/stream.sql", "takes": "lim integer", "gives": "integer", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": "?"}
+  ]},
+  "core_change_upkeep": {"file": "reading/stream.sql", "takes": "lim integer", "gives": "TABLE(filled integer, dropped integer)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": "?"}
+  ]},
   "core_find": {"file": "reading/find.sql", "takes": "kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean, below bigint, up boolean, lim integer, scan integer", "gives": "TABLE(id uuid, seq bigint)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["Note", null, null, null, null, null, false, null, false, 10, 1000], "gives": [{"id": "$plan", "seq": "?"}, {"id": "$note", "seq": "?"}]},
     {"as": "eve", "call": ["Note", null, null, null, null, null, false, null, false, 10, 1000], "gives": []}
