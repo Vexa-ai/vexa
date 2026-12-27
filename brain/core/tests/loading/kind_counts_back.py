@@ -34,6 +34,7 @@ made("core_back_new", os.path.join(REPO, "core", "sql")); NEW = digest("core_bac
 made("core_back_155", BASE); OLD = digest("core_back_155")
 DB = "core_back"; made(DB, BASE)
 su = connect(DB); su.execute("ALTER ROLE core_app PASSWORD '%s'" % APP_PW); w = World(DB, su, app_conn(DB))
+su.execute("INSERT INTO core_setting (key, value) VALUES ('fills_on', 'true')")   # the drain's fills run as once switched on
 A = w.person(9701, "writer")
 work = lambda k: [r[0] for r in w.run(A, "SELECT core_node_new(json_build_object('kind', 'Collection', 'i', g)::text)::text FROM generate_series(1, %s) g", (k,))]
 ids = work(3000)
