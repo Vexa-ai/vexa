@@ -303,7 +303,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('run_stream', 'now', 'never'),                  -- the stream a brain was last restored on
   ('life_count', 'made', 'made again'),
   ('life_day', 'made', 'after a term'),
-  ('life_delta', 'work', 'after a term'),
+  ('life_delta', 'work', 'after a term'),       -- ends with the next drain; holds a record's id and nothing else of it
   ('change_in', 'work', 'after a term'),       -- taken by the sequencer
   ('change', 'made', 'after a term'),          -- a day's piece goes once every reader is past it
   ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead

@@ -2,8 +2,10 @@
 
 ROUNDS rounds (20). In each, a person E with RECORDS records (200) is erased while WRITERS writers (12) write at once: all but two on
 their own records, which must never wait for a lock longer than WAIT_MS; two as E itself on E's records, as one person in another window. A write on E's record either lands before the erase locks it (and goes with it) or waits and is refused; both are counted
-by what the writer saw. After each round every uuid column of every table of the core's schemas is asked for any id of E's records:
-there must be none, and E itself only as its tombstone and receipt.
+by what the writer saw. After each round the drain runs as the leader runs it, until it says nothing is queued; then every uuid column
+of every table of the core's schemas is asked for any id of E's records: there must be none, and E itself only as its tombstone and
+receipt. The counts' rows of an erase are work that ends with the next drain; with the counts' fill half done they wait until the fill
+has passed them, and how long that takes is printed.
 Then: the application's role may not read or write core_erasing, nor switch a trigger off; two people erased at the same moment; an
 erase beside an install; an erase cut in the middle (cancelled, and rolled back after it returned) leaves every table as it was."""
 import json, os, sys, threading, time
@@ -26,6 +28,14 @@ UUIDS = w.rows("""SELECT c.table_schema, c.table_name, c.column_name, c.data_typ
 
 
 ERASING = "(SELECT count(*) FROM core_erasing)" if w.one("SELECT to_regclass('core_erasing')") else "0"
+
+
+def drained():
+    """drains as the leader does after a call that left work, until one says nothing is queued -> how many calls"""
+    n = 0
+    while True:
+        n += 1
+        if w.one("SELECT queued FROM core_search_drain(200, 150)") == 0 or n >= 100: return n
 
 
 def left_of(ids):
@@ -71,6 +81,7 @@ for r in range(ROUNDS):
         worst = max([worst] + [s for _, s in seen[p]]); beside_refused += [o for o, _ in seen[p] if o != "done"]
     for p in W[:2]:
         for o, _ in seen[p]: kinds[o] = kinds.get(o, 0) + 1
+    drained()
     gone = left_of(mine)
     C.add("round %d: no row in any table names an erased record" % r, not gone, gone)
     C.add("round %d: the erased person is left only as the tombstone" % r,
@@ -112,5 +123,13 @@ try:
     with As(w.app, K) as x: x.execute("SELECT core_erase_self('cut2')"); raise RuntimeError("rolled back")
 except RuntimeError: pass
 C.add("an erase rolled back after it returned leaves every table as it was", snapshot() == before)
+# with the counts' fill half done, an erase's count rows wait until the fill has passed them
+w.su.execute("DELETE FROM core_setting WHERE key = 'life_count_fill'"); w.su.execute("SELECT core_life_fill_more(0)")
+H = w.person(9995, J({"kind": "Person", "name": "half"})); late = [new(H, {"kind": "Card", "name": "h%d" % i}) for i in range(RECORDS)]
+w.act(H, "SELECT core_erase_self('half')")
+t0, calls, waited = time.monotonic(), 0, left_of(late)
+while left_of(late) and calls < 2000: calls += drained()
+half = {"rows_right_after": waited, "drain_calls": calls, "seconds": round(time.monotonic() - t0, 2)}
+C.add("with the counts' fill half done, the erased ids leave when the fill passes them", not left_of(late) and w.one("SELECT core_life_filled()"), half)
 finish("erase_beside", C, "%d rounds of an erase beside %d writers; longest wait beside %.3f s" % (ROUNDS, WRITERS, worst),
-       {"rounds": ROUNDS, "writers": WRITERS, "longest_wait_s": round(worst, 3), "on_erased": kinds})
+       {"rounds": ROUNDS, "writers": WRITERS, "longest_wait_s": round(worst, 3), "on_erased": kinds, "half_done_fill": half})
