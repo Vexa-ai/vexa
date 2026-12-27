@@ -36,6 +36,25 @@ def releases(names, brain=None, roots=None):
     return out
 
 
+def givers_first(brain, made):
+    """The releases as they are sent. A kind or a tool passes to another package once the first has given it up, so the one that gives stands
+    before the one that takes, also when it uses it: what a release needs, the brain finds anywhere in the request. The others keep their order."""
+    named = lambda release: {(sort, one) for sort in ("Kind", "tool") for one in ((release or {}).get("names") or {}).get(sort, ())}
+    coming, had = {name: named(json.loads(parts["release.json"])) for name, parts in made}, {}
+    for name in coming if len(made) > 1 else ():
+        record = kept.installed(brain, name)
+        had[name] = named(brain.read("release:" + record["release"], ended=True, here=True)) if record and record.get("release") else set()
+    after = {name: {giver for giver in had if giver != name and (had[giver] - coming[giver]) & (coming[name] - had[name])} for name in had}
+    left, out = list(made), []
+    while left:
+        ready = next((one for one in left if not after.get(one[0], set()) & {name for name, _ in left}), None)
+        if ready is None:
+            raise read.Refused("%s take kinds or tools from one another: let one of them give up first, in an install of its own" % " and ".join(name for name, _ in left))
+        out.append(ready)
+        left.remove(ready)
+    return out
+
+
 def line_of(sources, name):
     files = sources(name)
     if files is None:
@@ -57,7 +76,7 @@ def changes_for(verb, names, brain, roots=None, outside_range=()):
         kept.ahead(brain, {name.partition("@")[0].lower() for name in names})
         made = releases(names, brain, roots) if verb == "install" else earlier(names, brain, roots)
         notes = refuse(brain, made, read.from_disk(*roots), back=verb == "back", outside_range=outside_range)
-        changes = [change(brain, name, parts, sources[name].result() if name in sources else None, notes.get(name, ())) for name, parts in made]
+        changes = [change(brain, name, parts, sources[name].result() if name in sources else None, notes.get(name, ())) for name, parts in givers_first(brain, made)]
     return changes if brain.at is None else unlisted(brain, changes)
 
 
