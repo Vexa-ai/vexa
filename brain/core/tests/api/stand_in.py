@@ -44,6 +44,8 @@ NAMES = {
 }
 # what is answered while the object says nothing of groups: a brain where no group has put anything in force
 NO_GROUPS = {("records/changes", "groups_touched"): lambda *a: (False, frozenset()), ("runs/loading", "at_groups"): lambda *a: []}
+# and while it says nothing of last use: openings are not counted (records/used.py)
+NOT_COUNTED = {("records/used", "on"): lambda: False}
 _live_ones: set = set()
 
 
@@ -110,7 +112,7 @@ def stand_in(fake):
         setattr(module, name, value)
     if fake is None:
         return
-    for (file, name), answer in NO_GROUPS.items():
+    for (file, name), answer in {**NO_GROUPS, **NOT_COUNTED}.items():
         _put(importlib.import_module("core.api." + file.replace("/", ".")), name, getattr(fake, name, answer))
     for part, files in NAMES.items():
         there = getattr(fake, part, None) if part else fake
