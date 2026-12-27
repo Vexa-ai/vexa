@@ -49,6 +49,9 @@ class Cur:
         elif q.startswith("SELECT body FROM fact WHERE node = %s AND body->>'kind' = %s AND source = %s AND body->>'group'"):   # sight-kind: by body kind too
             m = [f for f in d.facts if f[0] == p[0] and f[1].get("kind") == p[1] and f[2] == p[2] and f[1].get("group") == p[3]]
             s.r = [(json.dumps(m[-1][1]),)] if m else []
+        elif q.startswith("SELECT core_sight_mark_now"):   # the newest mark on the record for the group, as the core gives it from the facts
+            m = [f for f in d.facts if f[0] == p[0] and f[1].get("kind") == "grant-sight" and f[2] == "grant-sight" and f[1].get("group") == p[1]]
+            s.r = [(json.dumps(m[-1][1]) if m else None,)]
         elif q.startswith("SELECT 1 FROM link"):
             s.r = [(1,)] if (p[0], p[1], 2) in d.links else []
         elif q.startswith("SELECT l.dst::text"):
