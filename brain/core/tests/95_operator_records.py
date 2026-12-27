@@ -1,0 +1,115 @@
+"""A tool without the operator's vouch, on a record that a member of the operator's group wrote (core/api/tools/operator_records.py,
+step_limits). A package installed at a group has such tools. A member is a person too: their plain records are theirs to name.
+
+Checked on a fresh database; the tool calls run in-process through run_declared, over a pool of core_app connections:
+  1. a member uses the tool on a plain record of their own: a fact, an edit and a link pass, as they do for an ordinary person;
+  2. another person names a plain record of the member's: it passes where they may change it, and the walls refuse it where they may not;
+  3. what decides how the brain works stays closed to the tool, whoever wrote it for the operator: each core kind, and a record with no kind;
+  4. what a release brought stays closed: a record filed in a Setup, also when the caller does not see where it is filed;
+  5. a record the first operator's own identity or an automation's wrote stays closed: no person wrote it;
+  6. a contact, a Person that a member filed, may be named by a link from a record the same call makes, and by nothing else;
+  7. an ordinary person's own record of a core kind is as it was, and a tool the operator vouches for is not asked."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.records import keys
+from core.api.request import context
+from core.api.request import errors
+from core.api.request import postgres
+from core.api.tools import call
+from core.api.tools import operator_records
+from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
+import datetime, json, uuid
+from psycopg_pool import ConnectionPool
+from lib import *
+import lib; lib.ELEVATE = True
+
+C = Checks(); J = json.dumps
+DB = "core_operator_records"
+su, app = fresh_db(DB); w = World(DB, su, app)
+OP = bootstrap(DB, "owner@records.example")
+G = w.run(OP, "SELECT core_key_id('operator:group')::text")[0][0]
+TOM, PRIYA = w.person(9821, J({"kind": "Person", "name": "tom"})), w.person(9822, J({"kind": "Person", "name": "priya"}))
+until = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=30)).isoformat()
+w.must(PRIYA, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'consent')", (PRIYA, J({"consent": "member", "group": G, "until": until})))
+w.run(OP, "SELECT core_member_add(%s, %s)", (PRIYA, G))
+postgres.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
+keys.OPERATOR = OP
+context.AGENT.rid, context.AGENT.dry = None, False
+NAMES = {"type": "object", "properties": {"n": {"type": "string"}}, "required": ["n"]}
+FACT = [{"op": "fact", "node": {"$in": "n"}, "source": "x", "body": {"a": 1}}]
+EDIT = [{"op": "edit", "id": {"$in": "n"}, "rev": 1, "body": {"kind": "Note", "says": "changed"}}]
+LINK = [{"op": "node", "as": "x", "body": {"kind": "Note"}}, {"op": "link", "src": "x", "dst": {"$in": "n"}, "kind": 103}]
+
+
+def mk(who, body): return str(w.run(who, "SELECT core_node_new(%s)::text", (body if isinstance(body, str) else J(body),))[0][0])
+def run(me, steps, node, vouched=False):
+    tid = str(uuid.uuid4()); steps = [{**s, "key": "tool:%s:k" % tid} if s.get("key") == "KEY" else s for s in steps]
+    tool = {"id": tid, "rev": 1, "kind": "Tool", "input_schema": NAMES, "calls": steps, "vouched": vouched}
+    try: return call.run_declared(me, "t", tool, False, {"n": node}, None), None
+    except errors.Fail as f: return None, f
+def r2(f): return f is not None and f.status == 403 and "operator-vouched" in json.dumps(f.extra)
+def said(f): return f and (f.status, f.msg, f.extra)
+
+
+C.add("priya is a member of the operator's group, tom is not", [w.one("SELECT core_operator_member(%s)", (x,)) for x in (PRIYA, TOM)] == [True, False])
+
+# 1
+for who, name in ((TOM, "tom"), (PRIYA, "priya, a member")):
+    for what, steps in (("a fact", FACT), ("an edit", EDIT), ("a link", LINK)):
+        a, f = run(who, steps, mk(who, {"kind": "Note", "says": "mine"}))
+        C.add("1 %s, on a plain record of their own: %s passes" % (name, what), f is None, said(f))
+
+# 2
+theirs = mk(PRIYA, {"kind": "Note", "says": "priya's"})
+w.link(PRIYA, TOM, theirs, SEE)
+a, f = run(TOM, LINK, theirs); C.add("2 tom links to a plain record of priya's that he may see", f is None, said(f))
+a, f = run(TOM, FACT, theirs); C.add("2 a fact on it, where he may not change it: the walls refuse, not this check", f is not None and not r2(f), said(f))
+w.link(PRIYA, TOM, theirs, CHANGE)
+a, f = run(TOM, FACT, theirs); C.add("2 a fact on it passes once he may change it", f is None, said(f))
+
+# 3
+closed = {k: mk(PRIYA, {"kind": "Note"}) for k in sorted(operator_records.DECIDES)}
+su.execute("SET session_replication_role = replica")      # the kind is set past the rules of each kind: this test asks who may name such a record
+for k, n in closed.items(): su.execute("UPDATE node SET body = %s WHERE id = %s", (J({"kind": k, "name": "x"}), n))
+su.execute("SET session_replication_role = origin")
+for k, n in closed.items(): C.add("3 %s that a member wrote stays closed" % k, n in operator_records.closed(PRIYA, [n]))
+for body in ("just words", J(["a"]), J({"says": "no kind"}), J({"kind": 7})):
+    a, f = run(PRIYA, FACT, mk(PRIYA, body)); C.add("3 a record with no kind stays closed: %s" % body, r2(f), said(f))
+
+# 4
+setup = mk(PRIYA, {"kind": "Setup", "name": "base", "version": 1})
+brought = mk(PRIYA, {"kind": "Practice", "name": "how"}); w.link(PRIYA, brought, setup, IN); w.link(PRIYA, TOM, brought, CHANGE)
+for who, name in ((PRIYA, "the member"), (TOM, "tom, who does not see the Setup")):
+    a, f = run(who, FACT, brought); C.add("4 a record filed in a Setup stays closed to %s" % name, r2(f), said(f))
+shelf = mk(PRIYA, {"kind": "Collection", "name": "mine"}); kept = mk(PRIYA, {"kind": "Note"}); w.link(PRIYA, kept, shelf, IN)
+a, f = run(PRIYA, FACT, kept); C.add("4 a plain record filed in a member's own collection passes", f is None, said(f))
+
+# 5
+made = mk(OP, {"kind": "Note"}); person = w.one("SELECT body FROM node WHERE id = %s", (OP,))
+C.add("5 the first operator's writer is judged by its own record", (made in operator_records.closed(OP, [made])) == (operator_records.kind_in(person) != "Person"), person)
+su.execute("SET session_replication_role = replica"); su.execute("UPDATE node SET body = %s WHERE id = %s", (J({"kind": "Identity"}), OP)); su.execute("SET session_replication_role = origin")
+C.add("5 what an identity that is no Person wrote stays closed", not w.one("SELECT core_operator_member(%s)", (OP,)) or made in operator_records.closed(OP, [made]))
+
+# 6
+dana = mk(PRIYA, {"kind": "Person", "name": "Dana Example", "email": "dana@example.test"}); w.link(PRIYA, TOM, dana, SEE)
+for who, name in ((PRIYA, "the member"), (TOM, "tom, who may see it")):
+    a, f = run(who, LINK, dana); C.add("6 a new record links to a contact: %s" % name, f is None, said(f))
+other_ways = {"a fact": FACT, "an edit": [{**EDIT[0], "body": {"kind": "Person", "name": "changed"}}], "a link from it": [LINK[0], {**LINK[1], "src": {"$in": "n"}, "dst": "x"}],
+              "a link that gives sight": [LINK[0], {**LINK[1], "kind": SEE}], "an end": [{"op": "end", "id": {"$in": "n"}}],
+              "a link and a fact in one call": [*LINK, *FACT], "a link from what was pressed before": [{**LINK[0], "key": "KEY", "existing": "unend"}, LINK[1]]}
+for what, steps in other_ways.items():
+    a, f = run(PRIYA, steps, dana); C.add("6 %s on a contact: refused" % what, f is not None and f.status == 403, said(f))
+for k in ("Collection", "Group", "Tool"): C.add("6 %s stays closed to such a link too" % k, closed[k] in operator_records.closed(PRIYA, [closed[k]], {closed[k]}))
+filed = mk(PRIYA, {"kind": "Person", "name": "brought"}); w.link(PRIYA, filed, setup, IN)
+a, f = run(PRIYA, LINK, filed); C.add("6 a Person that a release brought stays closed to such a link too", r2(f), said(f))
+
+# 7
+mine = mk(TOM, {"kind": "Collection", "name": "tom's"})
+a, f = run(TOM, FACT, mine); C.add("7 an ordinary person's own collection: as it was", f is None, said(f))
+a, f = run(PRIYA, FACT, brought, vouched=True); C.add("7 a tool the operator vouches for is not asked", f is None, said(f))
+finish("95_operator_records", C, "a tool without the operator's vouch may touch a plain record of a person who is a member of the operator's group, and nothing that decides how the brain works")

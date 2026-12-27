@@ -29,6 +29,7 @@ tools/
   inbox.py            The inbox on tool replies: the records a Setup declares as due for the caller
   input_keys.py       A record keyed by a tool call's own inputs
   offer.py            Which tools an open record offers, and why one does not fit
+  operator_records.py Which records of the operator's a tool without its vouch may touch
   problems.py         What is wrong with a described tool, in plain words, before it is ever offered
   reads.py            A tool's read steps, with the check of their size before they run
   session.py          Which declared tools an agent is offered, given the node it has open in its session
