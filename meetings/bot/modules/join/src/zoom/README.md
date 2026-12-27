@@ -28,14 +28,13 @@ After Join, `admission.ts` tells two refusals apart. Zoom's anti-bot wall ends a
 `denial`). A page that only asks to sign in, with none of the wall's words, is a meeting for signed-in users and ends as
 `auth_required` (outcome `auth_session_missing`). Neither is reported as `blocked`: the run ends at once.
 
-A Leave button means the call only when nothing says otherwise over it (`window.ts`). Zoom's window "Joining Meeting Timeout or
-Browser restriction" ends the wait, after two reads in a row, as `zoom_join_failed` (outcome `join_failure`). A window whose
-words the bot does not know means "not in yet": the popup sweep closes it if it can, and the page is read afresh on the next
-poll. The log says once which kind it was: the bot's selectors that matched and the number of buttons. If the window is still
-there when the wait ends, the join ends as `zoom_page_covered` (outcome `join_failure`), not as a waiting room that nobody
-answered. The windows Zoom shows over a running call (`zoomHarmlessWindowTexts`), the cookie banner and the microphone dialog
-hold nothing up. In the call, `removal.ts` ends the
-call when that same window stays for `removalMisses` reads in a row, 3 by default, about 9 s.
+A Leave button does not mean the call while Zoom's window "Joining Meeting Timeout or Browser restriction" stands over it
+(`window.ts`). That window ends the wait, after two reads in a row, as `zoom_join_failed` (outcome `join_failure`). In the
+call, `removal.ts` ends the call when it stays for `removalMisses` reads in a row, 3 by default, about 9 s.
+
+Any other window changes nothing. One that the bot does not know is named in the log, each kind once in a call, at the
+admission or when it comes later: by the bot's selectors that matched and the number of buttons, with none of its words. The
+windows Zoom shows over a running call (`zoomHarmlessWindowTexts`), the cookie banner and the microphone dialog are known.
 
 `incoming-video.ts` (`stopZoomIncomingVideo`) turns participants' video off once the bot is in the
 call, through the footer More menu's "Stop Incoming Video", and confirms the item then reads "Start

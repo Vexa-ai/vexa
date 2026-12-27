@@ -11,7 +11,8 @@ import { dismissZoomPopups } from '../leave';
 import { zoomLeaveButtonSelector, zoomMeetingEndedModalSelector } from '../selectors';
 
 const out = console.log;
-console.log = () => {};
+let lines: string[] = [];
+console.log = (...a: unknown[]) => { lines.push(a.map(String).join(' ')); };
 let passed = 0, failed = 0;
 function check(name: string, ok: boolean, detail = '') {
   if (ok) { out(`  \x1b[32mPASS\x1b[0m  ${name}`); passed++; }
@@ -51,7 +52,7 @@ function pageOf(w: World): any {
     url: () => w.url, title: async () => w.title ?? 'Zoom Meeting',
     on: () => {}, off: () => {}, isClosed: () => false,
     locator: node,
-    evaluate: async (fn: { name: string }) => (fn.name === 'findZoomWindow' ? { state: w.window?.() ?? 'none', unknown: [] } : w.notice?.() ?? null),
+    evaluate: async (fn: { name: string }) => (fn.name === 'findZoomWindow' ? { notInCall: w.window?.() === 'not_in_call', unknown: w.window?.() === 'unknown' ? [{ matched: [0], buttons: 1 }] : [] } : w.notice?.() ?? null),
   };
   page.mainFrame = () => page;
   return page;
@@ -129,7 +130,10 @@ const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButto
     const from = Date.now();
     check('shown for a moment while Zoom reconnects, it does not end the call',
       (await removedAfter(covered(() => (Date.now() - from < 7_000 ? 'not_in_call' : 'none')))) === null);
+    lines = [];
     check('a window the bot does not know does not end a call', (await removedAfter(covered(() => 'unknown'))) === null);
+    const named = lines.filter((l) => l.includes('does not know'));
+    check('and is named in the log once, however long it stays', named.length === 1, named.join(' | '));
   }
 
   // The end modal is a .zm-modal with an OK button, which the popup sweep's generic targets match.

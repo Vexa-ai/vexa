@@ -171,9 +171,9 @@ const PLATFORM_POLICY_MARKERS = [
 const USER_ACTION_MARKERS = ['passcode_required', 'password_wrong'];
 
 /** Markers that identify the platform's own failed join (@vexa/join: Teams showed "Connection failed" or the like,
- *  Zoom its window "Joining Meeting Timeout or Browser restriction"), or its page covered by a window the bot does not know.
+ *  Zoom its window "Joining Meeting Timeout or Browser restriction").
  *  Nobody refused, and when it came says nothing of who did: what failed is not known. */
-const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed', 'zoom_join_failed', 'zoom_page_covered'];
+const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed', 'zoom_join_failed'];
 
 /** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join
  *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */

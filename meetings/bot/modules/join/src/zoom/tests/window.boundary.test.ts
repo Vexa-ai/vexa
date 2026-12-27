@@ -1,6 +1,6 @@
 /**
- * L3 boundary: what stands over the Zoom page decides whether its Leave button means "in the call", in real headless
- * Chromium.
+ * L3 boundary: Zoom's window that says "not in the call" keeps the page's Leave button from counting as the call, and no other
+ * window does, in real headless Chromium.
  *
  * Seen 2026-12-27: a meeting ended while the bot was in its waiting room. Zoom put its window "Joining Meeting Timeout or
  * Browser restriction" over a page with a Leave button; the bot reported itself in the call and stayed there. The page is
@@ -17,7 +17,7 @@ import { startZoomRemovalMonitor } from '../removal';
 import { readZoomWindow } from '../window';
 import { AdmissionError } from '../../shared/admission';
 import { resetEscalation } from '../../shared/escalation';
-import { setHooks, setJoinPolicy } from '../../_host';
+import { setJoinPolicy } from '../../_host';
 
 const out = console.log;
 let lines: string[] = [];
@@ -48,16 +48,20 @@ interface Ended { outcome: string; message: string; polls: number }
 async function wait(page: Page, onPoll?: (n: number) => Promise<unknown>, timeoutMs = 20_000): Promise<Ended> {
   resetEscalation();
   let polls = 0;
-  const watched = new Proxy(page, { get: (p, key) => {
-    if (key === 'waitForTimeout') return async (ms: number) => { if (++polls > MOST_POLLS) throw new Error('still waiting'); await onPoll?.(polls); await p.waitForTimeout(ms / 5); };
-    const v = (p as any)[key];
-    return typeof v === 'function' ? v.bind(p) : v;
-  } });
+  // On the page itself, not on a stand-in: the bot holds one page object for the whole call.
+  const sleep = page.waitForTimeout;
+  page.waitForTimeout = async (ms) => {
+    if (++polls > MOST_POLLS) throw new Error('still waiting');
+    await onPoll?.(polls);
+    await sleep.call(page, ms / 5);
+  };
   try {
-    await waitForZoomMeetingAdmission(watched, timeoutMs, { authenticated: true } as any);
+    await waitForZoomMeetingAdmission(page, timeoutMs, { authenticated: true } as any);
     return { outcome: 'admitted', message: '', polls };
   } catch (e: any) {
     return { outcome: e instanceof AdmissionError ? e.outcome : 'error', message: String(e?.message), polls };
+  } finally {
+    page.waitForTimeout = sleep;
   }
 }
 
@@ -65,8 +69,6 @@ async function main(): Promise<void> {
   let browser: Browser;
   try { browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] }); }
   catch (e) { out(`  ⚠️ SKIP headless Chromium did not launch: ${String((e as Error).message).split('\n')[0]}`); return; }
-  const asked: string[] = [];
-  setHooks({ onState: (state, detail: any) => { asked.push(`${state}/${detail?.reason ?? ''}`); } });
   setJoinPolicy({ zoom: { admissionPollMs: POLL_MS } } as any);
   try {
     const page = await browser.newPage();
@@ -92,8 +94,8 @@ async function main(): Promise<void> {
     check('the captured page has its cookie banner, an alertdialog', banner.includes('role="alertdialog"'));
     for (const name of fs.readdirSync(path.join(__dirname, 'fixtures')).filter((f) => f.endsWith('.html') && !f.includes('-made'))) {
       await page.setContent(fixture(name));
-      const read: any = await readZoomWindow(page);
-      check(`${name}: nothing on it is an unknown window`, (read.state ?? read) === 'none', JSON.stringify(read));
+      const read = await readZoomWindow(page);
+      check(`${name}: nothing on it is an unknown window`, !read.notInCall && read.unknown.length === 0, JSON.stringify(read));
     }
 
     // ── a real admission is seen at the first read, with no poll ──
@@ -119,39 +121,61 @@ async function main(): Promise<void> {
       check(`${name}: admitted at the first read`, r.outcome === 'admitted' && r.polls === 0, JSON.stringify(r));
     }
 
-    // ── a window the bot does not know ──
-    await page.setContent(pageWith(modal('Something new from Zoom')));
-    const unknown = await wait(page, async (n) => { if (n === 6) await page.setContent(pageWith('')); });
-    check('an unknown window: not in while it stands, in once it is gone', unknown.outcome === 'admitted' && unknown.polls === 6, JSON.stringify(unknown));
-    await page.setContent(pageWith(modal('Something new from Zoom', '<button onclick="this.parentElement.remove()">OK</button>')));
-    const swept = await wait(page);
-    check('one that the popup sweep can close: admitted once it is gone, not before', swept.outcome === 'admitted' && swept.polls >= 2, JSON.stringify(swept));
-
-    lines = [];
-    await page.setContent(pageWith(modal('Ann Example has a question', '<button>Yes</button><button>No</button>')));
-    await wait(page, async (n) => { if (n === 6) await page.setContent(pageWith('')); });
-    const named = lines.filter((l) => l.includes('does not know'));
-    check('its log line comes once in a wait and says which kind it was', named.length === 1 && named[0].includes('(.zm-modal, 2 button(s))'), named.join(' | '));
-    check('with no word of the page', !lines.some((l) => /Ann|question|Yes/.test(l)));
-
-    // ── a wait that ends under a window ──
-    await page.setContent(pageWith(modal('Something new from Zoom')));
-    for (const [when, ms] of [['before the first poll', 0], ['after some', 1500]] as const) {
-      asked.length = 0;
-      const end = await wait(page, undefined, ms);
-      check(`the wait ends ${when} under an unknown window: a failed join of its own`, end.outcome === 'join_failure' && /zoom_page_covered/.test(end.message), JSON.stringify(end));
-      check('its reason names no person', /zoom_page_covered/.test(end.message) && !/host|customer|reject|denied|admit/i.test(end.message), end.message);
-      check('and no help was asked for as in a waiting room', !asked.join().includes('waiting_room'), asked.join());
+    // ── a window the bot does not know changes nothing, and is named in the log once in a call ──
+    const namedLines = () => lines.filter((l) => l.includes('does not know'));
+    const strange = modal('Ann Example has a question', '<button>Yes</button><button>No</button>');
+    {
+      const call = await browser.newPage();
+      await call.setContent(pageWith(strange));
+      lines = [];
+      const r = await wait(call);
+      check('an unknown window over a call: admitted at the first read', r.outcome === 'admitted' && r.polls === 0, JSON.stringify(r));
+      check('one log line says which kind it is', namedLines().length === 1 && namedLines()[0].includes('(.zm-modal, 2 button(s))'), namedLines().join(' | '));
+      check('the check after admission takes it for the call too', await checkForZoomAdmissionSilent(call));
+      let removed = false;
+      const stop = startZoomRemovalMonitor(call, () => { removed = true; });
+      await call.waitForTimeout(7_000);
+      stop();
+      check('the watch of the call neither ends it nor names the window again', !removed && namedLines().length === 1, `${removed} ${namedLines().length}`);
+      check('with no word of the page', !namedLines().some((l) => /Ann|question|Yes/.test(l)), namedLines().join(' | '));
+      await call.close();
     }
+    {
+      const call = await browser.newPage();
+      await call.setContent(pageWith(''));
+      lines = [];
+      const r = await wait(call);
+      check('a call with nothing over it: no such line', r.outcome === 'admitted' && namedLines().length === 0, namedLines().join(' | '));
+      let removed = false;
+      const stop = startZoomRemovalMonitor(call, () => { removed = true; });
+      await call.setContent(pageWith(strange));
+      await call.waitForTimeout(13_000);
+      stop();
+      check('the same window later in the call: one line, and no removal', !removed && namedLines().length === 1, `${removed} ${namedLines().join(' | ')}`);
+      await call.close();
+    }
+    await page.setContent(LOBBY);
+    const under = await wait(page, async (n) => { if (n === 3) await page.setContent(pageWith(strange)); });
+    check('let in from the waiting room under such a window: admitted at the next read', under.outcome === 'admitted' && under.polls === 3, JSON.stringify(under));
+
+    // ── the window cannot be read ──
+    await page.setContent(pageWith(''));
+    for (const [name, answer] of [
+      ['fails', async () => { throw new Error('Execution context was destroyed'); }],
+      ['never answers', () => new Promise(() => {})],
+    ] as Array<[string, () => Promise<unknown>]>) {
+      const evaluate = page.evaluate;
+      page.evaluate = ((fn: any, arg: any) => (fn.name === 'findZoomWindow' ? answer() : evaluate.call(page, fn, arg))) as typeof page.evaluate;
+      const from = Date.now();
+      const r = await Promise.race([wait(page), new Promise<null>((done) => setTimeout(() => done(null), 10_000))]);
+      page.evaluate = evaluate;
+      check(`a read of the window that ${name}: admitted at the first read`, r?.outcome === 'admitted' && r.polls === 0 && Date.now() - from < 3_000, `${JSON.stringify(r)} ${Date.now() - from} ms`);
+    }
+
+    // ── a wait that ends under the window ──
     await page.setContent(COVERED);
     const last = await wait(page, undefined, 0);
     check('the wait ends at one read of the "not in the call" window: a failed join too', /zoom_join_failed/.test(last.message), JSON.stringify(last));
-    // "Please wait" is also what Zoom says in a call while the audio connects.
-    asked.length = 0;
-    await page.setContent(pageWith(`${modal('Something new from Zoom')}<p>Please wait</p>`));
-    const long = await wait(page, async (n) => { if (n === 25) await page.setContent(pageWith('')); });
-    check('over 10 s under an unknown window: help is asked for as an unknown state, not as a waiting room',
-      asked.join() === 'needs_human_help/unknown_blocking_state' && long.outcome === 'admitted', `${asked.join()} ${JSON.stringify(long)}`);
 
     // ── after a real admission ──
     await page.setContent(pageWith(''));

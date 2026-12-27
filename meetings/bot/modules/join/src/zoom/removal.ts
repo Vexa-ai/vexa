@@ -2,7 +2,7 @@ import { Page } from "playwright";
 import { log, joinPolicy } from "../_host";
 import { zoomChatSelectors, zoomLeaveButtonSelector, zoomNoticeSelectors, zoomRemovalTexts } from "./selectors";
 import { dismissZoomPopups, readZoomEndModal } from "./leave";
-import { readZoomWindow } from "./window";
+import { logUnknownWindows, readZoomWindow } from "./window";
 import { onZoom } from "./hosts";
 import { redactMeetingUrl } from '../shared/url-redaction';
 
@@ -119,7 +119,9 @@ export function startZoomRemovalMonitor(
     try {
       // Zoom's window that the bot is not in the call: the connection is lost or the call is over. It may show for a moment
       // while Zoom reconnects, so it counts once it stays, as a missing Leave button does.
-      notInCallReads = (await readZoomWindow(page).catch(() => null))?.state === 'not_in_call' ? notInCallReads + 1 : 0;
+      const window = await readZoomWindow(page);
+      logUnknownWindows(page, window);
+      notInCallReads = window.notInCall ? notInCallReads + 1 : 0;
       if (notInCallReads >= removalMisses) {
         await triggerRemoval(`Zoom's window says that the bot is not in the call, ${notInCallReads} reads in a row`);
         return;

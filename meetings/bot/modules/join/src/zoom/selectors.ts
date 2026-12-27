@@ -164,7 +164,7 @@ export const zoomNotInCallTitle = 'joining meeting timeout';
 // The windows that cover the page. A plain [role="dialog"] is not among them: a panel beside the call can be one.
 export const zoomWindowSelectors = ['.zm-modal', '.ReactModal__Content', '[role="alertdialog"]', '[aria-modal="true"]'];
 // Lower-case words of the windows that Zoom shows over a running call: the muted microphone, AI Companion, the tip on
-// hardware acceleration, the recording notice and the choice of audio. Any other window means "not in yet" (admission.ts).
+// hardware acceleration, the recording notice and the choice of audio. Any other window is named in the log (window.ts).
 export const zoomHarmlessWindowTexts = [
   'mic is muted',
   'ai companion',

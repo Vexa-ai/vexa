@@ -271,12 +271,6 @@ check(
     reachedLobby: true, timeInLobbyMs: 180_000, lobbyBudgetMs: 600_000,
   });
   check('nor is Zoom\'s', block?.reason === 'unknown' && block?.attribution === 'unknown', JSON.stringify(block));
-  // The whole budget went by, but under a window the bot does not know: the host may well have let it in.
-  const covered = buildJoinEvidence('error', 'awaiting_admission', {
-    detail: '[Zoom Web] zoom_page_covered: when the wait ended, Zoom showed the call under a window that the bot does not know, so the bot could not tell that it was in',
-    reachedLobby: true, timeInLobbyMs: 600_000, lobbyBudgetMs: 600_000,
-  });
-  check('nor is a page covered to the end of the wait', covered?.reason === 'unknown' && covered?.attribution === 'unknown', JSON.stringify(covered));
 }
 check(
   'a refused Meet knock classifies as a rejection, whatever the timing',

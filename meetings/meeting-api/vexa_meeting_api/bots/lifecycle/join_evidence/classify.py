@@ -62,8 +62,8 @@ NAVIGATION_MARKERS = (
     "control_plane_unreachable",
 )
 #: The platform's own failed join (Teams' "Connection failed", Zoom's "Joining Meeting Timeout or Browser restriction"):
-#: nobody refused, and what failed is not known. Nor is it when Zoom's page stayed covered by a window the bot does not know.
-PLATFORM_JOIN_FAILED_MARKERS = ("teams_join_failed", "zoom_join_failed", "zoom_page_covered")
+#: nobody refused, and what failed is not known.
+PLATFORM_JOIN_FAILED_MARKERS = ("teams_join_failed", "zoom_join_failed")
 #: What the bot reports for a join that ended on a page not in English.
 UI_LOCALE_MISMATCH_MARKER = "ui_locale_mismatch"
 

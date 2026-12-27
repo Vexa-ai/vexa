@@ -26,7 +26,7 @@ export async function dismissZoomPopups(page: Page): Promise<void> {
   const endModal = await readZoomEndModal(page);
   if (endModal !== null && (endModal === '' || zoomRemovalTexts.some((t) => endModal.includes(t)))) return;
   // Nor is the window that says the bot is not in the call closed: it is what the call ends by.
-  if ((await readZoomWindow(page).catch(() => null))?.state === 'not_in_call') return;
+  if ((await readZoomWindow(page)).notInCall) return;
 
   // All checks use timeout:0 — instant visibility check, no waiting.
   // This function may be polled so there's no need to wait for elements to appear.
