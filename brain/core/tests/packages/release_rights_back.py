@@ -5,7 +5,8 @@ and with a Setup a version, each in a brain of its own:
   2 a next version drops the two pages; 3 a version brings them back without the right; 4 one gives it again; 5 one gives it to y
   6 a refused release; 7 the package ends
 Then, with one Setup: a right given by hand in the same transaction as a release, before it and after it, stays; an erase
-of the holder leaves no row naming them; and the look at the next version reads the same pages with 30 and with 300 versions behind it."""
+of the holder leaves no row naming them; the look at the next version reads the same pages with 30 and with 300 versions behind it;
+and a right a release gave that a person then gives by hand is the hand's, so the next version that no longer gives it leaves it."""
 import json, time
 
 from lib import *
@@ -123,5 +124,19 @@ for n in (30, 300):
         put(op, None, rel(v, x if v % 2 else None)); v += 1
     w.su.execute("VACUUM ANALYZE"); runs[n] = pages(rel(v + 1))
 C.add("the look at the next version reads the same pages with 30 and with 300 versions behind it", runs[300][0] <= 1.25 * runs[30][0] + 50, runs)
+
+# a right a release gave, given again by hand, is the hand's: the next version that no longer gives it leaves it
+# (the API: a link already there is found, and a change right found so is made the hand's with core_release_right_hand)
+put(op, None, rel(v + 2, x))
+p0 = rec(None, 0)
+again = w.act(op, hand, (x, p0))
+HAND = w.one("SELECT to_regproc('core_release_right_hand') IS NOT NULL")
+other = w.run(y, "SELECT core_release_right_hand(%s, %s)", (x, p0))[0][0] if HAND else None
+rows = lambda: w.one("SELECT count(*) FROM release_right WHERE node = %s AND holder = %s", (p0, x)) if HAS else 0
+C.add("one who may not change the record does not make a release's right the hand's", HAS and other is False and rows() == 1, (other, rows()))
+made = w.run(op, "SELECT core_release_right_hand(%s, %s)", (x, p0))[0][0] if HAND else None
+put(op, None, rel(v + 3))
+C.add("a right a release gave and a person then gave by hand stays at the next version that no longer gives it",
+      has(x, p0), (str(again)[:120], made, rows()))
 print(J(runs))
 finish("release_rights_back", C, "a right a release gave ends with the version that no longer gives it; a right given by hand stays")
