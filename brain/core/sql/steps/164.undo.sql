@@ -1,4 +1,4 @@
--- The way back of step 157: the functions as step 156 left them, and core_erasing dropped. Refused while an erase runs: its row would be there.
+-- The way back of step 164: the functions as step 163 left them, and core_erasing dropped. Refused while an erase runs: its row would be there.
 SET ROLE core_owner;
 
 DO $$ BEGIN IF EXISTS (SELECT 1 FROM core_erasing) THEN RAISE EXCEPTION 'an erase is running'; END IF; END $$;
@@ -63,23 +63,24 @@ CREATE OR REPLACE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql A
 $$BEGIN RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514'; END$$;
 
 CREATE OR REPLACE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text := NEW.body->>'meter'; a bigint; u bigint; l bigint;
+DECLARE k text := NEW.body->>'meter'; a bigint;
 BEGIN
   IF k IS NULL THEN RETURN NEW; END IF;
-  IF NEW.body ? 'limit' THEN
+  IF NEW.body ? 'limit' AND public.core_meter_day(k) IS NULL THEN
     INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
       ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
     RETURN NEW;
   END IF;
   a := (NEW.body->>'use')::bigint;
-  IF a IS NULL THEN RETURN NEW; END IF;
-  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND used + a <= lim;   -- waits for the row lock, then re-checks
-  IF NOT FOUND THEN
-    SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
-    IF NOT FOUND THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
-    RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
+  IF NOT NEW.body ? 'limit' AND a IS NULL THEN RETURN NEW; END IF;
+  IF NOT public.core_may_change(NEW.node) THEN RAISE EXCEPTION 'no change right on the node' USING ERRCODE = '42501'; END IF;
+  IF NEW.body ? 'limit' THEN
+    INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
+      ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
+  ELSE
+    PERFORM public.core_meter_add(NEW.node, k, a);
   END IF;
-  RETURN NEW;
+  RETURN NULL;
 END$$;
 
 CREATE OR REPLACE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$

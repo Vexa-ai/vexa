@@ -2,7 +2,7 @@
 -- Rows         none written; one new table, empty outside an erase's own transaction. node, link and fact are not rewritten
 -- Access       nobody gains or loses a right: core_erasing has no policy and no right for the application, and only core_erase_self
 --              writes it, for its own transaction; the guards pass only while that row is there
--- Way back     steps/164.undo.sql: the functions of step 156 put back, the table dropped
+-- Way back     steps/164.undo.sql: the functions of step 163 put back, the table dropped
 -- from_sql: 5da320c352625cbf
 -- compat_min: 56
 SET ROLE core_owner;
@@ -79,25 +79,26 @@ BEGIN
 END$$;
 
 CREATE OR REPLACE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text := NEW.body->>'meter'; a bigint; u bigint; l bigint;
+DECLARE k text := NEW.body->>'meter'; a bigint;
 BEGIN
   IF k IS NULL THEN RETURN NEW; END IF;
-  IF NEW.body ? 'limit' THEN
+  IF NEW.body ? 'limit' AND public.core_meter_day(k) IS NULL THEN
     INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
       ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
     RETURN NEW;
   END IF;
   a := (NEW.body->>'use')::bigint;
-  IF a IS NULL THEN RETURN NEW; END IF;
+  IF NOT NEW.body ? 'limit' AND a IS NULL THEN RETURN NEW; END IF;
   -- an erase folds the uses it takes away into one sum, which the counter already holds
-  IF EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN RETURN NEW; END IF;
-  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND used + a <= lim;   -- waits for the row lock, then re-checks
-  IF NOT FOUND THEN
-    SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
-    IF NOT FOUND THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
-    RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
+  IF a IS NOT NULL AND EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN RETURN NEW; END IF;
+  IF NOT public.core_may_change(NEW.node) THEN RAISE EXCEPTION 'no change right on the node' USING ERRCODE = '42501'; END IF;
+  IF NEW.body ? 'limit' THEN
+    INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
+      ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
+  ELSE
+    PERFORM public.core_meter_add(NEW.node, k, a);
   END IF;
-  RETURN NEW;
+  RETURN NULL;
 END$$;
 
 CREATE OR REPLACE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
