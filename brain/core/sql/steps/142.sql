@@ -1,7 +1,7 @@
 -- What         a join reads the consents that hold now from a small table of their own, not every fact of the person
--- Rows         two tables are new, consent_open and consent_used, empty; one row of core_setting starts the fill. No row of node, link or fact is written, changed or
+-- Rows         two tables are new, consent_open and consent_used, empty. No row is written: the fill makes its own setting. No row of node, link or fact is written, changed or
 --              deleted. The fill (core_consent_fill_more, run by whoever runs the database) walks the facts from the newest back and writes
---              consent_open only; until it is done, or 8 days have passed, core_consent reads the facts as before
+--              consent_open only; until it is done, or 8 days after its first call, core_consent reads the facts as before
 -- Access       nobody sees more or less: the tables have no policy and no grant to the application, and who may join is decided as before
 -- And          an erase asks each right once for the whole set it takes, not once for each record: the same set
 -- Way back     the program of step 136, as it was: it reads the facts, which hold every consent and every use of one
@@ -28,10 +28,11 @@ ALTER TABLE consent_used ENABLE ROW LEVEL SECURITY;
 
 -- The fill of a database whose consents are older than the table stands in the setting consent_fill: {since, done, tx, id}, the facts
 -- before (tx, id) being those left to walk. It walks from the newest back and is done once it passes facts older than a consent can hold.
--- A consent lasts 7 days, so the table is whole 8 days after the fill began even if it never ran. With no such setting there is no fill.
+-- A consent lasts 7 days, so the table is whole 8 days after the fill began even if it stopped. A database that gets this table by a step
+-- has no such setting: core_consent reads the facts until the first call of the fill makes it and the fill is done.
 CREATE FUNCTION core_consents_filled() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce((SELECT (s.value->>'done')::boolean OR (s.value->>'since')::timestamptz < now() - interval '8 days'
-                     FROM public.core_setting s WHERE s.key = 'consent_fill'), true) $$;
+                     FROM public.core_setting s WHERE s.key = 'consent_fill'), false) $$;
 
 -- When a consent fact is one a join could use, its end; else NULL. The same test core_consent made of the facts.
 CREATE FUNCTION core_consent_until(f public.fact) RETURNS timestamptz LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -102,6 +103,7 @@ DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wtx xid8; w
         batch public.fact[];
 BEGIN
   LOOP
+    INSERT INTO public.core_setting (key, value) VALUES ('consent_fill', jsonb_build_object('since', now(), 'done', false)) ON CONFLICT (key) DO NOTHING;
     SELECT s.value INTO v FROM public.core_setting s WHERE s.key = 'consent_fill' FOR UPDATE;
     IF public.core_consents_filled() THEN
       UPDATE public.core_setting SET value = value || '{"done": true}' WHERE key = 'consent_fill'; RETURN NULL;
@@ -127,9 +129,6 @@ BEGIN
     IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
   END LOOP;
 END$$;
-
--- the consents already written are filled beside the work
-INSERT INTO core_setting (key, value) VALUES ('consent_fill', jsonb_build_object('since', now(), 'done', false));
 
 -- A person's written consent to join this group that still holds and was not used; the oldest one. The person's record is locked, so that one
 -- consent lets one membership in. It is read from the consents that hold now (access/consent.sql), and from the facts while that is filled.

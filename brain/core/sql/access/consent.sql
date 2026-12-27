@@ -26,10 +26,12 @@ ALTER TABLE consent_used ENABLE ROW LEVEL SECURITY;
 
 -- The fill of a database whose consents are older than the table stands in the setting consent_fill: {since, done, tx, id}, the facts
 -- before (tx, id) being those left to walk. It walks from the newest back and is done once it passes facts older than a consent can hold.
--- A consent lasts 7 days, so the table is whole 8 days after the fill began even if it never ran. With no such setting there is no fill.
+-- A consent lasts 7 days, so the table is whole 8 days after the fill began even if it stopped. A database that gets this table by a step
+-- has no such setting: core_consent reads the facts until the first call of the fill makes it and the fill is done.
 CREATE FUNCTION core_consents_filled() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce((SELECT (s.value->>'done')::boolean OR (s.value->>'since')::timestamptz < now() - interval '8 days'
-                     FROM public.core_setting s WHERE s.key = 'consent_fill'), true) $$;
+                     FROM public.core_setting s WHERE s.key = 'consent_fill'), false) $$;
+INSERT INTO core_setting (key, value) VALUES ('consent_fill', '{"done": true}');   -- a new brain has no consent yet
 
 -- When a consent fact is one a join could use, its end; else NULL. The same test core_consent made of the facts.
 CREATE FUNCTION core_consent_until(f public.fact) RETURNS timestamptz LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -100,6 +102,7 @@ DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wtx xid8; w
         batch public.fact[];
 BEGIN
   LOOP
+    INSERT INTO public.core_setting (key, value) VALUES ('consent_fill', jsonb_build_object('since', now(), 'done', false)) ON CONFLICT (key) DO NOTHING;
     SELECT s.value INTO v FROM public.core_setting s WHERE s.key = 'consent_fill' FOR UPDATE;
     IF public.core_consents_filled() THEN
       UPDATE public.core_setting SET value = value || '{"done": true}' WHERE key = 'consent_fill'; RETURN NULL;
