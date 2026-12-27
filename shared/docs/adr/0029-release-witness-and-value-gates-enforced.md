@@ -7,6 +7,9 @@ and **8** · flips those enforcement-map rows from **TO BUILD** to **have (CI)**
 > **The value gate is superseded, 2026-12-23:** a release needs the full run, `security` and `sign-off` green on its own commit
 > (`shared/checks/release/release-checks-gate.mjs`), not a run per pull request. The witness gate stands ([Delivery](../docs/governance/delivery.mdx)).
 
+> **Line 7 is amended, 2026-12-27:** a version no person has tried may go out with a named run in place of the signature. Its public page
+> then says so in its first line ([the receipts](../releases/README.md#a-named-run)).
+
 ## Context
 
 The delivery constitution's guarantee is owner-approved canon (2026-07-13):

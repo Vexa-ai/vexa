@@ -2,13 +2,14 @@
 # Dispatched by a maintainer after release-images.yml built the version and a person has used it.
 #
 #   checks       the full run, security and sign-off are green on the tagged commit
-#   witness      a person's signed account of using this version is on main
+#   witness      a person's signed account of using this version is on main, or a named run in its place
 #                (shared/docs/releases/<version>/witness.json)
 #   candidate    the published images pass release-candidate.yml again
 #   publish      waits for the owner's approval (environment release-promote), then reads the version's own
 #                digests back. Only a 0.12 version moves :v012: compose files of 0.12 name their bot by that
 #                tag, so a later version there would put a new bot under old services
-#   release      publishes the draft that release-images.yml made, and starts release-verify.yml on the tag
+#   release      publishes the draft that release-images.yml made, and starts release-verify.yml on the tag. With a
+#                named run, the page first says that no person has tried the version
 #
 # The way back: dispatch it with a version that is already out, and the public tags return to that version's
 # own digests, after the same approval. For the four 0.12 versions in `checks`, released before these
@@ -108,7 +109,7 @@ jobs:
         with: { ref: main }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
-      - name: The signed witness of this version is complete
+      - name: The witness of this version, or the run in its place, is complete
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
@@ -256,12 +257,20 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { ref: main }
       - name: Publish the draft
         run: |
-          if gh release view "$VERSION" >/dev/null 2>&1; then
+          set -euo pipefail
+          RELEASE_VERSION="$VERSION" node shared/checks/release/release-witness-gate.mjs --page > page.md
+          if gh release view "$VERSION" --json body --jq .body > body.md 2>/dev/null; then
+            if [ -s page.md ] && ! grep -Fq "$(head -n 1 page.md)" body.md; then
+              { cat page.md; echo; cat body.md; } > notes.md
+              gh release edit "$VERSION" --notes-file notes.md
+            fi
             gh release edit "$VERSION" --draft=false --latest
           else
-            gh release create "$VERSION" --verify-tag --latest --generate-notes
+            gh release create "$VERSION" --verify-tag --latest --notes-file page.md --generate-notes
           fi
       # A release that a workflow publishes starts no other workflow, so this one is started by name, on
       # the tag: the source archive's provenance then names the tagged commit.

@@ -1,6 +1,6 @@
 # A published release, checked from the outside.
 #
-#   guard    a stable release that is public without its signed witness, or whose commit failed the
+#   guard    a stable release that is public without its witness or a named run, or whose commit failed the
 #            full run, security or sign-off, goes back to draft. It catches a release published by hand, past
 #            release-publish.yml. When there is no verdict (GitHub unreachable, a run missing) the job
 #            fails and the release stays.

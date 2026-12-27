@@ -153,7 +153,7 @@ function fitSummary(report) {
   return `${cut.slice(0, cut.lastIndexOf("\n"))}\n\n_The list continues in the job log; the step summary is capped at 1 MiB._\n`;
 }
 
-// A stable version that shipped has its signed witness in the tree. A tag alone proves nothing: it may
+// A stable version that shipped has its witness.json in the tree. A tag alone proves nothing: it may
 // have been pushed, found red and left behind.
 function lastShipped(head, cwd) {
   const has = (tag) => {

@@ -1,7 +1,7 @@
 # `shared/docs/releases/` — the witness receipts
 
 Each stable release carries **one witness receipt** at `shared/docs/releases/<version>/witness.json` — the
-auditable evidence that a person used the assembled release. No signature, no release. The receipt is the *record*; the *hard gate* is the `release-promote` Environment's
+auditable evidence that a person used the assembled release, or [a named run](#a-named-run) in its place. The receipt is the *record*; the *hard gate* is the `release-promote` Environment's
 required-reviewer approval — a committed file cannot forge a human approval, so both exist.
 
 Beside it, `candidate-images.json` names the images the release was made of, by digest, so that what was tested is what was
@@ -10,7 +10,7 @@ tagged. `v0.12.23/candidate-images.bootstrap.json` is that release's map as firs
 ## The two-phase release flow (enforced)
 
 Building and publishing are **separate acts**: neither a public tag moves nor the GitHub release
-of a stable version goes public before the witness pass is signed.
+of a stable version goes public before the receipt is on `main`.
 
 0. **Version-bump (before you tag)** — `node shared/checks/release/version.mjs set X.Y.Z` writes the root
    `VERSION` file and every surface derived from it: `version` in the root `package.json`, `version`
@@ -181,6 +181,24 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
   "signed_off": true
 }
 ```
+
+### A named run
+
+When no person has tried the version, the receipt names one run instead, and holds none of a person's fields:
+
+```json
+{
+  "version": "vX.Y.Z",
+  "candidate": "vX.Y.Z-rc.N",
+  "run": { "url": "https://github.com/<owner>/<repo>/actions/runs/<id>", "finished_at": "YYYY-MM-DDTHH:MM:SSZ",
+    "showed": ["…"], "not_shown": ["…"] }
+}
+```
+
+`release-publish` then puts at the top of the public page: «No person has tried this build.», the run, what it showed
+and what it did not. A person's account stays the better evidence.
+
+### A person's account
 
 `version`/`candidate` must equal the release; `witnessed_by`/`_at`/`deployment` non-empty;
 `signed_off:true`; and **every** entry in `values[]` must be resolved — a user-visible one with

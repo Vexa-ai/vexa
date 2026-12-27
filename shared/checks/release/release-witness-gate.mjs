@@ -1,5 +1,6 @@
-// release-witness-gate — guarantee line 7, enforced. "A human witnessed the assembled value.
-// No signature, no release." The receipt is the auditable EVIDENCE artifact; the hard human gate
+// release-witness-gate — guarantee line 7, enforced: a stable version carries either a person's signed
+// account of using it, or a named run in its place, and then its public page says that no person has tried
+// it. The receipt is the auditable EVIDENCE artifact; the hard human gate
 // is the `release-promote` Environment's required reviewer (a CI file cannot forge an approval).
 // This gate refuses to let promote proceed unless a well-formed, version-matched witness receipt
 // for exactly this release is committed at shared/docs/releases/<version>/witness.json.
@@ -10,7 +11,11 @@
 // witnessed BY PROXY (its named test/gate evidence). This gate enforces that coverage: promote is
 // blocked until every value in the batch is resolved and the pass is signed.
 //
+// A receipt with `run` names a run instead: { url, finished_at, showed[], not_shown[] }. It holds none of a
+// person's fields, so a run can never pass for a signature.
+//
 // Inputs (env): RELEASE_VERSION (vX.Y.Z). Exit 0 = valid; 1 = missing/unwitnessed; 2 = usage.
+// --page prints only what the public page of a version with a named run must say; nothing for a signed one.
 
 import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -38,6 +43,27 @@ function checkDigestFields(field, v, errs) {
   else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) checkDigestFields(`${field}.${k}`, x, errs);
 }
 
+const NO_PERSON = "No person has tried this build.";
+const PERSON_FIELDS = ["witnessed_by", "witnessed_at", "deployment", "witness_deployment", "values", "signed_off"];
+
+function runErrors(r) {
+  const errs = PERSON_FIELDS.filter((k) => k in r).map((k) => `${k} stands beside run — a named run is not a person's account; keep one of the two`);
+  const run = r.run && typeof r.run === "object" ? r.run : {};
+  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(run.url || "")) errs.push("run.url is not the address of a GitHub Actions run — its log must be open to every reader");
+  if (!/^\d{4}-\d{2}-\d{2}/.test(run.finished_at || "")) errs.push("run.finished_at is not an ISO date");
+  for (const k of ["showed", "not_shown"])
+    if (!Array.isArray(run[k]) || !run[k].length || !run[k].every(nonEmpty)) errs.push(`run.${k} is empty — say what the run ${k === "showed" ? "showed" : "did not show"}`);
+  return errs;
+}
+
+// What the public page says first when a run stands in for the person. The sentence is written here, not in the receipt.
+export function pageText(r) {
+  if (!r.run) return "";
+  const list = (items) => items.map((x) => `- ${x}`).join("\n");
+  return `**${NO_PERSON}** In place of a person's signed account stands [one run of our tests](${r.run.url}) on ${r.candidate}, finished ${r.run.finished_at}.\n\n` +
+    `It showed:\n${list(r.run.showed)}\n\nIt did not show:\n${list(r.run.not_shown)}\n`;
+}
+
 // Pure receipt validation (no fs/env) — the RED/GREEN self-test surface (release-witness-gate.test.mjs).
 // Returns { errs, coverage }; coverage is non-null only when the values scan ran clean (the CLI's
 // coverage line prints exactly then, as before).
@@ -58,6 +84,7 @@ export function validateReceipt(r, version) {
       `the bytes published as :${version} (the stable publish copies the witnessed candidate)`,
     );
   }
+  if ("run" in r) return { errs: [...errs, ...runErrors(r)], coverage: null };
   if (!nonEmpty(r.witnessed_by)) errs.push("witnessed_by is empty — name the human who ran the pass");
   if (!nonEmpty(r.witnessed_at)) errs.push("witnessed_at is empty — ISO date of the pass");
   if (!nonEmpty(r.deployment)) errs.push("deployment is empty — which install shape was witnessed (compose|lite|helm)");
@@ -120,6 +147,7 @@ function main() {
       "It lists EVERY batch PR. Walk each user-visible value live (set witnessed:true + observation);",
       "each backend/ci value is by-proxy (its named evidence). Fill witnessed_by/at/deployment,",
       "set signed_off:true, commit. The promote Environment approval is the second half of the gate.",
+      "With no person's account, name a run instead (shared/docs/releases/README.md, «A named run»).",
     ]);
   }
 
@@ -132,6 +160,8 @@ function main() {
 
   if (errs.length) fail([`${path} does not fully account for the batch:`, ...errs]);
 
+  if (process.argv.includes("--page")) { process.stdout.write(pageText(r)); return; }
+  if (r.run) { console.log(`✓ release-witness-gate — ${VERSION}: no person has tried it; a named run stands in: ${r.run.url}\n\n${pageText(r)}`); return; }
   console.log(`✓ release-witness-gate — ${VERSION} witnessed by ${r.witnessed_by} on ${r.witnessed_at} (${r.deployment}); all ${r.values.length} batch value(s) resolved.`);
   console.log("  (the receipt is the evidence; the Environment approval on this job is the human gate.)");
 }

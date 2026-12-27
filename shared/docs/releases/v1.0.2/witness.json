@@ -1,0 +1,20 @@
+{
+  "version": "v1.0.2",
+  "candidate": "v1.0.2-rc.3",
+  "run": {
+    "url": "https://github.com/Vexa-ai/vexa/actions/runs/52037891180",
+    "finished_at": "2026-12-27T02:36:15Z",
+    "showed": [
+      "the published images install with Compose, Lite and Helm and come up healthy",
+      "the whole meeting lifecycle runs with a mock bot, without a browser or speech",
+      "the runtime starts real bots, two of them at once in Lite",
+      "clients written for the 0.10 API still work",
+      "every image holds what its name says, and the arm64 images run on native ARM"
+    ],
+    "not_shown": [
+      "a bot in a real meeting",
+      "live speech turned into words with the right speakers",
+      "an install on a fresh machine"
+    ]
+  }
+}
