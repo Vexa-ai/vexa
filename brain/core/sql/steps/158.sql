@@ -6,9 +6,9 @@
 -- Access       nobody sees more or less. A kept answer is read by its own caller only, as before; the tables have no policy and no right
 --              for the application. A use of a limit asks the change right on the node before it reads the counter, as its fact did
 -- Leaves       the views meter_rebuilt and meter_diff: nothing reads them, and what they compare is no longer written
--- Way back     the program of step 136 runs on this database: it calls the same functions, so it keeps and finds answers in receipt and
---              counts uses on the counters. To have the functions of step 136 back too, 137.undo.sql first writes every kept answer back as
---              the fact step 136 reads
+-- Way back     the program of step 157 runs on this database: it calls the same functions, so it keeps and finds answers in receipt and
+--              counts uses on the counters. To have the functions of step 157 back too, 158.undo.sql first writes every kept answer back as
+--              the fact step 157 reads
 -- from_sql: 07a720e0890a0cf6
 -- compat_min: 56
 SET ROLE core_owner;

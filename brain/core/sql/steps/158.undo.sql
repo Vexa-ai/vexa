@@ -1,22 +1,22 @@
--- sql/steps/158.undo.sql · the way back of step 137 with the functions of step 136, by hand only. migrate does not read it.
--- What it does: every kept answer of the receipt table is written back as the core fact step 136 reads ({kind: receipt, request, ops,
--- answer} on the caller's node, by the caller, at its time; one already there is left), and the six functions step 137 replaced get
--- their step-136 bodies back, same signatures, settings and grants. The tables, functions and triggers step 137 added stay, unused.
+-- sql/steps/158.undo.sql · the way back of step 158 with the functions of step 157, by hand only. migrate does not read it.
+-- What it does: every kept answer of the receipt table is written back as the core fact step 157 reads ({kind: receipt, request, ops,
+-- answer} on the caller's node, by the caller, at its time; one already there is left), and the six functions step 158 replaced get
+-- their step-157 bodies back, same signatures, settings and grants. The tables, functions and triggers step 158 added stay, unused.
 -- Counters keep what they counted; from here on a use is a fact again.
--- When: the functions of step 136 are to come back while the database stays. Run it as the migrating role, then once more the copy, for
+-- When: the functions of step 157 are to come back while the database stays. Run it as the migrating role, then once more the copy, for
 -- a write that began before and kept its answer after:
 --   psql "$ADMIN_DSN" -v ON_ERROR_STOP=1 -1 -f core/sql/steps/158.undo.sql
 --   psql "$ADMIN_DSN" -c "SELECT core_receipt_back()"
---   psql "$ADMIN_DSN" -c "DELETE FROM brain_deploy.schema_version WHERE seq = 137"
--- from_step: 137 · to_sql: 47d09869a5e2685b (step 136's core/sql)
--- Cost: one fact for each kept answer, once; nothing for each write while step 137 runs.
+--   psql "$ADMIN_DSN" -c "DELETE FROM brain_deploy.schema_version WHERE seq = 158"
+-- from_step: 158 · to_sql: e19b309aff56a2e1 (step 160's core/sql)
+-- Cost: one fact for each kept answer, once; nothing for each write while step 158 runs.
 RESET ROLE;
 GRANT core_rec TO core_owner WITH SET TRUE, INHERIT FALSE;
 SET LOCAL ROLE core_owner;
 GRANT CREATE ON SCHEMA public TO core_rec;
 GRANT SELECT ON receipt TO core_rec;
 SET LOCAL ROLE core_rec;
--- the kept answers as step 136 reads them; how many it wrote
+-- the kept answers as step 157 reads them; how many it wrote
 CREATE OR REPLACE FUNCTION core_receipt_back() RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE n bigint;
 BEGIN

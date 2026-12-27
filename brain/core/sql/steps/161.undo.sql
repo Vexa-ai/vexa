@@ -1,6 +1,6 @@
--- The way back of step 155: every stale record live again first, so that nothing is left in a state the step before does not know;
+-- The way back of step 161: every stale record live again first, so that nothing is left in a state the step before does not know;
 -- then the triggers and functions of records/used.sql dropped, the fill's rows of core_setting and the setting life_used taken out,
--- and the functions the step replaced (the two of the settings, node_now's check and repair, the life report) as step 154 left them.
+-- and the functions the step replaced (the two of the settings, node_now's check and repair, the life report) as step 160 left them.
 -- The days the step's writers put in node_now.used_on stay: nothing reads that column without these functions.
 SET ROLE core_owner;
 

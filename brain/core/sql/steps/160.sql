@@ -2,8 +2,8 @@
 -- Rows         two tables are new and empty: search_doc, search_doc_fill. No row that is there is written, changed or
 --              deleted. The leader's fill makes the rows of the records already there, a batch at a time, from its first call
 -- Access       nobody sees more or less: the new tables have no policy and no grant to the application, and nothing reads them yet
--- Way back     the program of step 154, as it was, on this database: it reads search_idx, which every writer still writes
--- from_sql: 9af848d99ce41cdc
+-- Way back     the program of step 159, as it was, on this database: it reads search_idx, which every writer still writes
+-- from_sql: 76c7fa4a33fe2fbf
 -- compat_min: 56
 SET ROLE core_owner;
 

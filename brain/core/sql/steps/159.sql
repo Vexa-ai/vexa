@@ -5,8 +5,8 @@
 -- Rows         none: no row of node, link, fact or of the stream is written, changed or deleted; the index is built on change
 -- Access       nobody sees more or less: core_change_read filters with core_stream's own words; the stream's tables keep no policy and
 --              no grant; core_app may call the new functions
--- Way back     the program before runs on this database as it is: nothing it reads changed. 155.undo.sql takes the step out whole
--- from_sql: 456ef70a118cf7af
+-- Way back     the program before runs on this database as it is: nothing it reads changed. 159.undo.sql takes the step out whole
+-- from_sql: 76c7fa4a33fe2fbf
 -- compat_min: 56
 -- locks_shared: change
 SET ROLE core_owner;
