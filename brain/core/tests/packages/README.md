@@ -9,6 +9,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `places_apart.py`: an install at one place holds up nobody and changes nothing for a neighbour; a place that is moved or ended
 - `rows_take_back.py`: what a release ends, replaces or is refused leaves the same records, rights, filings, kinds and names from the rows as from the history
 - `rows_read.py`: the readers of an install answer from the rows of names and hands as from the history, before and after the fills
+- `link_log_read.py`: an install answers the same from the log of ties as from the link halves, and one record's filing events cost the same pages at ten times their history
 - `declarations.py`: what a setup declares is served while it is in force; one setup for a key
 - `install_landing.py`: a setup is put in force for everyone only inside an operator's install
 - `kinds.py`: a kind in force shapes every write of its records
