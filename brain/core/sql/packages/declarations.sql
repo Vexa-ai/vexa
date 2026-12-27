@@ -164,7 +164,7 @@ BEGIN
     SELECT x.name INTO k FROM public.landed_hold x WHERE x.id = h AND x.name <> nm;
     IF FOUND THEN RAISE EXCEPTION 'setup % holds %, which setup % holds: one setup an id', nm, h, k USING ERRCODE = '23514'; END IF;
   END LOOP;
-  FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5 LOOP
+  FOR d IN SELECT f.b FROM public.b2_filed(st) f LOOP
     CONTINUE WHEN d.b->>'kind' IS DISTINCT FROM 'GlobalDeclaration' OR jsonb_typeof(d.b->'key') IS DISTINCT FROM 'string';
     k := d.b->>'key';
     ok := public.b2_decl_key(k);
@@ -274,8 +274,8 @@ SET search_path = pg_catalog, pg_temp AS $$
     SELECT (CASE WHEN b->>'kind' = 'LinkKind' THEN b->>'code' ELSE e.key END) AS c,
            CASE WHEN b->>'kind' = 'LinkKind' THEN b->>'name' ELSE e.value #>> '{}' END AS name, ld.at, n.id
       FROM public.landed ld
-      JOIN public.link l ON l.dst = ld.setup AND l.kind = 5
-      JOIN public.node n ON n.id = l.src
+      JOIN public.link l ON l.dst = ld.setup AND l.kind = 5 AND (l.until IS NULL OR l.until > now())
+      JOIN public.node n ON n.id = l.src AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id)
       CROSS JOIN LATERAL (SELECT public.b2_json(n.body) AS b) j
       LEFT JOIN LATERAL jsonb_each(CASE WHEN j.b->>'kind' = 'LinkKinds' AND jsonb_typeof(j.b->'names') = 'object' THEN j.b->'names' END) e ON true
      WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND j.b->>'kind' IN ('LinkKind', 'LinkKinds')

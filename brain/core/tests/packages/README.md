@@ -4,6 +4,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 
 - `adopt.py`: a record written outside apply is taken into a release only when its package, its kind and every writer say so
 - `any_depth.py`: what is put in force at a place holds there and in every place inside it, however deep, and nowhere else
+- `one_setup_drops.py`: a Kind, a Gate, a tool and a declaration that a version drops count for nothing until a version brings them back, whether the package keeps one Setup or not
 - `one_setup_sight.py`: a package that keeps one Setup gives the same people sight and rights as one that makes a Setup for each version
 - `places_apart.py`: an install at one place holds up nobody and changes nothing for a neighbour; a place that is moved or ended
 - `declarations.py`: what a setup declares is served while it is in force; one setup for a key

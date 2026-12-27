@@ -282,6 +282,12 @@ CREATE FUNCTION b2_landed_all(n uuid) RETURNS text LANGUAGE sql STABLE SECURITY 
   SELECT l.name FROM public.landed l WHERE l.scope = '00000000-0000-0000-0000-000000000001' AND l.setup = n
 $$;
 
+-- What a setup files and still holds: its live filings of records that have not ended. A record a later version left stays filed (a
+-- return finds it there) but counts for nothing here.
+CREATE FUNCTION b2_filed(st uuid) RETURNS TABLE (id uuid, b jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT n.id, public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src
+   WHERE l.dst = st AND l.kind = 5 AND (l.until IS NULL OR l.until > now()) AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = n.id) $$;
+
 -- What a landing does with the kinds a setup carries (b2_land calls it under lock 7110): one setup a kind on a scope; the older setup's
 -- kinds closed unless carried again; the Kind/2 copied with its mode; one name a link code. Mode refuse lands only on a scope where every
 -- node of the kind passes; its refusal counts and names only what the caller may see.
@@ -289,14 +295,13 @@ CREATE FUNCTION b2_land_kinds(sc uuid, st uuid, was uuid, nm text) RETURNS void 
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE d record; bad text; prev jsonb; todo text[];
 BEGIN
-  FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n
-           WHERE n.id = l.src AND l.dst = st AND l.kind = 5 LOOP
+  FOR d IN SELECT f.b FROM public.b2_filed(st) f LOOP
     CONTINUE WHEN d.b->>'kind' IS DISTINCT FROM 'Kind' OR d.b->>'shape' IS DISTINCT FROM 'Kind/2';
     bad := public.b2_kind_bad(d.b);
     IF bad IS NOT NULL THEN RAISE EXCEPTION 'Kind/2 % in setup %: %', d.b->>'name', nm, bad USING ERRCODE = '23514'; END IF;
   END LOOP;
   SELECT x.b->>'name' AS kname, o.name AS other INTO d
-    FROM (SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n WHERE n.id = l.src AND l.dst = st AND l.kind = 5) x,
+    FROM public.b2_filed(st) x,
          public.landed_kind lk, public.landed o
     WHERE x.b->>'kind' = 'Kind' AND lk.scope = sc AND lk.kname = x.b->>'name' AND lk.fields IS NOT NULL
       AND o.scope = sc AND o.setup = lk.setup AND o.name <> nm
@@ -317,7 +322,7 @@ BEGIN
            false, st,
            CASE WHEN b->>'shape' = 'Kind/2' THEN b - 'kind' - 'name' - 'shape' - 'mode' END,
            CASE WHEN b->>'shape' = 'Kind/2' THEN coalesce(b->>'mode', 'warn') ELSE 'refuse' END
-    FROM (SELECT public.b2_json(n.body) b FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5) x
+    FROM public.b2_filed(st) x
     WHERE b->>'kind' = 'Kind' AND b->>'name' IS NOT NULL
   ON CONFLICT (scope, kname) DO UPDATE SET fields = EXCLUDED.fields, frozen = false, setup = EXCLUDED.setup,
                                            spec = EXCLUDED.spec, mode = EXCLUDED.mode;
@@ -388,8 +393,7 @@ BEGIN
     RAISE EXCEPTION 'forward only: % version % is landed here, version % is not newer', nm, prev.version, v USING ERRCODE = '23514';
   END IF;
   -- what the setup carries: the nodes directly in it
-  FOR d IN SELECT n.id, public.b2_json(n.body) AS b FROM public.link l JOIN public.node n ON n.id = l.src
-           WHERE l.dst = st AND l.kind = 5 LOOP
+  FOR d IN SELECT f.id, f.b FROM public.b2_filed(st) f LOOP
     IF NOT public.b2_shape_known(d.b->>'shape') THEN
       RAISE EXCEPTION 'unknown shape % in setup %', d.b->>'shape', nm USING ERRCODE = '23514';
     END IF;
@@ -397,7 +401,7 @@ BEGIN
   PERFORM public.b2_land_kinds(sc, st, prev.setup, nm);   -- the kinds it carries
   PERFORM public.b2_land_decls(sc, st, nm);   -- on "all": the declarations it carries (packages/declarations.sql)
   -- gates with a fixed limit, and global's depth
-  FOR db IN SELECT public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5 LOOP
+  FOR db IN SELECT f.b FROM public.b2_filed(st) f LOOP
     IF db->>'kind' = 'Gate' AND jsonb_typeof(db->'limit') = 'number' AND db->>'meter' IS NOT NULL THEN
       INSERT INTO public.fact (node, body, source)
         VALUES (sc, jsonb_build_object('meter', db->>'meter', 'limit', (db->>'limit')::bigint), 'landed:' || st || ' v' || v);

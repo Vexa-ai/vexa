@@ -91,7 +91,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE s public.core_release_record; kept uuid; i int;
 BEGIN
   FOR s IN SELECT x.* FROM unnest(recs) x WHERE x.body->>'kind' = 'Setup' LOOP
-    kept := public.core_apply_kept_setup(heads->(s.rel - 1)->>'package', ARRAY(SELECT (g->>'holder')::uuid FROM jsonb_array_elements(s.grants) g));
+    kept := public.core_apply_kept_setup(heads->(s.rel - 1)->>'package', s.grants);
     CONTINUE WHEN kept IS NULL OR kept = s.id OR EXISTS (SELECT 1 FROM unnest(recs) x WHERE x.id = kept);
     FOR i IN 1 .. cardinality(recs) LOOP
       CONTINUE WHEN recs[i].rel <> s.rel;
@@ -244,7 +244,7 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 -- passed: the records of others an erase left that nobody may change (records/erase.sql): they are said, not marked, and hold nothing.
 CREATE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; passed jsonb; again jsonb := '[]'; bad jsonb;
+DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; passed jsonb; again jsonb := '[]'; bad jsonb; leaving jsonb := '[]';
         place CONSTANT uuid := public.core_place_now();
 BEGIN
   SELECT r.* INTO st FROM unnest(recs) r WHERE r.body->>'kind' = 'Setup';
@@ -283,13 +283,16 @@ BEGIN
   SELECT coalesce(jsonb_agg(m || '{"stage": "passed by", "why": ["nobody may change it since an erase"]}'::jsonb) FILTER (WHERE public.core_erase_locked((m->>'id')::uuid)), '[]'),
          coalesce(jsonb_agg(m) FILTER (WHERE NOT public.core_erase_locked((m->>'id')::uuid)), '[]')
     INTO passed, marks FROM jsonb_array_elements(marks) m;
-  RETURN jsonb_build_object('ways', '[]'::jsonb, 'plan', coalesce(d->'items', '[]'), 'base', d->'base', 'landing', coalesce(d->'landing', 'false'), 'land_again', coalesce(d->'land_again', 'false'), 'setup', d->'setup', 'ended', ended, 'moved', moved,
+  leaving := public.core_apply_leaving(d, ended);
+  RETURN jsonb_build_object('ways', '[]'::jsonb, 'plan', coalesce(d->'items', '[]'), 'base', d->'base', 'landing', coalesce(d->'landing', 'false'), 'setup', d->'setup', 'ended', ended, 'moved', moved,
     'beside', public.core_release_beside(public.core_release_rest(recs)), 'dropped', CASE WHEN rel IS NULL THEN '[]' ELSE public.core_release_dropped(me, pkg, ver, rel) END, 'again', again, 'fit', f, 'marks', marks, 'passed', passed,
     'held', (SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'what', 'misfits', 'name', m->>'id', 'why', format('%s does not fit (%s), and only who made it may take back the rights on it', m->>'id', m#>>'{why,0}')) ORDER BY m->>'id'), '[]')
                FROM jsonb_array_elements(marks) m WHERE NOT public.core_may_change((m->>'id')::uuid) OR (m->>'stage' = 'substrate' AND EXISTS (
                  SELECT 1 FROM public.link l JOIN public.core_creator c ON c.node = l.dst AND c.holder <> me WHERE l.dst = (m->>'id')::uuid AND l.kind = 3 AND l.src <> me AND c.holder IN (l.src, l.by)))),
     'taken', (SELECT coalesce(jsonb_agg(jsonb_build_object('src', l.src, 'dst', l.dst, 'kind', 3) ORDER BY l.dst, l.src), '[]') FROM jsonb_array_elements(marks) m JOIN public.link l ON l.dst = (m->>'id')::uuid AND l.kind = 3
-                WHERE m->>'stage' = 'substrate' AND l.src <> me));
+                WHERE m->>'stage' = 'substrate' AND l.src <> me))
+    || CASE WHEN (d->>'land_again')::boolean THEN '{"land_again": true}'::jsonb ELSE '{}' END
+    || CASE WHEN leaving <> '[]' THEN jsonb_build_object('leaving', leaving) ELSE '{}' END;
 END$$;
 
 -- The setup and the records it lists, the setup first; and the rest: what the brain keeps of the release itself, or all when there is no setup.
@@ -338,6 +341,7 @@ BEGIN
     END IF;
     PERFORM public.core_end((e->>'id')::uuid, 'retired');
   END LOOP;
+  IF p ? 'leaving' THEN PERFORM public.core_apply_let_go((p->>'setup')::uuid, p->'leaving'); END IF;
   IF (p->>'landing')::boolean THEN
     INSERT INTO public.link (src, dst, kind) VALUES (public.core_place_now(), (p->>'setup')::uuid, 110);
   ELSIF (p->>'land_again')::boolean THEN
@@ -452,6 +456,11 @@ BEGIN
        SELECT 1 FROM jsonb_array_elements(heads) e WHERE NOT pg_try_advisory_xact_lock(20261217, hashtext('apply' || here || ':' || (e->>'package')))) THEN
     PERFORM public.core_apply_busy();
   END IF;
+  -- a Setup that may be kept holds still from its check to the end: a right someone writes on it, or anything else linked to it, waits for this
+  IF public.core_one_setup() THEN
+    PERFORM 1 FROM public.node n WHERE n.id IN (SELECT l.setup FROM public.landed l, jsonb_array_elements(heads) e
+                                                 WHERE l.scope = public.core_place_now() AND l.name = e->>'package') FOR UPDATE;
+  END IF;
   every := public.core_release_one_setup(public.core_release_read(me, releases), heads);
   SELECT x.sent INTO mgr FROM unnest(every) x WHERE (x.body->>'kind' = 'Setup' AND x.body->>'name' IS DISTINCT FROM heads->(x.rel - 1)->>'package')
      OR (x.body->>'kind' IN ('Installed', 'PackageRelease') AND x.body->>'package' IS DISTINCT FROM heads->(x.rel - 1)->>'package')
@@ -507,7 +516,7 @@ BEGIN
                                                                     ON e->>'id' = x.id::text AND e->>'state' IN ('create', 'edit')));
       CONTINUE WHEN jsonb_array_length(ways) > 0;                                      -- judged to the end, and written no further
       IF NOT locked AND (p->'plan' @? '$[*] ? (@.state != "same" || @.unend == true || @.links.size() > 0 || @.grants.size() > 0)' OR p->'beside' @? '$[*] ? (@.state != "same" || @.unend == true || @.links.size() > 0 || @.grants.size() > 0)'
-           OR (p->>'landing')::boolean OR (p->>'land_again')::boolean OR jsonb_array_length((p->'ended') || (p->'dropped') || (p->'again') || (p->'marks')) > 0) THEN
+           OR (p->>'landing')::boolean OR (p->>'land_again')::boolean OR p ? 'leaving' OR jsonb_array_length((p->'ended') || (p->'dropped') || (p->'again') || (p->'marks')) > 0) THEN
         PERFORM public.core_kind_locks('{1,5,110}', '{}'); locked := true;
       END IF;
       PERFORM public.core_release_do(me, r.pkg, r.ver, recs, p, r.source);

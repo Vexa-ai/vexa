@@ -7,8 +7,12 @@ the package has in force.
   4 a release refused for a right the operator cannot give, between two versions
   5 back to the first version's records, as a newer version
   6 the package ends, then comes back
-With the setting on, the package whose Setup z may see makes a new Setup at the next version, as with it off: z's right reaches what
-that Setup held and nothing it would hold later."""
+  7 a package whose records carry no right of their own: x may see its Setup by its release, a version drops pages, y is given
+    sight of the Setup in force, and a version brings the pages back
+  8 rights on a Setup itself: through a group, with an end to come, ended and given again, given between the look and the write, and a
+    release that names a holder anew
+With the setting on, a package whose Setup somebody holds a right on beyond what the release gives makes a new Setup at the next version,
+as with it off: that right reaches what the Setup held and nothing it would hold later."""
 import json
 
 from lib import *
@@ -24,16 +28,24 @@ class Brain:
         w.su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (self.op,))
         self.people = [w.person(9992 + i, J({"kind": "Person", "name": n})) for i, n in enumerate(("x", "y", "z"))]
 
-    def apply(self, rel):
+    def apply(self, rel, between=None):
+        """look, then write what was looked at; between: what somebody does in between, after which a refused write is looked at again"""
+        look = lambda: self.w.run(self.op, "SELECT core_apply(%s::json, only_try => true)", (J(rel),))[0][0]
+        write = lambda d: d.get("changes") and self.w.run(self.op, "SELECT core_apply(%s::json, looked_at => %s)", (J(rel), d["digest"]))
         try:
-            d = self.w.run(self.op, "SELECT core_apply(%s::json, only_try => true)", (J(rel),))[0][0]
-            if d.get("changes"): self.w.run(self.op, "SELECT core_apply(%s::json, looked_at => %s)", (J(rel), d["digest"]))
+            d = look()
+            if between:
+                between()
+                try: write(d)
+                except psycopg.Error: d = look(); write(d)
+            else: write(d)
             return sorted(J(c) for c in d.get("changes", [])) + sorted(J(x) for x in d.get("in_the_way", []))
         except psycopg.Error as e:
             return (e.sqlstate, e.diag.constraint_name, e.diag.message_primary)
 
     def key(self, k): return str(self.w.one("SELECT core_key_id_of(%s, %s)", (self.op, k)))
-    def give(self, who, k, kind): self.w.link(self.op, self.people[who], self.key(k), kind)
+    def give(self, who, k, kind, until=None): self.w.link(self.op, self.people[who], self.key(k), kind, until)
+    def until(self, who, k, at): self.w.run_owner(self.op, "UPDATE link SET until = %s WHERE src = %s AND dst = %s AND kind = 2", (at, self.people[who], self.key(k)))
 
     def sight(self):
         """for each person: the keys they see and may change, but the Setups' own; and the keys of what is filed in the Setup in force
@@ -98,9 +110,38 @@ step("refused: a right the operator cannot give", lambda b: b.apply(release(b, "
 step("back to the first version's records", lambda b: b.apply(release(b, "M", 3, range(6), holder=b.people[0])))
 step("the package ends", lambda b: b.apply([{"package": "M", "scope": "all", "version": "3.0.0", "records": []}]))
 step("and comes back", lambda b: b.apply(release(b, "M", 4, range(6), holder=b.people[0])))
+def bare(b, v, pages, box=True):
+    """W's release: its pages, kind and box carry no right of their own, and the Setup only x's sight"""
+    mine = lambda x: [{"kind": "see", "holder": b.people[0]}] if x["key"].startswith("setup:") else x["grants"] if x["key"].startswith("group:") else []
+    return [dict(r, records=[dict(x, grants=mine(x)) for x in r["records"]]) for r in release(b, "W", v, pages, tool=False, box=box)]
+
+
+step("W, whose Setup x may see", lambda b: (b.apply(bare(b, 1, (), box=False)), b.w.link(b.op, b.op, b.key("group:w/team"), MEMBER), b.apply(bare(b, 1, range(5)))))
+step("W's next version drops three pages", lambda b: b.apply(bare(b, 2, range(2))))
+step("y is given sight of W's Setup in force", lambda b: (b.w.link(b.op, b.people[1], str(b.w.one("SELECT setup FROM landed WHERE name = 'W'")), SEE),))
+step("W's version after that brings them back", lambda b: b.apply(bare(b, 3, range(5))))
+step("P, whose group is given sight of its Setup, x in the group", lambda b: (
+    first(b, "P", range(2)), b.w.join(b.op, b.people[0], b.key("group:p/team")), b.w.link(b.op, b.key("group:p/team"), b.key("setup:p/1"), SEE)))
+step("P's next version", lambda b: b.apply(release(b, "P", 2, range(3))))
+step("Q, whose Setup y may see until tomorrow", lambda b: (first(b, "Q", range(2)), b.give(1, "setup:q/1", SEE, "tomorrow")))
+step("Q's next version", lambda b: b.apply(release(b, "Q", 2, range(3))))
+step("R, whose Setup y could see until a moment ago", lambda b: (first(b, "R", range(2)), b.give(1, "setup:r/1", SEE), b.until(1, "setup:r/1", "yesterday")))
+step("R's next version", lambda b: b.apply(release(b, "R", 2, range(3))))
+step("y is given sight of R's Setup again", lambda b: (b.until(1, "setup:r/1", None),))
+step("R's next version after that", lambda b: b.apply(release(b, "R", 3, range(1))))
+step("S, and its next version, z given sight of its Setup between the look and the write", lambda b: (
+    first(b, "S", range(2)), b.apply(release(b, "S", 2, range(3)), between=lambda: b.give(2, "setup:s/1", SEE))))
+step("S's version after that", lambda b: b.apply(release(b, "S", 3, range(1))))
+step("T, and a next version that gives x sight of the Setup itself", lambda b: (
+    first(b, "T", range(2)), b.apply([dict(r, records=[dict(x, grants=x["grants"] + [{"kind": "see", "holder": b.people[0]}]) if x["key"].startswith("setup:")
+                                                       else x for x in r["records"]]) for r in release(b, "T", 2, range(1))])))
+step("T's version after that", lambda b: b.apply(release(b, "T", 3, range(3))))
 setups = lambda b, low: b.w.one("SELECT count(*) FROM record_head h JOIN node n ON n.id = h.node WHERE h.kind = 'Setup' AND b2_json(n.body)->>'name' = %s", (low.upper(),))
 C.add("Setups of M: 4 with the setting off, 1 with it on", (setups(OFF, "m"), setups(ON, "m")) == (4, 1), (setups(OFF, "m"), setups(ON, "m")))
 C.add("Setups of N: 2 on both, for z may see the first", (setups(OFF, "n"), setups(ON, "n")) == (2, 2), (setups(OFF, "n"), setups(ON, "n")))
+for pkg, off, on in (("W", 3, 2), ("P", 2, 2), ("Q", 2, 2), ("R", 3, 2), ("S", 3, 2), ("T", 3, 3)):
+    got = (setups(OFF, pkg.lower()), setups(ON, pkg.lower()))
+    C.add("Setups of %s: %d with the setting off, %d with it on: a right on one beyond the release makes the next" % (pkg, off, on), got == (off, on), got)
 inforce = lambda b: b.w.rows("SELECT version, EXISTS (SELECT 1 FROM node_end e WHERE e.node = setup) FROM landed WHERE name = 'M'")
 C.add("M is in force at version 4 on both, on a live Setup", inforce(OFF) == inforce(ON) == [(4, False)], (inforce(OFF), inforce(ON)))
 finish("one_setup_sight", C, "one Setup for a package changes nobody's sight or rights")

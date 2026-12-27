@@ -131,22 +131,12 @@ def record(op, node, body, cause):
     runs_steps.act(op, [{"op": "fact", "node": node, "body": body, "source": "worker"}], cause)
 
 
-class LiveSetup(str):
-    """a live Setup's id, which callers read as the id; two are equal only at the same revision"""
-    def __new__(cls, sid, rev):
-        x = str.__new__(cls, sid); x.rev = int(rev); return x
-    def __eq__(x, o): return str.__eq__(x, o) and getattr(o, "rev", None) == x.rev
-    def __hash__(x): return hash((str(x), x.rev))
-
-
 def live_ids(op):
-    """The ids of the live Setups (landed on "all", not ended), each with its revision, one small read. window() compares them, since a
-    landing's notice names the Setup and not "all", one landing may file its automations in the same transaction, and a package that keeps
-    its Setup changes only the revision."""
+    """The ids of the live Setups (landed on "all", not ended), one small read. window() compares them, since a landing's notice names the
+    Setup and not "all", and one landing may file its automations in the same transaction."""
     with transaction.tx(op) as c:
-        return frozenset(LiveSetup(x[0], x[1]) for x in c.execute(
-            "SELECT d.setup, n.rev FROM landed d JOIN node n ON n.id = d.setup WHERE d.scope = %s AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = d.setup)",
-            (EVERYONE,)).fetchall())
+        return frozenset(str(x[0]) for x in c.execute(
+            "SELECT d.setup FROM landed d WHERE d.scope = %s AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = d.setup)", (EVERYONE,)).fetchall())
 
 
 def setups(op):

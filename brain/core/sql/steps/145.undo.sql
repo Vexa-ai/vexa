@@ -1,9 +1,9 @@
--- The way back of step 145: the functions it replaced as step 144 left them, then its own four dropped and its setting taken out.
+-- The way back of step 145: the functions it replaced as step 144 left them, then its own seven dropped. A value an operator set for
+-- its setting stays in core_setting, kept and read by nothing, since core_settings() lists only the keys that have a default; step 145
+-- again would find it.
 -- A package that kept its Setup while the setting was on stays as it is: its Setup is in force at the version it reached, and the next
 -- release makes a Setup of its own, as before the step.
 SET ROLE core_owner;
-
-DELETE FROM core_setting WHERE key = 'one_setup';
 
 CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb) LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   VALUES
@@ -126,6 +126,250 @@ BEGIN
   INSERT INTO public.landed (scope, name, setup, version, by) VALUES (NEW.src, nm, NEW.dst, v, public.core_caller())
     ON CONFLICT (scope, name) DO UPDATE SET setup = EXCLUDED.setup, version = EXCLUDED.version, by = EXCLUDED.by, at = now();
   RETURN NEW;
+END$$;
+
+CREATE OR REPLACE FUNCTION b2_land_kinds(sc uuid, st uuid, was uuid, nm text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE d record; bad text; prev jsonb; todo text[];
+BEGIN
+  FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n
+           WHERE n.id = l.src AND l.dst = st AND l.kind = 5 LOOP
+    CONTINUE WHEN d.b->>'kind' IS DISTINCT FROM 'Kind' OR d.b->>'shape' IS DISTINCT FROM 'Kind/2';
+    bad := public.b2_kind_bad(d.b);
+    IF bad IS NOT NULL THEN RAISE EXCEPTION 'Kind/2 % in setup %: %', d.b->>'name', nm, bad USING ERRCODE = '23514'; END IF;
+  END LOOP;
+  SELECT x.b->>'name' AS kname, o.name AS other INTO d
+    FROM (SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n WHERE n.id = l.src AND l.dst = st AND l.kind = 5) x,
+         public.landed_kind lk, public.landed o
+    WHERE x.b->>'kind' = 'Kind' AND lk.scope = sc AND lk.kname = x.b->>'name' AND lk.fields IS NOT NULL
+      AND o.scope = sc AND o.setup = lk.setup AND o.name <> nm
+    LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'kind % is declared on this scope by setup %: one setup a kind', d.kname, d.other USING ERRCODE = '23514';
+  END IF;
+  -- what this scope held before the landing, by kind name: a refuse-mode kind landed again with the same declaration was enforced
+  -- on every write since (b2_check, b2_in), so its records are not read again
+  SELECT jsonb_object_agg(lk.kname, jsonb_build_object('spec', lk.spec, 'mode', lk.mode, 'frozen', lk.frozen)) INTO prev
+    FROM public.landed_kind lk WHERE lk.scope = sc;
+  -- kinds: the older setup's stay read-only unless the newer one carries them again
+  UPDATE public.landed_kind SET frozen = true, fields = NULL, spec = NULL WHERE scope = sc AND setup = was;
+  INSERT INTO public.landed_kind (scope, kname, fields, frozen, setup, spec, mode)
+    SELECT sc, b->>'name',
+           CASE WHEN b->>'shape' = 'Kind/2' THEN ARRAY(SELECT jsonb_object_keys(b->'fields'))
+                ELSE ARRAY(SELECT jsonb_array_elements_text(b->'fields')) END,
+           false, st,
+           CASE WHEN b->>'shape' = 'Kind/2' THEN b - 'kind' - 'name' - 'shape' - 'mode' END,
+           CASE WHEN b->>'shape' = 'Kind/2' THEN coalesce(b->>'mode', 'warn') ELSE 'refuse' END
+    FROM (SELECT public.b2_json(n.body) b FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5) x
+    WHERE b->>'kind' = 'Kind' AND b->>'name' IS NOT NULL
+  ON CONFLICT (scope, kname) DO UPDATE SET fields = EXCLUDED.fields, frozen = false, setup = EXCLUDED.setup,
+                                           spec = EXCLUDED.spec, mode = EXCLUDED.mode;
+  SELECT a.key AS code, a.value->>'name' AS name, o.value->>'name' AS other INTO d
+    FROM public.landed_kind la, jsonb_each(la.spec->'links') a, public.landed_kind lo, jsonb_each(lo.spec->'links') o
+    WHERE la.setup = st AND la.spec ? 'links' AND lo.spec ? 'links' AND public.core_place_of(lo.scope) IN (SELECT u.place FROM public.core_places_up(public.core_place_of(sc)) u) AND o.key = a.key AND o.value->>'name' IS DISTINCT FROM a.value->>'name'
+    LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'link % is named % here and % in a landed setup: one name a code', d.code, d.name, d.other USING ERRCODE = '23514';
+  END IF;
+  -- the refuse-mode kinds this landing adds, turns to refuse, or whose fields it alters: only their records are read, as
+  -- a record is met only with its kind's fields here (b2_shape with old = the body itself: no move misses); views, links and
+  -- the rest of a declaration are not. None: no read
+  todo := ARRAY(SELECT lk.kname FROM public.landed_kind lk
+                 WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL
+                   AND (prev IS NULL OR NOT prev ? lk.kname OR (prev->lk.kname->>'frozen')::boolean
+                        OR prev->lk.kname->>'mode' IS DISTINCT FROM 'refuse'
+                        OR prev->lk.kname->'spec'->'fields' IS DISTINCT FROM lk.spec->'fields')
+                 ORDER BY lk.kname);
+  IF cardinality(todo) = 0 THEN RETURN; END IF;
+  -- the records of those kinds, found by their heads and read once, whatever the number of kinds: each body is parsed once (OFFSET 0 keeps
+  -- the parse inside the read) and met with the kinds by name; the first kind by name with a miss is the one refused.
+  SELECT lk.kname, count(*) FILTER (WHERE public.core_may_see(x.id)) AS vis,
+         (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5] AS ids INTO d
+    FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.record_head h WHERE h.kind = ANY (todo)) OFFSET 0) x
+    JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
+   WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL AND lk.kname = ANY (todo)
+     AND public.core_kind_reaches(sc, lk.kname, x.id)
+     AND (cardinality(public.b2_shape(x.b, lk.spec, x.b)) > 0
+          OR EXISTS (SELECT 1 FROM jsonb_object_keys(x.b) f
+                      WHERE f NOT IN ('kind', 'shape') AND NOT (lk.spec->'fields') ? f))
+   GROUP BY lk.kname ORDER BY lk.kname LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'kind %: nodes in this scope miss it (% you may see: %); land it in warn mode until none do', d.kname, d.vis,
+      coalesce(d.ids, '{}')
+      USING ERRCODE = '23514';
+  END IF;
+END$$;
+
+CREATE OR REPLACE FUNCTION b2_land_decls(sc uuid, st uuid, nm text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE d record; k text; ok boolean; bad text; i text; ks text[] := '{}'; vs jsonb[] := '{}'; carried uuid[]; hj jsonb; h uuid;
+        gone text[];
+BEGIN
+  IF sc <> '00000000-0000-0000-0000-000000000001' THEN RETURN; END IF;   -- declarations count only on "all"
+  SELECT public.b2_json(n.body)->'holds' INTO hj FROM public.node n WHERE n.id = st;
+  IF hj IS NOT NULL AND (jsonb_typeof(hj) <> 'array' OR EXISTS (SELECT 1 FROM jsonb_array_elements(hj) x
+        WHERE jsonb_typeof(x) <> 'string' OR x #>> '{}' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')) THEN
+    RAISE EXCEPTION 'setup %: holds is a list of node ids', nm USING ERRCODE = '23514';
+  END IF;
+  carried := ARRAY(SELECT DISTINCT (x #>> '{}')::uuid FROM jsonb_array_elements(coalesce(hj, '[]')) x);
+  FOREACH h IN ARRAY carried LOOP
+    IF h = '00000000-0000-0000-0000-000000000001' OR h = public.core_operator()
+       OR EXISTS (SELECT 1 FROM public.core_identity c WHERE c.id = h) THEN
+      RAISE EXCEPTION 'setup % may not hold %: "all", the owner and a person''s sign-in identity are nobody''s package', nm, h USING ERRCODE = '23514';
+    END IF;
+    IF h = public.core_operator_group() OR public.core_operator_member(h) THEN
+      RAISE EXCEPTION 'setup % may not hold %: the operator''s group and its members are nobody''s package', nm, h USING ERRCODE = '23514';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.link a WHERE a.dst = '00000000-0000-0000-0000-000000000001' AND a.kind = 3
+                 AND a.src <> '00000000-0000-0000-0000-000000000001' AND (a.until IS NULL OR a.until > now())
+                 AND (a.src = h OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = h AND c.anc = a.src AND c.kind = 1))) THEN
+      RAISE EXCEPTION 'setup % may not hold %: the operator''s group and its members are nobody''s package', nm, h USING ERRCODE = '23514';
+    END IF;
+    IF NOT public.core_may_change(h) THEN
+      RAISE EXCEPTION 'setup % holds %, which the lander may not change', nm, h USING ERRCODE = '42501';
+    END IF;
+    SELECT x.name INTO k FROM public.landed_hold x WHERE x.id = h AND x.name <> nm;
+    IF FOUND THEN RAISE EXCEPTION 'setup % holds %, which setup % holds: one setup an id', nm, h, k USING ERRCODE = '23514'; END IF;
+  END LOOP;
+  FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5 LOOP
+    CONTINUE WHEN d.b->>'kind' IS DISTINCT FROM 'GlobalDeclaration' OR jsonb_typeof(d.b->'key') IS DISTINCT FROM 'string';
+    k := d.b->>'key';
+    ok := public.b2_decl_key(k);
+    CONTINUE WHEN ok IS NULL;                                            -- not a key the core reads
+    IF NOT ok THEN RAISE EXCEPTION 'setup % declares %: not a key the core reads', nm, k USING ERRCODE = '23514'; END IF;
+    IF NOT d.b ? 'value' THEN RAISE EXCEPTION 'setup % declares % with no value', nm, k USING ERRCODE = '23514'; END IF;
+    bad := public.b2_decl_bad(k, d.b->'value');
+    IF bad IS NOT NULL THEN RAISE EXCEPTION 'setup %: %', nm, bad USING ERRCODE = '23514'; END IF;
+    IF k LIKE 'web.host:%' AND EXISTS (SELECT 1 FROM public.core_settings() s
+         CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(coalesce(s.value, s.fallback)) = 'array'
+                                                           THEN coalesce(s.value, s.fallback) ELSE '[]' END) o
+         WHERE s.key = 'own_hosts' AND (substr(k, 10) = o OR substr(k, 10) LIKE '%.' || o)) THEN
+      RAISE EXCEPTION 'setup % declares %: the brain''s own serving host is never a package''s', nm, k USING ERRCODE = '23514';
+    END IF;
+    FOREACH i IN ARRAY public.b2_decl_ids(k, d.b->'value') LOOP
+      ok := i ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+      IF ok THEN ok := i::uuid = ANY (carried); END IF;
+      IF NOT ok THEN
+        RAISE EXCEPTION 'setup %: % names %, which the setup does not hold', nm, k, i USING ERRCODE = '23514';
+      END IF;
+    END LOOP;
+    -- write.rule (access/rules.sql): a package's row names a Kind this same setup declares (landed just before, b2_land_kinds)
+    IF k LIKE 'write.rule:%' AND NOT EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = sc AND lk.setup = st
+                                               AND lk.kname = split_part(k, ':', 6) AND lk.fields IS NOT NULL) THEN
+      RAISE EXCEPTION 'setup % declares %: a write rule names only a kind the same setup declares', nm, k USING ERRCODE = '23514';
+    END IF;
+    -- the owner's yes, in the database
+    IF k LIKE 'write.rule:%' AND NOT EXISTS (SELECT 1 FROM public.core_write_rule_yes y WHERE y.key = k) THEN
+      RAISE EXCEPTION 'setup % declares %: a write rule widens who may write, and lands only with the operator''s approval (core_write_rule_yes)', nm, k
+        USING ERRCODE = '42501';
+    END IF;
+    IF k = ANY (ks) THEN RAISE EXCEPTION 'setup % declares % twice', nm, k USING ERRCODE = '23514'; END IF;
+    ks := ks || k; vs := vs || (d.b->'value');
+  END LOOP;
+  SELECT x.key, x.name INTO d FROM public.landed_decl x WHERE x.key = ANY (ks) AND x.name <> nm ORDER BY x.key LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'declaration % is landed by setup %: one setup a key', d.key, d.name USING ERRCODE = '23514';
+  END IF;
+  -- (6) what the older version held and this one does not: released, with every declaration that named it
+  gone := ARRAY(SELECT x.id::text FROM public.landed_hold x WHERE x.name = nm AND NOT x.id = ANY (carried));
+  IF cardinality(gone) > 0 THEN
+    DELETE FROM public.landed_decl x WHERE public.b2_decl_ids(x.key, x.value) && gone;
+  END IF;
+  DELETE FROM public.landed_hold WHERE name = nm;
+  INSERT INTO public.landed_hold (id, setup, name) SELECT u, st, nm FROM unnest(carried) u;
+  DELETE FROM public.landed_decl WHERE name = nm;                       -- the older version's keys, the dropped ones included
+  INSERT INTO public.landed_decl (key, setup, name, value, by)
+    SELECT ks[j], st, nm, vs[j], public.core_caller() FROM generate_subscripts(ks, 1) j;
+END$$;
+
+CREATE OR REPLACE FUNCTION core_link_names() RETURNS TABLE (code int, name text) LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT DISTINCT ON (x.code) x.code, x.name FROM (
+    SELECT (CASE WHEN b->>'kind' = 'LinkKind' THEN b->>'code' ELSE e.key END) AS c,
+           CASE WHEN b->>'kind' = 'LinkKind' THEN b->>'name' ELSE e.value #>> '{}' END AS name, ld.at, n.id
+      FROM public.landed ld
+      JOIN public.link l ON l.dst = ld.setup AND l.kind = 5
+      JOIN public.node n ON n.id = l.src
+      CROSS JOIN LATERAL (SELECT public.b2_json(n.body) AS b) j
+      LEFT JOIN LATERAL jsonb_each(CASE WHEN j.b->>'kind' = 'LinkKinds' AND jsonb_typeof(j.b->'names') = 'object' THEN j.b->'names' END) e ON true
+     WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND j.b->>'kind' IN ('LinkKind', 'LinkKinds')
+       AND NOT EXISTS (SELECT 1 FROM public.node_end x WHERE x.node = ld.setup)
+       AND NOT EXISTS (SELECT 1 FROM public.node_end x WHERE x.node = n.id)) y
+  CROSS JOIN LATERAL (SELECT CASE WHEN y.c ~ '^[0-9]{3,5}$' THEN y.c::int END AS code, y.name) x
+  WHERE x.code BETWEEN 100 AND 32767 AND x.code <> 110 AND x.name ~ '^[A-Za-z][A-Za-z0-9_-]{0,63}$'
+  ORDER BY x.code, y.at, y.id $$;
+
+CREATE OR REPLACE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE b jsonb; s uuid;
+BEGIN
+  IF x IS NULL OR mgr IS NULL OR k IS NULL
+     OR k IN ('Setup', 'Person', 'PersonIdentity', 'Credential', 'Invites', 'SigninPairs', 'Group', 'Grant', 'Connection') THEN
+    RETURN NULL;
+  END IF;
+  SELECT public.b2_json(n.body) INTO b FROM public.node n WHERE n.id = x;
+  IF NOT FOUND OR b->>'kind' IS DISTINCT FROM k OR NOT public.core_may_see(x) OR NOT public.core_apply_op_written(x)
+     OR EXISTS (SELECT 1 FROM public.landed ld WHERE ld.setup = x)
+     OR EXISTS (SELECT 1 FROM public.landed ld                   -- filed in a Setup (or Collection) landed on any scope,
+                 WHERE ld.setup IN (SELECT l.dst FROM public.link l WHERE l.src = x AND l.kind = 5   -- directly or through
+                                    UNION SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5)) THEN   -- collections
+    RETURN NULL;
+  END IF;
+  IF k = 'Identity' THEN                                         -- an automation identity, by its place and its use
+    IF jsonb_typeof(b->'automation') IS DISTINCT FROM 'string' OR (b ? 'package' AND b->>'package' IS DISTINCT FROM mgr)
+       OR NOT pg_input_is_valid(b->>'automation', 'uuid')
+       OR public.core_key_id_of((SELECT public.core_keeper_now()), 'automation-identity:' || (b->>'automation')) IS DISTINCT FROM x THEN
+      RETURN NULL;
+    END IF;
+    SELECT a.id INTO s FROM public.landed ld JOIN public.link l ON l.dst = ld.setup AND l.kind = 5 AND l.by = (SELECT public.core_keeper_now())
+      JOIN public.node a ON a.id = l.src
+     WHERE ld.scope = public.core_place_now() AND ld.name = mgr
+       AND public.b2_json(a.body)->>'kind' = 'Automation' AND public.b2_json(a.body)->>'run_as' = x::text
+       AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node IN (a.id, ld.setup))      -- one that runs: an ended automation vouches for nothing
+       AND public.core_apply_op_written(a.id) AND public.core_apply_op_written(ld.setup)
+       AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(a.id) e WHERE e.dst = ld.setup
+                        AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM (SELECT public.core_keeper_now()) OR e.caused))
+     ORDER BY a.id LIMIT 1;
+    RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'automation', 'automation', s) END;
+  END IF;
+  IF k IN ('Kind', 'Type') AND EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = x AND z.reason = 'retired')
+     AND (b ? 'package' OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = x AND l.kind = 5))
+     AND NOT EXISTS (SELECT 1 FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5
+           AND (public.b2_json(d.body)->>'kind' IS DISTINCT FROM 'Setup' OR NOT public.core_apply_op_written(d.id)))
+     AND NOT EXISTS (SELECT 1 FROM (SELECT b->>'package' AS name WHERE b ? 'package'
+                                    UNION SELECT public.b2_json(d.body)->>'name' FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5) p
+                      WHERE NOT EXISTS (SELECT 1 FROM public.landed ld WHERE ld.scope = public.core_place_now() AND ld.name = p.name
+                                          AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup))) THEN
+    RETURN '{"by": "given up"}';
+  END IF;
+  IF b ? 'package' THEN
+    RETURN CASE WHEN b->>'package' = mgr THEN jsonb_build_object('by', 'package') END;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e LEFT JOIN public.node d ON d.id = e.dst
+                     LEFT JOIN LATERAL (SELECT public.b2_json(d.body) AS j) db ON true
+              WHERE d.id IS NULL OR (db.j->>'kind' = 'Setup' AND db.j->>'name' IS DISTINCT FROM mgr)
+                 OR (db.j->>'kind' = 'Collection' AND db.j->>'name' IS NOT NULL AND jsonb_typeof(db.j->'version') = 'number'
+                     AND db.j->>'name' IS DISTINCT FROM mgr)) THEN   -- a landable Collection of another name, as a Setup
+    RETURN NULL;
+  END IF;
+  SELECT l.dst INTO s FROM public.link l JOIN public.node d ON d.id = l.dst
+   WHERE l.src = x AND l.kind = 5 AND l.by = (SELECT public.core_keeper_now())
+     AND public.b2_json(d.body)->>'kind' = 'Setup' AND public.b2_json(d.body)->>'name' = mgr
+     AND public.core_apply_op_written(d.id)
+     AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e WHERE e.dst = d.id
+                      AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM (SELECT public.core_keeper_now()) OR e.caused))
+   ORDER BY l.dst LIMIT 1;
+  IF s IS NOT NULL THEN RETURN jsonb_build_object('by', 'setup', 'setup', s); END IF;
+  IF k = 'Collection' THEN
+    SELECT ld.setup INTO s FROM public.landed ld JOIN public.node m ON m.id = ld.setup
+     WHERE ld.scope = public.core_place_now() AND ld.name = mgr AND NOT public.b2_json(m.body) ? 'owns'
+       AND public.core_apply_op_written(ld.setup) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)
+       AND public.core_apply_folder(ld.setup, 'setup') = public.core_apply_folder(x, 'collection')
+       AND NOT EXISTS (SELECT 1 FROM public.landed o WHERE o.scope = ld.scope AND o.name <> mgr
+                          AND public.core_apply_folder(o.setup, 'setup') = public.core_apply_folder(x, 'collection')
+                          AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.setup));
+  END IF;
+  RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'key', 'setup', s) END;
 END$$;
 
 CREATE OR REPLACE FUNCTION core_apply_diff(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -450,6 +694,45 @@ BEGIN
                                 'access', acc || jsonb_build_object('unknown', unk, 'setup_changed_by', setters)));
 END$$;
 
+CREATE OR REPLACE FUNCTION core_release_ready(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS public.core_release_record[] LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r public.core_release_record; i int; old text; ob jsonb; moved jsonb; was jsonb; st uuid; landed boolean; made text[];
+BEGIN
+  SELECT x.id INTO st FROM unnest(recs) x WHERE x.body->>'kind' = 'Setup';
+  landed := EXISTS (SELECT 1 FROM public.landed l WHERE l.setup = st AND l.scope = public.core_place_now());
+  FOR i IN 1 .. cardinality(recs) LOOP
+    r := recs[i];
+    IF r.once THEN
+      SELECT n.body, public.b2_json(n.body) INTO old, ob FROM public.node n WHERE n.id = r.id AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id);
+      IF NOT FOUND THEN CONTINUE; END IF;
+      SELECT coalesce(jsonb_object_agg(f, r.body->f), '{}') INTO moved FROM unnest(r.owns) f WHERE r.body ? f AND ob->f IS DISTINCT FROM r.body->f;
+      IF moved <> '{}' THEN
+        IF ob->>'version' ~ '^v[0-9]{1,9}$' THEN moved := moved || jsonb_build_object('version', 'v' || (substr(ob->>'version', 2)::bigint + 1)); END IF;
+        IF ob ? 'last_change' OR r.body ? 'last_change' THEN moved := moved || '{"last_change": "The package updated the default"}'; END IF;
+        old := public.core_release_with(old, moved);
+      END IF;
+      r.said := old; r.body := public.b2_json(old);
+    ELSIF r.body->>'kind' = 'Kind' AND r.body->>'mode' = 'refuse' AND r.body->>'shape' = 'Kind/2' THEN
+      SELECT public.b2_json(n.body) INTO was FROM public.node n WHERE n.id = r.id;
+      IF (CASE WHEN landed THEN FOUND AND was->>'mode' IS DISTINCT FROM 'refuse' ELSE public.core_release_waits(r.body) > 0 END) THEN
+        r.said := public.core_release_without(r.said, 'mode'); r.body := r.body - 'mode';
+      END IF;
+    ELSIF r.body->>'kind' = 'PackageRelease' AND NOT r.body ? 'groups_made' THEN
+      made := ARRAY(SELECT DISTINCT g FROM (
+        SELECT unnest(public.core_release_groups_made(me, pkg)) AS g
+        UNION SELECT m->>1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.body->'members') = 'array' THEN r.body->'members' ELSE '[]' END) m
+        UNION SELECT q.sent FROM unnest(recs) q WHERE q.body->>'kind' = 'Group' AND q.space IS NULL AND position('@' IN q.sent) = 0
+                 AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = q.id)) z WHERE g IS NOT NULL ORDER BY g);
+      IF cardinality(made) > 0 THEN
+        r.said := public.core_release_with(r.said, jsonb_build_object('groups_made', made)); r.body := r.body || jsonb_build_object('groups_made', made);
+      END IF;
+    ELSE CONTINUE;
+    END IF;
+    recs[i] := r;
+  END LOOP;
+  RETURN recs;
+END$$;
+
 CREATE OR REPLACE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; passed jsonb; again jsonb := '[]'; bad jsonb;
@@ -655,46 +938,10 @@ BEGIN
   RETURN answer;
 END$$;
 
-CREATE OR REPLACE FUNCTION core_release_ready(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS public.core_release_record[] LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE r public.core_release_record; i int; old text; ob jsonb; moved jsonb; was jsonb; st uuid; landed boolean; made text[];
-BEGIN
-  SELECT x.id INTO st FROM unnest(recs) x WHERE x.body->>'kind' = 'Setup';
-  landed := EXISTS (SELECT 1 FROM public.landed l WHERE l.setup = st AND l.scope = public.core_place_now());
-  FOR i IN 1 .. cardinality(recs) LOOP
-    r := recs[i];
-    IF r.once THEN
-      SELECT n.body, public.b2_json(n.body) INTO old, ob FROM public.node n WHERE n.id = r.id AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id);
-      IF NOT FOUND THEN CONTINUE; END IF;
-      SELECT coalesce(jsonb_object_agg(f, r.body->f), '{}') INTO moved FROM unnest(r.owns) f WHERE r.body ? f AND ob->f IS DISTINCT FROM r.body->f;
-      IF moved <> '{}' THEN
-        IF ob->>'version' ~ '^v[0-9]{1,9}$' THEN moved := moved || jsonb_build_object('version', 'v' || (substr(ob->>'version', 2)::bigint + 1)); END IF;
-        IF ob ? 'last_change' OR r.body ? 'last_change' THEN moved := moved || '{"last_change": "The package updated the default"}'; END IF;
-        old := public.core_release_with(old, moved);
-      END IF;
-      r.said := old; r.body := public.b2_json(old);
-    ELSIF r.body->>'kind' = 'Kind' AND r.body->>'mode' = 'refuse' AND r.body->>'shape' = 'Kind/2' THEN
-      SELECT public.b2_json(n.body) INTO was FROM public.node n WHERE n.id = r.id;
-      IF (CASE WHEN landed THEN FOUND AND was->>'mode' IS DISTINCT FROM 'refuse' ELSE public.core_release_waits(r.body) > 0 END) THEN
-        r.said := public.core_release_without(r.said, 'mode'); r.body := r.body - 'mode';
-      END IF;
-    ELSIF r.body->>'kind' = 'PackageRelease' AND NOT r.body ? 'groups_made' THEN
-      made := ARRAY(SELECT DISTINCT g FROM (
-        SELECT unnest(public.core_release_groups_made(me, pkg)) AS g
-        UNION SELECT m->>1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.body->'members') = 'array' THEN r.body->'members' ELSE '[]' END) m
-        UNION SELECT q.sent FROM unnest(recs) q WHERE q.body->>'kind' = 'Group' AND q.space IS NULL AND position('@' IN q.sent) = 0
-                 AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = q.id)) z WHERE g IS NOT NULL ORDER BY g);
-      IF cardinality(made) > 0 THEN
-        r.said := public.core_release_with(r.said, jsonb_build_object('groups_made', made)); r.body := r.body || jsonb_build_object('groups_made', made);
-      END IF;
-    ELSE CONTINUE;
-    END IF;
-    recs[i] := r;
-  END LOOP;
-  RETURN recs;
-END$$;
-
 DROP FUNCTION b2_land_at(uuid, uuid, boolean);
 DROP FUNCTION core_release_one_setup(core_release_record[], jsonb);
-DROP FUNCTION core_apply_kept_setup(text, uuid[]);
+DROP FUNCTION core_apply_kept_setup(text, jsonb);
+DROP FUNCTION core_apply_leaving(jsonb, jsonb);
+DROP FUNCTION core_apply_let_go(uuid, jsonb);
 DROP FUNCTION core_one_setup();
+DROP FUNCTION b2_filed(uuid);

@@ -12,18 +12,39 @@
 SET ROLE core_owner;
 
 -- One Setup for a package (the core setting one_setup; its default says whether it is on): a release of a package in force here keeps the Setup in force, ended
--- or not, rather than make one for its version. Not when anybody but the operator's side, everyone, or a holder the release's own Setup names
--- holds a right on it: such a right would then reach what later versions file there, so that package makes a new Setup, as with the setting off.
+-- or not, rather than make one for its version. Only when the rights on it are the ones the release gives, holder and kind alike, the
+-- operator's side apart: a right on the Setup reaches all it has filed, records earlier versions dropped too, so a right held beyond the
+-- release, or one the release gives anew, makes a new Setup, as with the setting off.
 CREATE FUNCTION core_one_setup() RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 BEGIN   -- a value set wins over the default, both ways
   RETURN coalesce((SELECT s.value FROM public.core_setting s WHERE s.key = 'one_setup'),
                   (SELECT d.fallback FROM public.core_setting_defaults() d WHERE d.key = 'one_setup')) = 'true'::jsonb;
 END$$;
-CREATE FUNCTION core_apply_kept_setup(mgr text, holders uuid[]) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+CREATE FUNCTION core_apply_kept_setup(mgr text, grants jsonb) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT l.setup FROM public.landed l
    WHERE public.core_one_setup() AND l.scope = public.core_place_now() AND l.name = mgr
      AND NOT EXISTS (SELECT 1 FROM public.link g WHERE g.dst = l.setup AND g.kind IN (2, 3) AND (g.until IS NULL OR g.until > now())
-                       AND g.src <> '00000000-0000-0000-0000-000000000001' AND g.src <> ALL (coalesce(holders, '{}')) AND NOT public.core_place_hand(g.src)) $$;
+                       AND NOT public.core_place_hand(g.src)
+                       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(grants) = 'array' THEN grants ELSE '[]' END) r
+                                        WHERE r->>'holder' = g.src::text AND r->>'kind' = g.kind::text))
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(grants) = 'array' THEN grants ELSE '[]' END) r
+                      WHERE NOT (pg_input_is_valid(r->>'holder', 'uuid') AND (public.core_place_hand((r->>'holder')::uuid)
+                                 OR EXISTS (SELECT 1 FROM public.link g WHERE g.dst = l.setup AND g.src = (r->>'holder')::uuid
+                                              AND g.kind::text = r->>'kind'
+                                              AND (g.until IS NULL OR g.until > now()))))) $$;
+
+-- What leaves a kept Setup (core_apply_diff's answer d and the records a release ends) that the release itself filed there. A right on
+-- the Setup must not reach it any more, as it does not with a Setup of each version: core_apply_let_go takes it out, and leaves every
+-- holder of a right on the Setup that right on it. core_apply_adoptable finds it again when it comes back.
+CREATE FUNCTION core_apply_leaving(d jsonb, ended jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(jsonb_agg(l.src ORDER BY l.src), '[]') FROM public.link l
+   WHERE public.core_one_setup() AND d#>>'{base,setup}' = d->>'setup' AND l.dst = (d->>'setup')::uuid AND l.kind = 5
+     AND l.by = (SELECT public.core_keeper_now())
+     AND l.src::text IN (SELECT e->>'id' FROM jsonb_array_elements(coalesce(d->'retire', '[]') || ended) e) $$;
+CREATE FUNCTION core_apply_let_go(st uuid, leaving jsonb) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  INSERT INTO public.link (src, dst, kind, until) SELECT g.src, x::uuid, g.kind, g.until FROM jsonb_array_elements_text(leaving) x
+    JOIN public.link g ON g.dst = st AND g.kind IN (2, 3) AND (g.until IS NULL OR g.until > now()) ON CONFLICT DO NOTHING;
+  DELETE FROM public.link l WHERE l.dst = st AND l.kind = 5 AND l.src IN (SELECT x::uuid FROM jsonb_array_elements_text(leaving) x) $$;
 
 -- the id a key names for the caller, as a create at that key finds it: the alias first (core_node_key, core_node_space_key), else
 -- the key's own id. sp NULL: the caller's own key space
@@ -167,6 +188,12 @@ BEGIN
                                           AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup))) THEN
     RETURN '{"by": "given up"}';
   END IF;
+  SELECT ld.setup INTO s FROM public.landed ld                  -- left the Setup this package keeps here, taken out by its own release
+   WHERE ld.scope = public.core_place_now() AND ld.name = mgr
+     AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = x AND l.kind = 5)
+     AND EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e WHERE e.dst = ld.setup AND e.op = 'link.remove')
+     AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e WHERE e.writer IS DISTINCT FROM (SELECT public.core_keeper_now()) OR e.caused);
+  IF s IS NOT NULL THEN RETURN jsonb_build_object('by', 'setup', 'setup', s); END IF;
   IF b ? 'package' THEN
     RETURN CASE WHEN b->>'package' = mgr THEN jsonb_build_object('by', 'package') END;
   END IF;
@@ -250,8 +277,7 @@ BEGIN
     RAISE EXCEPTION 'two desired records name one node (the same key, or an alias of it)' USING ERRCODE = '22023';
   END IF;
   -- a release that keeps the Setup in force sends its id (core_release_one_setup); the apply door never keeps one
-  IF cur IS NOT NULL AND items->0->>'id' = cur::text AND cur <> ALL (ids) AND public.core_apply_kept_setup(mgr, ARRAY(
-       SELECT (g->>'holder')::uuid FROM jsonb_array_elements(coalesce(items->0->'grants', '[]')) g WHERE pg_input_is_valid(g->>'holder', 'uuid'))) = cur THEN
+  IF cur IS NOT NULL AND items->0->>'id' = cur::text AND cur <> ALL (ids) AND public.core_apply_kept_setup(mgr, items->0->'grants') = cur THEN
     ids[1] := cur;
   END IF;
   st := ids[1];
@@ -377,7 +403,8 @@ BEGIN
     nown := mine;
   END IF;
   IF jsonb_array_length(conflicts) > 0 THEN
-    RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'land_again', again, 'conflicts', conflicts);
+    RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', conflicts)
+           || CASE WHEN again THEN '{"land_again": true}'::jsonb ELSE '{}' END;   -- only a kept Setup's answer has it
   END IF;
   -- the links and grants the set names that are not there live, each name looked up once
   WITH it AS MATERIALIZED (SELECT (t.o - 1)::int AS i, t.e, ids[t.o::int] AS id FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)),
@@ -538,7 +565,7 @@ BEGIN
      WHERE x IS NOT NULL AND a.kind = 3 AND NOT public.core_place_hand(a.src)
     UNION SELECT (p->>'dst')::uuid, (p->>'src')::uuid FROM jsonb_array_elements(adds) p
      WHERE (p->>'kind')::int = 3 AND (p->>'dst')::uuid = st AND NOT public.core_place_hand((p->>'src')::uuid)) s;
-  RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'land_again', again, 'conflicts', '[]'::jsonb, 'items', got, 'retire', retire,
+  RETURN CASE WHEN again THEN '{"land_again": true}'::jsonb ELSE '{}' END || jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', '[]'::jsonb, 'items', got, 'retire', retire,
     'facts', jsonb_build_object('adopted', adopted, 'unowned_after', unowned, 'lists_unreadable', unread, 'misfits', misfits, 'removed_fields', removed, 'frozen', frozen, 'declarations', decls, 'held_ids', hids,
                                 'writers', writers, 'retired_touched', coalesce((SELECT jsonb_agg(w ORDER BY w->>'id') FROM jsonb_array_elements(retire) w
                                    WHERE (w->>'edited_by_others')::boolean OR (w->>'linked_by_others')::int > 0 OR (w->>'facts_by_others')::int > 0), '[]'),
