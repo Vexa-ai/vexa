@@ -3,7 +3,7 @@
 -- Access       nobody sees or changes anything they could not before: the new functions are the owner's alone, read only tables that
 --              have no policy and no right for the application, and answer the questions the history answered, with the same results
 -- Way back     steps/155.undo.sql: the replaced functions as step 154 had them, the five new ones dropped
--- from_sql: 783d58d9c15d9cc3
+-- from_sql: c6d640fae49e2e37
 -- compat_min: 56
 SET ROLE core_owner;
 

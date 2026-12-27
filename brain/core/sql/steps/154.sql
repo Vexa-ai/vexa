@@ -5,7 +5,7 @@
 -- Access       nobody sees more or less: the tables have no policy and no grant to the application, and only the worker or an operator
 --              may run the fill and the term
 -- Way back     the program of step 153, as it was. Its writes still fill both tables through the triggers, and it reads only the facts
--- from_sql: 783d58d9c15d9cc3
+-- from_sql: c6d640fae49e2e37
 -- compat_min: 56
 -- locks_shared: fact node
 SET ROLE core_owner;
@@ -125,7 +125,7 @@ CREATE OR REPLACE FUNCTION core_events_fill_more(ms numeric) RETURNS bigint LANG
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; ids uuid[]; a uuid;
 BEGIN
   PERFORM public.core_events_may();
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   INSERT INTO public.core_setting (key, value) VALUES ('events_fill', '{"after": null}') ON CONFLICT (key) DO NOTHING;
   SELECT (s.value->>'after')::uuid INTO a FROM public.core_setting s
    WHERE s.key = 'events_fill' AND s.value->>'done' IS DISTINCT FROM 'true' FOR UPDATE SKIP LOCKED;
