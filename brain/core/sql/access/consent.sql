@@ -103,11 +103,11 @@ END$$;
 
 -- ---- The fill: 5,000 facts at a time from the newest back, for about ms milliseconds; the drain calls it on every tick
 -- (core_search_drain). The first walk notes every use written before the trigger was there; only then does the second open consents, so a
--- consent used earlier is never open, whatever the order of the two by tx. The person of each consent is locked as a join locks it, so one
+-- consent used earlier is never open, whatever the order of the two by id. The person of each consent is locked as a join locks it, so one
 -- used just then is seen used. Once done, each call clears up to 500 rows that have run out and 500 uses older than 8 days. Returns the
 -- rows it wrote, NULL once done.
 CREATE FUNCTION core_consent_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wtx xid8; wid bigint; i bigint; old timestamptz; walked boolean;
+DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wid bigint; i bigint; old timestamptz; walked boolean;
         who uuid[]; batch public.fact[];
 BEGIN
   IF public.core_consents_filled() THEN
@@ -124,12 +124,12 @@ BEGIN
     IF public.core_consents_filled() THEN
       UPDATE public.core_setting SET value = '{"done": true}' WHERE key = 'consent_fill'; RETURN NULL;
     END IF;
-    wtx := (v->>'tx')::xid8; wid := (v->>'id')::bigint;
-    IF wtx IS NULL THEN SELECT f.tx, f.id + 1 INTO wtx, wid FROM public.fact f ORDER BY f.tx DESC, f.id DESC LIMIT 1; END IF;
-    batch := ARRAY(SELECT x FROM public.fact x WHERE (x.tx, x.id) < (wtx, wid) ORDER BY x.tx DESC, x.id DESC LIMIT 5000);
+    wid := (v->>'id')::bigint;   -- by id, not by tx: on a database restored from a copy the copy's tx lie ahead of the new server's
+    IF wid IS NULL THEN SELECT f.id + 1 INTO wid FROM public.fact f ORDER BY f.id DESC LIMIT 1; END IF;
+    batch := ARRAY(SELECT x FROM public.fact x WHERE x.id < wid ORDER BY x.id DESC LIMIT 5000);
     i := cardinality(batch);
     SELECT array_agg(DISTINCT b.node) FILTER (WHERE public.core_consent_until(b) > now()), max(b.at) INTO who, old FROM unnest(batch) b;
-    IF i > 0 THEN wtx := batch[i].tx; wid := batch[i].id; END IF;
+    IF i > 0 THEN wid := batch[i].id; END IF;
     IF coalesce((v->>'pass')::int, 1) = 1 THEN
       INSERT INTO public.consent_used SELECT b.node, public.core_consent_named(b), b.at FROM unnest(batch) b
        WHERE b.source = 'consent-used' AND public.core_consent_named(b) IS NOT NULL ON CONFLICT DO NOTHING;
@@ -144,8 +144,8 @@ BEGIN
     END IF;
     walked := i = 0 OR old < (v->>'since')::timestamptz - interval '8 days';
     UPDATE public.core_setting SET value = CASE
-      WHEN NOT walked THEN value || jsonb_build_object('tx', wtx::text, 'id', wid)
-      WHEN coalesce((v->>'pass')::int, 1) = 1 THEN value - 'tx' - 'id' || '{"pass": 2}'
+      WHEN NOT walked THEN value || jsonb_build_object('id', wid)
+      WHEN coalesce((v->>'pass')::int, 1) = 1 THEN value - 'id' || '{"pass": 2}'
       ELSE '{"done": true}' END WHERE key = 'consent_fill';   -- an ended fill leaves what a new brain has
     IF walked AND coalesce((v->>'pass')::int, 1) = 2 THEN RETURN c; END IF;
     IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
