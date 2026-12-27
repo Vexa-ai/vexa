@@ -122,7 +122,7 @@ BEGIN
     SELECT s.value INTO v FROM public.core_setting s WHERE s.key = 'consent_fill' FOR UPDATE;
     IF (v->>'stop')::boolean THEN RETURN c; END IF;
     IF public.core_consents_filled() THEN
-      UPDATE public.core_setting SET value = value || '{"done": true}' WHERE key = 'consent_fill'; RETURN NULL;
+      UPDATE public.core_setting SET value = '{"done": true}' WHERE key = 'consent_fill'; RETURN NULL;
     END IF;
     wtx := (v->>'tx')::xid8; wid := (v->>'id')::bigint;
     IF wtx IS NULL THEN SELECT f.tx, f.id + 1 INTO wtx, wid FROM public.fact f ORDER BY f.tx DESC, f.id DESC LIMIT 1; END IF;
@@ -146,7 +146,7 @@ BEGIN
     UPDATE public.core_setting SET value = CASE
       WHEN NOT walked THEN value || jsonb_build_object('tx', wtx::text, 'id', wid)
       WHEN coalesce((v->>'pass')::int, 1) = 1 THEN value - 'tx' - 'id' || '{"pass": 2}'
-      ELSE value || '{"done": true}' END WHERE key = 'consent_fill';
+      ELSE '{"done": true}' END WHERE key = 'consent_fill';   -- an ended fill leaves what a new brain has
     IF walked AND coalesce((v->>'pass')::int, 1) = 2 THEN RETURN c; END IF;
     IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
   END LOOP;
