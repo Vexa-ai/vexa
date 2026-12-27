@@ -17,6 +17,8 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `erase_own_service.py`: erasing a person takes the records a service kept for them
 - `erase_beside.py`: an erase beside twelve writers makes none of them wait and leaves no row of what it erased; the application cannot lift its guards
 - `fills_erase.py`: every fill of older records, set back to its beginning and run beside an erase held open, puts back no row of what the erase took
+- `fills_held.py`: with fills_on off no fill of the new tables writes a row and /readyz says held; switched on, they write
+- `erase_wait.py`: an erase that starts beside the drain at work, every fill set back, waits at most 0.3 s longer than one alone
 - `first_fact.py`: whether a record was made by the write that asks is read from its first fact, and is what its creation says
 - `filing.py`: writes that file only new records of their own go side by side; one that moves an older record goes alone
 - `group_keys.py`: a record in a group's names is made by a member only, and the group may change it
