@@ -14,18 +14,21 @@ import * as path from 'path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { waitForZoomMeetingAdmission, checkForZoomAdmissionSilent } from '../admission';
 import { startZoomRemovalMonitor } from '../removal';
+import { readZoomWindow } from '../window';
 import { AdmissionError } from '../../shared/admission';
 import { resetEscalation } from '../../shared/escalation';
 import { setHooks, setJoinPolicy } from '../../_host';
 
 const out = console.log;
-console.log = () => {};
+let lines: string[] = [];
+console.log = (...a: unknown[]) => { lines.push(a.map(String).join(' ')); };
 let failed = 0, passed = 0;
 const check = (name: string, ok: boolean, detail = ''): void => {
   out(`  ${ok ? '✅' : '❌'} ${name}${ok || !detail ? '' : `  — ${detail}`}`);
   if (ok) passed++; else failed++;
 };
 
+const fixture = (name: string): string => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
 const COVERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'zoom-not-in-call-made.html'), 'utf8');
 const WINDOW = /<div class="zm-modal"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/;
 /** The page with another window, or none, in the window's place. */
@@ -37,14 +40,16 @@ const modal = (title: string, buttons = '') =>
   `<div class="zm-modal" role="dialog" style="position:fixed;top:200px;left:400px;width:480px;height:200px"><div class="zm-modal-body-title">${title}</div>${buttons}</div>`;
 const LOBBY = '<main><div class="meeting-app" style="width:900px;height:600px">Please wait, the meeting host will let you in soon.</div></main>';
 
-const POLL_MS = 100;
+/** The shortest that the policy takes. The test sleeps a fifth of it. */
+const POLL_MS = 500;
+const MOST_POLLS = 60;
 interface Ended { outcome: string; message: string; polls: number }
-/** The real wait on `page`; `onPoll` changes the page before the n-th poll reads it. No case waits long enough to escalate. */
+/** The real wait on `page`; `onPoll` changes the page before the n-th poll reads it. A longer wait than MOST_POLLS is given up. */
 async function wait(page: Page, onPoll?: (n: number) => Promise<unknown>, timeoutMs = 20_000): Promise<Ended> {
   resetEscalation();
   let polls = 0;
   const watched = new Proxy(page, { get: (p, key) => {
-    if (key === 'waitForTimeout') return async (ms: number) => { polls++; await onPoll?.(polls); await p.waitForTimeout(ms); };
+    if (key === 'waitForTimeout') return async (ms: number) => { if (++polls > MOST_POLLS) throw new Error('still waiting'); await onPoll?.(polls); await p.waitForTimeout(ms / 5); };
     const v = (p as any)[key];
     return typeof v === 'function' ? v.bind(p) : v;
   } });
@@ -60,7 +65,8 @@ async function main(): Promise<void> {
   let browser: Browser;
   try { browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] }); }
   catch (e) { out(`  ⚠️ SKIP headless Chromium did not launch: ${String((e as Error).message).split('\n')[0]}`); return; }
-  setHooks({ onState: () => {} });
+  const asked: string[] = [];
+  setHooks({ onState: (state, detail: any) => { asked.push(`${state}/${detail?.reason ?? ''}`); } });
   setJoinPolicy({ zoom: { admissionPollMs: POLL_MS } } as any);
   try {
     const page = await browser.newPage();
@@ -81,6 +87,15 @@ async function main(): Promise<void> {
     const passing = await wait(page, async (n) => { if (n === 2) await page.setContent(pageWith('')); });
     check('a window that goes away again does not end the wait', passing.outcome === 'admitted', JSON.stringify(passing));
 
+    // ── the captured pages, as they are ──
+    const banner = /<div id="onetrust-banner-sdk"[\s\S]*?<\/div><\/div>/.exec(fixture('zoom-hold-host-meeting-in-progress.html'))?.[0] ?? '';
+    check('the captured page has its cookie banner, an alertdialog', banner.includes('role="alertdialog"'));
+    for (const name of fs.readdirSync(path.join(__dirname, 'fixtures')).filter((f) => f.endsWith('.html') && !f.includes('-made'))) {
+      await page.setContent(fixture(name));
+      const read: any = await readZoomWindow(page);
+      check(`${name}: nothing on it is an unknown window`, (read.state ?? read) === 'none', JSON.stringify(read));
+    }
+
     // ── a real admission is seen at the first read, with no poll ──
     const known: Array<[string, string]> = [
       ['nothing over the page', ''],
@@ -89,6 +104,9 @@ async function main(): Promise<void> {
       ['the recording notice', modal('This meeting is being recorded', '<button>Got it</button>')],
       ['the choice of audio', '<div class="ReactModal__Content" style="width:400px;height:200px"><button>Join Audio by Computer</button></div>'],
       ['the hardware acceleration tip', '<div class="notification" role="alert">enable the option Use hardware acceleration <button aria-label="close">x</button></div>'],
+      ['the captured cookie banner', banner],
+      ['the microphone and camera dialog', '<div class="zm-modal">Use your microphone and camera <button>Allow</button><button>Continue without microphone and camera</button></div>'],
+      ['the microphone dialog', '<div class="ReactModal__Content" aria-modal="true">Use your microphone <button>Allow</button></div>'],
       ['a feature tip', '<div class="settings-feature-tips">New here <button>OK</button></div>'],
       ['a tooltip', '<div class="relative-tooltip">You are chatting as a guest <button>Got it</button></div>'],
       ['a panel beside the call', '<div role="dialog" style="width:300px;height:300px">Participants (2)</div>'],
@@ -108,6 +126,32 @@ async function main(): Promise<void> {
     await page.setContent(pageWith(modal('Something new from Zoom', '<button onclick="this.parentElement.remove()">OK</button>')));
     const swept = await wait(page);
     check('one that the popup sweep can close: admitted once it is gone, not before', swept.outcome === 'admitted' && swept.polls >= 2, JSON.stringify(swept));
+
+    lines = [];
+    await page.setContent(pageWith(modal('Ann Example has a question', '<button>Yes</button><button>No</button>')));
+    await wait(page, async (n) => { if (n === 6) await page.setContent(pageWith('')); });
+    const named = lines.filter((l) => l.includes('does not know'));
+    check('its log line comes once in a wait and says which kind it was', named.length === 1 && named[0].includes('(.zm-modal, 2 button(s))'), named.join(' | '));
+    check('with no word of the page', !lines.some((l) => /Ann|question|Yes/.test(l)));
+
+    // ── a wait that ends under a window ──
+    await page.setContent(pageWith(modal('Something new from Zoom')));
+    for (const [when, ms] of [['before the first poll', 0], ['after some', 1500]] as const) {
+      asked.length = 0;
+      const end = await wait(page, undefined, ms);
+      check(`the wait ends ${when} under an unknown window: a failed join of its own`, end.outcome === 'join_failure' && /zoom_page_covered/.test(end.message), JSON.stringify(end));
+      check('its reason names no person', /zoom_page_covered/.test(end.message) && !/host|customer|reject|denied|admit/i.test(end.message), end.message);
+      check('and no help was asked for as in a waiting room', !asked.join().includes('waiting_room'), asked.join());
+    }
+    await page.setContent(COVERED);
+    const last = await wait(page, undefined, 0);
+    check('the wait ends at one read of the "not in the call" window: a failed join too', /zoom_join_failed/.test(last.message), JSON.stringify(last));
+    // "Please wait" is also what Zoom says in a call while the audio connects.
+    asked.length = 0;
+    await page.setContent(pageWith(`${modal('Something new from Zoom')}<p>Please wait</p>`));
+    const long = await wait(page, async (n) => { if (n === 25) await page.setContent(pageWith('')); });
+    check('over 10 s under an unknown window: help is asked for as an unknown state, not as a waiting room',
+      asked.join() === 'needs_human_help/unknown_blocking_state' && long.outcome === 'admitted', `${asked.join()} ${JSON.stringify(long)}`);
 
     // ── after a real admission ──
     await page.setContent(pageWith(''));

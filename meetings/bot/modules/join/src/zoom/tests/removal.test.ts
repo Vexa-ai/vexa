@@ -51,7 +51,7 @@ function pageOf(w: World): any {
     url: () => w.url, title: async () => w.title ?? 'Zoom Meeting',
     on: () => {}, off: () => {}, isClosed: () => false,
     locator: node,
-    evaluate: async (fn: { name: string }) => (fn.name === 'findZoomWindow' ? w.window?.() ?? 'none' : w.notice?.() ?? null),
+    evaluate: async (fn: { name: string }) => (fn.name === 'findZoomWindow' ? { state: w.window?.() ?? 'none', unknown: [] } : w.notice?.() ?? null),
   };
   page.mainFrame = () => page;
   return page;

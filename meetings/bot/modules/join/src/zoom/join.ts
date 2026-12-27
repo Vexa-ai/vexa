@@ -14,6 +14,7 @@ import { gotoMeetingPage } from "../shared/navigation";
 import { personCanStepIn } from "../shared/debug-view";
 import {
   zoomNameInputSelector, zoomJoinButtonSelector, zoomPreviewMuteSelector, zoomPreviewVideoSelector,
+  zoomCookieBannerSelectors,
   zoomPermissionDismissSelector, zoomPasscodeInputSelector,
 } from "./selectors";
 import {
@@ -194,7 +195,7 @@ async function dismissCookieBanner(page: Page): Promise<void> {
   // the name input can't be focused and Join never enables. Accept (or fall
   // back to reject) to clear it. Harmless no-op on the React client, which
   // doesn't render this banner.
-  for (const otSel of ['#onetrust-accept-btn-handler', '#onetrust-reject-all-handler']) {
+  for (const otSel of zoomCookieBannerSelectors) {
     try {
       const otBtn = page.locator(otSel).first();
       if (await otBtn.isVisible({ timeout: 1500 })) {

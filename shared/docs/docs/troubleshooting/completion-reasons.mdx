@@ -54,7 +54,7 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 | `awaiting_admission_timeout` | The bot waited in the lobby and was never admitted before its budget ran out. | **The meeting** | Have someone admit the bot as they would any guest. Raise `max_wait_for_admission` if your hosts admit late. |
 | `awaiting_admission_rejected` | A host explicitly denied the bot admission. `google_meet_recording_notice` means Meet asked the bot to accept that the call is recorded or transcribed, and nobody did ([setting](/configuration)). On Zoom, `zoom_app_only` means Zoom lets only its own app into the meeting. `zoom_requires_rtms` means Zoom refuses automated bots there: see [below](#a-zoom-meeting-that-refuses-automated-bots-zoom_requires_rtms). On Teams, `teams_anonymous_join_refused` means the organizer lets no anonymous guest in, and no host was asked. | **The meeting**; for `zoom_app_only`, `zoom_requires_rtms` and `teams_anonymous_join_refused`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `zoom_app_only`: see [A Zoom meeting only the app can enter](#a-zoom-meeting-only-the-app-can-enter-zoom_app_only). `teams_anonymous_join_refused`: see [Troubleshooting](/troubleshooting#bot-won’t-join-the-meeting). |
 | `platform_join_refused` | Google Meet refused the guest join itself, for every bot sent to this meeting. No host was asked. The reason text contains `google_meet_join_refused`. | **Vexa** | Send the bot again later, or use a [signed-in bot](/authenticated-bots). See [A join Google Meet refuses](#a-join-google-meet-refuses-google_meet_join_refused). |
-| `join_failure` | The bot never reached the call: no admission signal ever appeared, or it died before it could join. | **Vexa** | Retry. If it repeats on one platform or one link, tell us — and read the [caveat on this value](#join_failure-is-currently-two-failures-under-one-name) first. |
+| `join_failure` | The bot never reached the call: no admission signal ever appeared, or it died before it could join. On Zoom, `zoom_join_failed` means that Zoom said the bot is not in the call ([details](#a-zoom-join-that-fails-zoom_join_failed)), and `zoom_page_covered` that a window the bot does not know covered the page until the wait ended ([details](#a-zoom-page-covered-by-an-unknown-window-zoom_page_covered)). | **Vexa** | Retry. If it repeats on one platform or one link, tell us — and read the [caveat on this value](#join_failure-is-currently-two-failures-under-one-name) first. |
 | `auth_session_missing` | The run needed a signed-in browser identity and there was no usable one — a meeting restricted to authenticated accounts, or a stored session that has died. | **Vexa, or your bot identity** | A re-spawn against a dead session cannot succeed. Self-hosting: re-provision with `make login` — see [Authenticated bots](/authenticated-bots). Hosted: tell us. |
 | `meeting_not_found` | The platform says there is no meeting behind the link: the code is mistyped, or the meeting was cancelled or has expired. Reported for Google Meet. | **Yours** | Check the link and send the bot again. No second bot is sent to the same dead link. |
 | `validation_error` | The request that created the run was not usable — wrong `native_meeting_id`, wrong platform value, malformed parameters. | **Yours** | Fix the request. [Bot won't join the meeting](/troubleshooting#bot-won’t-join-the-meeting) lists the usual causes. |
@@ -237,6 +237,14 @@ while the bot is in its waiting room. The page under it already shows the Leave 
 ends as `failed` / `join_failure`, and its reason text (`data.reason`) contains `zoom_join_failed`. Zoom does not say which of the
 two it was, so `data.join_evidence` says `unknown` for both what happened and whose it is: no host refused the bot. If the
 meeting is still on, send the bot again.
+
+### A Zoom page covered by an unknown window (`zoom_page_covered`)
+
+The bot does not report itself in a Zoom call while a window that it does not know stands over the page. After 10 seconds the
+meeting shows `needs_help`, with `unknown_blocking_state` as the reason. If the window is still there when the wait ends, the run
+ends as `failed` / `join_failure`, and its reason text (`data.reason`) contains `zoom_page_covered`. The bot may have been let in,
+so `data.join_evidence` says `unknown` for both what happened and whose it is. Send the bot again. If it repeats, tell us, with
+the meeting id: the bot's log names the kind of window.
 
 ### `left_alone` is a silence verdict, not a headcount
 

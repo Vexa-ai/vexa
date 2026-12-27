@@ -28,6 +28,11 @@ export const ZOOM_BOT_WALL_MESSAGE =
 export const ZOOM_JOIN_FAILED_MESSAGE =
   '[Zoom Web] zoom_join_failed: Zoom showed its window "Joining Meeting Timeout or Browser restriction"; the bot was never in the call';
 
+/** What a run says whose wait ended while Zoom's page showed the call under a window the bot does not know. The bot may have
+ *  been let in, so this names nobody. */
+export const ZOOM_PAGE_COVERED_MESSAGE =
+  '[Zoom Web] zoom_page_covered: when the wait ended, Zoom showed the call under a window that the bot does not know, so the bot could not tell that it was in';
+
 /** Reads in a row that must show that window, so that one on its way out of the page does not end the wait. */
 const NOT_IN_CALL_READS = 2;
 
@@ -151,15 +156,15 @@ async function showsMeeting(page: Page): Promise<boolean> {
  *   out         — anything else.
  * The window is read last, so that one which comes up together with the Leave button is seen.
  */
-async function readAdmission(page: Page): Promise<'in' | 'covered' | 'not_in_call' | 'out'> {
+async function readAdmission(page: Page): Promise<{ is: 'in' | 'covered' | 'not_in_call' | 'out'; under?: string[] }> {
   const meeting = await showsMeeting(page);
   try {
     const window = await readZoomWindow(page);
-    if (window === 'not_in_call') return 'not_in_call';
-    if (!meeting) return 'out';
-    return window === 'unknown' ? 'covered' : 'in';
+    if (window.state === 'not_in_call') return { is: 'not_in_call' };
+    if (!meeting) return { is: 'out' };
+    return window.state === 'unknown' ? { is: 'covered', under: window.unknown } : { is: 'in' };
   } catch {
-    return 'out';
+    return { is: 'out' };
   }
 }
 
@@ -207,7 +212,8 @@ export async function waitForZoomMeetingAdmission(
   // Fast path: already admitted (host was present and let us in immediately).
   // showsMeeting() rules out the waiting room before its weaker fallbacks fire,
   // so an 'in' here means the bot is genuinely in the meeting.
-  if (await readAdmission(page) === 'in') {
+  let admission = await readAdmission(page);
+  if (admission.is === 'in') {
     log('[Zoom Web] Bot immediately admitted (no waiting room detected)');
     return true;
   }
@@ -226,8 +232,8 @@ export async function waitForZoomMeetingAdmission(
     }
   }
 
-  // Check if in waiting room
-  const inWaiting = await isInWaitingRoom(page);
+  // Check if in waiting room. A page that shows the call is not one, whatever its notices say.
+  const inWaiting = admission.is !== 'covered' && await isInWaitingRoom(page);
   if (inWaiting) {
     log('[Zoom Web] Bot is in waiting room — waiting for host admission');
     try {
@@ -243,6 +249,7 @@ export async function waitForZoomMeetingAdmission(
   let unknownStateDuration = 0;
   let signInOnlyReads = 0;
   let notInCallReads = 0;
+  const namedWindows = new Set<string>();
   const effectiveTimeout = () => timeoutMs + getEscalationExtensionMs();
 
   while (Date.now() - startTime < effectiveTimeout()) {
@@ -262,25 +269,30 @@ export async function waitForZoomMeetingAdmission(
       throw new AdmissionError('denial', ZOOM_BOT_WALL_MESSAGE);
     }
 
-    const admission = await readAdmission(page);
-    if (admission === 'in') {
+    admission = await readAdmission(page);
+    if (admission.is === 'in') {
       log('[Zoom Web] Bot admitted — Leave button now visible');
       return true;
     }
-    notInCallReads = admission === 'not_in_call' ? notInCallReads + 1 : 0;
+    notInCallReads = admission.is === 'not_in_call' ? notInCallReads + 1 : 0;
     if (notInCallReads >= NOT_IN_CALL_READS) {
       log('[Zoom Web] Zoom says that the bot is not in the call (joining timed out, or the browser is restricted)');
       throw new AdmissionError('join_failure', ZOOM_JOIN_FAILED_MESSAGE);
     }
-    if (admission === 'covered') {
+    const covered = admission.is === 'covered';
+    if (covered) {
       // The same sweep as in a call closes what it can. The page is then read afresh on the next poll, never at once:
       // closing a window of Zoom's can also be what takes the page away.
-      log('[Zoom Web] The page shows the meeting under a window the bot does not know — not in yet');
+      for (const kind of admission.under ?? []) {
+        if (namedWindows.has(kind)) continue;
+        namedWindows.add(kind);
+        log(`[Zoom Web] The page shows the call under a window the bot does not know (${kind}) — not in yet`);
+      }
       await dismissZoomPopups(page).catch(() => {});
     }
 
     // Track unknown state (neither admitted, nor waiting room, nor rejected)
-    const inWaitingNow = await isInWaitingRoom(page);
+    const inWaitingNow = !covered && await isInWaitingRoom(page);
     if (!inWaitingNow) {
       unknownStateDuration += pollInterval;
     } else {
@@ -295,9 +307,10 @@ export async function waitForZoomMeetingAdmission(
       throw new AdmissionError('auth_session_missing', '[Zoom Web] auth_required: Zoom asks the bot to sign in; this meeting lets in only signed-in Zoom users');
     }
 
-    // Escalation check
+    // Escalation check. Under an unknown window nobody has to let the bot in, so it never asks for help because the waiting
+    // room's time runs out, only because something it does not know is in its way.
     const elapsedMs = Date.now() - startTime;
-    const escalation = checkEscalation(elapsedMs, timeoutMs, unknownStateDuration);
+    const escalation = checkEscalation(covered ? 0 : elapsedMs, timeoutMs, unknownStateDuration);
     if (escalation) {
       await triggerEscalation(botConfig, escalation.reason);
     }
@@ -306,6 +319,9 @@ export async function waitForZoomMeetingAdmission(
     log(`[Zoom Web] Still waiting for admission... ${elapsed}s elapsed`);
   }
 
+  // What the page showed last decides whose the end is: neither of these is a host who did not answer.
+  if (admission.is === 'covered') throw new AdmissionError('join_failure', ZOOM_PAGE_COVERED_MESSAGE);
+  if (admission.is === 'not_in_call') throw new AdmissionError('join_failure', ZOOM_JOIN_FAILED_MESSAGE);
   throw new AdmissionError('lobby_timeout', `[Zoom Web] Bot not admitted within ${effectiveTimeout()}ms timeout`);
 }
 
@@ -316,7 +332,7 @@ export async function checkForZoomAdmissionSilent(page: Page): Promise<boolean> 
   // cheaper than a wrong one.
   const tries = joinPolicy().zoom.admissionCheckTries;
   for (let attempt = 0; attempt < tries; attempt++) {
-    if (await readAdmission(page) === 'in') return true;
+    if ((await readAdmission(page)).is === 'in') return true;
     if (attempt < tries - 1) {
       await page.waitForTimeout(1500);
     }

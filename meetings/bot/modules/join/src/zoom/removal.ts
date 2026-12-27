@@ -119,7 +119,7 @@ export function startZoomRemovalMonitor(
     try {
       // Zoom's window that the bot is not in the call: the connection is lost or the call is over. It may show for a moment
       // while Zoom reconnects, so it counts once it stays, as a missing Leave button does.
-      notInCallReads = await readZoomWindow(page).catch(() => 'none') === 'not_in_call' ? notInCallReads + 1 : 0;
+      notInCallReads = (await readZoomWindow(page).catch(() => null))?.state === 'not_in_call' ? notInCallReads + 1 : 0;
       if (notInCallReads >= removalMisses) {
         await triggerRemoval(`Zoom's window says that the bot is not in the call, ${notInCallReads} reads in a row`);
         return;

@@ -252,6 +252,16 @@ def test_zooms_own_failed_join_is_no_hosts_refusal_whatever_the_timing():
     assert attribute_join_failure(reason, detail=detail) is JoinFailureAttribution.UNKNOWN
 
 
+def test_a_zoom_page_covered_to_the_end_of_the_wait_is_not_a_host_who_did_not_answer():
+    detail = ("[Zoom Web] zoom_page_covered: when the wait ended, Zoom showed the call under a window that the bot does not know, "
+              "so the bot could not tell that it was in")
+    reason = classify_join_failure(
+        completion_reason="join_failure", reached_lobby=True, time_in_lobby_ms=600_000, lobby_budget_ms=600_000, detail=detail,
+    )
+    assert reason is JoinFailureReason.UNKNOWN
+    assert attribute_join_failure(reason, detail=detail) is JoinFailureAttribution.UNKNOWN
+
+
 def test_a_passcode_the_launch_did_not_give_is_the_callers_not_the_hosts():
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED,

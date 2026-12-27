@@ -40,7 +40,11 @@ export const zoomPreviewVideoSelector = '#preview-video-control-button';
 
 // Permission dialog (React portal): shown twice — once for camera+mic, once for mic only
 // Button text: "Continue without microphone and camera"
+// (its other button is "Allow", which the bot presses: join.ts)
 export const zoomPermissionDismissSelector = 'button:has-text("Continue without microphone and camera")';
+
+// The buttons of the cookie-consent banner, in the order the bot tries them. The banner is a [role="alertdialog"].
+export const zoomCookieBannerSelectors = ['#onetrust-accept-btn-handler', '#onetrust-reject-all-handler'];
 
 // ---- In-meeting admission indicators ----
 
@@ -167,6 +171,7 @@ export const zoomHarmlessWindowTexts = [
   'acceleration',
   'being recorded',
   'join audio by computer',
+  'continue without microphone and camera',
 ];
 export const zoomRemovalTexts = [
   'This meeting has been ended by host',
@@ -203,4 +208,4 @@ export const zoomBotBlockTexts = [
 export const zoomLeaveConfirmSelector = 'button.leave-meeting-options__btn--danger';
 
 // Run inside the page as plain CSS; the validity check reads this list.
-export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors', 'zoomNoticeSelectors', 'zoomWindowSelectors', 'zoomChatSelectors'];
+export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors', 'zoomNoticeSelectors', 'zoomWindowSelectors', 'zoomCookieBannerSelectors', 'zoomChatSelectors'];
