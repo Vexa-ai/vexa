@@ -6,10 +6,11 @@
 --              step has no row and stays as it stays today
 -- Rows         none is written by the step: one table is made empty, with no policy and no grant
 -- Access       changes: a holder a release gave change on one of its package's records loses it when a later release at that place no
---              longer gives it, or the package ends there. A right given by hand, and one at another place, stay. Nobody gains a right;
---              the look lists each such right as lost before the write
--- Way back     169.undo.sql puts the four functions back as step 168 left them and drops the two new ones and the table; a right already
---              ended stays ended
+--              longer gives it, or the package ends there. A right given by hand, and one at another place, stay, and so does one a
+--              release gave and a person then gave by hand (core_release_right_hand, which the API calls, only for one who may change
+--              the record). Nobody gains a right; the look lists each such right as lost before the write
+-- Way back     169.undo.sql puts the four functions and the class table back as step 168 left them and drops the three new ones and the
+--              table; a right already ended stays ended
 -- from_sql: 7d3c063fc6e88635
 -- compat_min: 56
 SET ROLE core_owner;
@@ -359,3 +360,14 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('link_log_rest', 'made', 'made again'),     -- the piece of link_log for rows no month's piece takes
   ('link_log_fill', 'now', 'never')            -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;
+
+-- A change right given by hand where the same link a release wrote stands already is the hand's from then on: the release's rows for it go,
+-- so that no later release takes it back. Only one who may change the record does this, as giving the right asks. -> whether a row went
+CREATE FUNCTION core_release_right_hand(h uuid, n uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF NOT public.core_may_change(n) THEN RETURN false; END IF;
+  DELETE FROM public.release_right r WHERE r.holder = h AND r.node = n AND r.kind = 3;
+  RETURN FOUND;
+END$$;
+GRANT EXECUTE ON FUNCTION core_release_right_hand(uuid, uuid) TO core_app;

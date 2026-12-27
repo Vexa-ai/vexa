@@ -1,7 +1,8 @@
 -- The change rights a release gives on its package's records, written down as it gives them: one row for each place, package, record,
 -- holder and kind, with the number of the link it wrote (link.seq). The next release of that package at that place takes what stands in the
 -- rows and it no longer gives, by that number, and the package's end takes all of them. A right given by hand never stands here, nor one
--- ended and given again by hand, which has a number of its own. No login reads or writes them; an erase takes their rows (records/erase.sql).
+-- ended and given again by hand, which has a number of its own, nor one given by hand while the release's link stood: the API then calls
+-- core_release_right_hand. No login reads or writes the rows but through these functions; an erase takes their rows (records/erase.sql).
 SET ROLE core_owner;
 
 CREATE TABLE release_right (
@@ -43,3 +44,14 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   DELETE FROM public.release_right r WHERE r.scope = public.core_place_now() AND r.package = pkg
      AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = r.holder AND l.dst = r.node AND l.kind = r.kind AND l.seq = r.link);
 $$;
+
+-- A change right given by hand where the same link a release wrote stands already is the hand's from then on: the release's rows for it go,
+-- so that no later release takes it back. Only one who may change the record does this, as giving the right asks. -> whether a row went
+CREATE FUNCTION core_release_right_hand(h uuid, n uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF NOT public.core_may_change(n) THEN RETURN false; END IF;
+  DELETE FROM public.release_right r WHERE r.holder = h AND r.node = n AND r.kind = 3;
+  RETURN FOUND;
+END$$;
+GRANT EXECUTE ON FUNCTION core_release_right_hand(uuid, uuid) TO core_app;

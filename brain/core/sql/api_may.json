@@ -441,6 +441,9 @@
     {"as": "olga", "call": ["package:notes", {}], "refuses": "22023"}
   ]},
 
+  "core_release_right_hand": {"file": "packages/release-rights.sql", "takes": "h uuid, n uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": null, "call": ["$eve", "$team"], "gives": false}
+  ]},
   "core_write_enforced": {"file": "access/rules.sql", "takes": "c text", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["open"], "gives": false}
   ]},

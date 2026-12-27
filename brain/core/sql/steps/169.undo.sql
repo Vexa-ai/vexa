@@ -309,6 +309,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('link_log_fill', 'now', 'never')            -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;
 
+DROP FUNCTION core_release_right_hand(uuid, uuid);
 DROP FUNCTION core_release_rights_put(text, public.core_release_record[], bigint);
 DROP FUNCTION core_release_ungiven(text, public.core_release_record[]);
 DROP TABLE release_right;
