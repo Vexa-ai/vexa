@@ -6,6 +6,7 @@
 --   runs_keep_days        how many days a run of an automation is kept after it ended (work/runs.sql); null: every run is kept
 --   write_rules_enforce   the classes of session whose declared write rules decide (access/rules.sql)
 --   one_setup             a release of a package in force keeps its Setup and files only what is new to it (packages/apply.sql); off: each version a Setup
+--   fills_on              the fills of older records into the new tables run (records/fill-may.sql); off: none runs, none ends
 -- The table keeps only what somebody set; a key that is not listed in core_setting_defaults is not a setting.
 SET ROLE core_owner;
 
@@ -17,7 +18,8 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
-    ('one_setup', 'true'::jsonb) $$;
+    ('one_setup', 'true'::jsonb),
+    ('fills_on', 'false'::jsonb) $$;
 
 -- every core setting: (key, value set, default)
 CREATE FUNCTION core_settings() RETURNS TABLE (key text, value jsonb, fallback jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -97,6 +99,11 @@ BEGIN
     END IF;
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'write_rules_enforce is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';
