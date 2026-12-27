@@ -100,7 +100,7 @@ def erase_signed(signer, d, h, rid=None, dry=False):
         try: return requests.once(signer, lambda c: {"signer": signer, "hash": h, "receipt": c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()[0]}, rid, dry, h)
         except psycopg.Error as e: raise errors.db_fail(e, signer) from e
     if dry or getattr(context.AGENT, "dry", False): return run()
-    return above.hooks.erase_stopped(signer, run)   # stopped first; then no group webhook outlives its group or its maker, nor a connection its holder
+    return above.hooks.erase_stopped(signer, run, h)   # stopped first; then no group webhook outlives its group or its maker, nor a connection its holder
 
 
 def join(a, rid=None, dry=False):

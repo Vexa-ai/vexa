@@ -189,6 +189,18 @@ def own_write(person, body, expect):
     batch.write(person, [{"op": "fact", "node": person, "body": body, "source": SOURCE}], pre=pre)
 
 
+def hold(person, mark, h):
+    """an erase (records/erase.py stopped_first) about to end what is the person's outside the brain, under its stop `mark`: its queue entry
+    and the person's own delete-run naming the stop, so the stop no longer lapses, no cancel follows, and this sweep runs the erase again
+    should its process or its transaction die. UnderWay when the stop is no longer this erase's, or another erase holds it"""
+    queue({"kind": "delete-due", "person": person, "due": int(time.time()), "hash": h})
+    def pre(c):
+        lock(c, person)
+        last = erase.last_stop(c, person)
+        if not (last and last[0] == mark and last[1]) or last[3] is not None and last[3] < erase.STOP_MINUTES * 60: raise erase.UnderWay()
+    batch.write(person, [{"op": "fact", "node": person, "body": {"kind": "delete-run", "fast": False, "hash": h, "stop": mark}, "source": SOURCE}], pre=pre)
+
+
 def may(cfg, d, me):
     """None when this session may delete its person, else (status, why)"""
     if not d or d.get("m") not in ("a", "c") or d.get("pp"): return 403, "only your own sign-in deletes you"
@@ -302,7 +314,7 @@ def run_one(person, h, qdue):
     if not claim(person, h, quick): return False
     def run():
         with transaction.tx(person) as c: c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()
-    erase.stopped_first(person, run)         # no hook or connection outlives the person, and no two processes erase one
+    erase.stopped_first(person, run, h)      # no hook or connection outlives the person, and no two processes erase one
     close(person, h, "delete-done")
     return True
 

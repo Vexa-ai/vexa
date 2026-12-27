@@ -109,9 +109,9 @@ def erase_hooks(me):
     return len(rows)
 
 
-def erase_stopped(me, run):
-    """an erase of `me` in its order (records/erase.py stopped_first)"""
-    return erase.stopped_first(me, run)
+def erase_stopped(me, run, h=None):
+    """an erase of `me` in its order (records/erase.py stopped_first); `h`, the act's hash, holds it once it begins to end things outside"""
+    return erase.stopped_first(me, run, h)
 
 
 def erase_connections(me):

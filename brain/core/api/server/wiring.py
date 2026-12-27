@@ -18,6 +18,7 @@ from core.api.server import outside as server_outside
 from core.api.server import routes as server_routes
 from core.api.signin import admit as signin_admit
 from core.api.signin import config as signin_config
+from core.api.signin import own_delete as signin_own_delete
 from core.api.signin import step_up as signin_step_up
 from core.api.tools import call as tools_call
 from core.api.tools import declared_tools as tools_declared_tools
@@ -32,6 +33,7 @@ def wire():
     connections_above.state = runs_state
     records_above.calls = connections_calls
     records_above.hooks = connections_hooks
+    records_above.hold = signin_own_delete.hold
     records_above.counters = server_counters
     records_above.admit = signin_admit
     records_above.config = signin_config

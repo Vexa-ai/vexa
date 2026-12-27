@@ -25,7 +25,7 @@ class Db:
     def execute(s, sql, args=None):
         stands = bool(FACTS) and FACTS[-1][0] == "begin"
         if "pg_advisory_xact_lock" in sql: s.r = None
-        elif sql == erase.LAST_STOP: s.r = (len(FACTS), stands, NOW[0] - FACTS[-1][1]) if FACTS else None
+        elif sql == erase.LAST_STOP: s.r = (len(FACTS), stands, NOW[0] - FACTS[-1][1], None) if FACTS else None   # never held here
         elif "core_erase_stop(true)" in sql:
             s.r = (not stands and "erased" not in DID,)
             if s.r[0]: FACTS.append(("begin", NOW[0]))
@@ -51,7 +51,7 @@ def run(): DID.append("erased"); return "receipt"
 
 def fresh(*broken, hooks=None):
     FACTS.clear(); DID.clear(); BROKEN.clear(); BROKEN.update(broken); NOW[0] = 0.0
-    erase.above = types.SimpleNamespace(hooks=types.SimpleNamespace(erase_hooks=told("hooks", hooks), erase_connections=told("connections")))
+    erase.above = types.SimpleNamespace(hooks=types.SimpleNamespace(erase_hooks=told("hooks", hooks), erase_connections=told("connections")), hold=None)
 
 
 def tried():
