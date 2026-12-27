@@ -358,10 +358,10 @@
     {"as": "olga", "call": ["$olga"], "gives": false}
   ]},
   "core_setting_defaults": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "runs_keep_days", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "runs_keep_days", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}, {"key": "one_setup", "fallback": true}, {"key": "fills_on", "fallback": false}, {"key": "lists_fill_on", "fallback": true}]}
   ]},
   "core_settings": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, value jsonb, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "broker_identity", "value": null, "fallback": null}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": null}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "broker_identity", "value": null, "fallback": null}, {"key": "fills_on", "value": null, "fallback": false}, {"key": "lists_fill_on", "value": null, "fallback": true}, {"key": "one_setup", "value": null, "fallback": true}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": null}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
   ]},
   "core_setting_get": {"file": "operating/settings.sql", "takes": "k text", "gives": "jsonb", "by": "operator", "refuses": ["22023", "42501"], "writes": [], "examples": [
     {"as": "olga", "call": ["worker_on"], "gives": {"key": "worker_on", "value": true, "default": true}},
@@ -595,6 +595,7 @@
   "fact": {"read": true, "insert": ["body", "node", "source"], "update": [], "delete": false},
   "landed": {"read": true, "insert": [], "update": [], "delete": false},
   "landed_kind": {"read": true, "insert": [], "update": [], "delete": false},
+  "landed_name": {"read": true, "insert": [], "update": [], "delete": false},
   "link": {"read": true, "insert": ["dst", "kind", "src", "until"], "update": ["until"], "delete": true},
   "link_grant": {"read": true, "insert": [], "update": [], "delete": false},
   "meter": {"read": true, "insert": [], "update": [], "delete": false},

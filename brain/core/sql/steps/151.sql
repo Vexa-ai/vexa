@@ -5,7 +5,7 @@
 --              names a kind only when the core writes it or a package puts it in force for everyone. The new functions are the owner's
 --              alone
 -- Way back     steps/151.undo.sql: the new functions dropped; the report of step 146 is untouched
--- from_sql: ac06ec8aba07ed63
+-- from_sql: ba391ab5e52a83c5
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -41,6 +41,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('landed_kind', 'made', 'made again'),
   ('landed_decl', 'made', 'made again'),
   ('landed_hold', 'made', 'made again'),
+  ('landed_name', 'made', 'made again'),       -- the names a package's Setups listed, kept while its row in landed stays
   ('core_write_rule_yes', 'now', 'never'),
   ('core_place', 'now', 'with its record'),
   ('core_boxes', 'now', 'with its record'),

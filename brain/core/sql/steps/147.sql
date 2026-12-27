@@ -18,7 +18,9 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
-    ('fills_on', 'false'::jsonb) $$;
+    ('one_setup', 'true'::jsonb),
+    ('fills_on', 'false'::jsonb),
+    ('lists_fill_on', 'true'::jsonb) $$;
 CREATE OR REPLACE FUNCTION core_setting_set(k text, v jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE was jsonb;
 BEGIN
@@ -47,6 +49,8 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
+  ELSIF k = 'one_setup' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'one_setup is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k = 'runs_keep_days' THEN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
       RAISE EXCEPTION 'runs_keep_days is a whole number of days from 1 to 9999, or null' USING ERRCODE = '22023';
@@ -76,6 +80,11 @@ BEGIN
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
+  ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'lists_fill_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';
   END IF;
@@ -86,6 +95,11 @@ CREATE FUNCTION core_fills_on() RETURNS boolean LANGUAGE plpgsql STABLE SET sear
 BEGIN   -- a value set wins over the default (operating/settings.sql, made after this file)
   RETURN coalesce((SELECT s.value FROM public.core_setting s WHERE s.key = 'fills_on'),
                   (SELECT d.fallback FROM public.core_setting_defaults() d WHERE d.key = 'fills_on')) = 'true'::jsonb;
+END$$;
+CREATE FUNCTION core_lists_fill_on() RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN   -- the lists' own stop: fills_on does not hold their fill
+  RETURN coalesce((SELECT s.value FROM public.core_setting s WHERE s.key = 'lists_fill_on'),
+                  (SELECT d.fallback FROM public.core_setting_defaults() d WHERE d.key = 'lists_fill_on')) = 'true'::jsonb;
 END$$;
 CREATE FUNCTION core_fill_may(held boolean DEFAULT true) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT NOT held OR public.core_fills_on() $$;

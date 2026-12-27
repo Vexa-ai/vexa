@@ -19,7 +19,8 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('runs_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
     ('one_setup', 'true'::jsonb),
-    ('fills_on', 'false'::jsonb) $$;
+    ('fills_on', 'false'::jsonb),
+    ('lists_fill_on', 'true'::jsonb) $$;
 
 -- every core setting: (key, value set, default)
 CREATE FUNCTION core_settings() RETURNS TABLE (key text, value jsonb, fallback jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -104,6 +105,11 @@ BEGIN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'lists_fill_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';

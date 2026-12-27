@@ -11,7 +11,7 @@
 -- Way back     the program of step 146, as it was: nothing it runs reads the tables, and its triggers keep writing the rows it does not
 --              read. No step undoes this one
 -- locks_shared: node node_end fact
--- from_sql: ac06ec8aba07ed63
+-- from_sql: ba391ab5e52a83c5
 -- compat_min: 56
 SET ROLE core_owner;
 

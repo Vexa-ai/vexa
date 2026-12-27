@@ -4,12 +4,13 @@
 --              own. sort_key is made from records by the fill that runs beside the work (core_search_drain). Its first call makes the
 --              row of sort_key_fill
 --              and starts every kind of sort_kind anew; until then, and until each is done, the lists read the slower way, with the
---              same answers
+--              same answers. The fill runs whatever fills_on says: a list by a listed field of more records than a sort may take is
+--              refused until it ends. lists_fill_on is its own stop
 -- Access       nobody sees more or less. sort_key has no policy and no grant: only the owner's functions read it, and every list
 --              still ends with the access check
 -- Way back     the program of step 146 runs on this: it calls core_find and core_find_sorted, whose names and answers are the same
 -- locks_shared: node link closure
--- from_sql: ac06ec8aba07ed63
+-- from_sql: ba391ab5e52a83c5
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -160,7 +161,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_order_fill(k text, lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE fs text[]; pos uuid; fin boolean; ns uuid[]; i bigint;
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- an erase at work, or stopped
   IF k IS NULL OR length(k) NOT BETWEEN 1 AND 94 OR coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
   IF NOT public.core_heads_filled() THEN RETURN 0; END IF;           -- the kind's records are found by their heads: those come first
   IF NOT pg_try_advisory_xact_lock(20261211, hashtext(k)) THEN RETURN 0; END IF;
@@ -184,7 +185,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_sort_key_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE pos uuid; ns uuid[]; i bigint;
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- an erase at work, or stopped
   SELECT f.upto INTO pos FROM public.sort_key_fill f WHERE NOT f.done FOR UPDATE SKIP LOCKED;   -- one batch at a time
   IF NOT FOUND OR coalesce(lim, 0) < 1 THEN RETURN NULL; END IF;
   BEGIN
@@ -214,10 +215,12 @@ BEGIN
   UPDATE public.sort_kind SET upto = NULL, done = false;
 END$$;
 
+-- The lists' fill is not held by fills_on: until it ends, a list by a listed field of more records than a sort may take (find_sort_nodes)
+-- is refused. lists_fill_on, true by default, is its own stop; whoever runs the database sets it.
 CREATE OR REPLACE FUNCTION core_order_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); k text; r bigint; c bigint := 0;
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- an erase at work, or stopped
   PERFORM public.core_sort_key_begin();
   LOOP
     IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;

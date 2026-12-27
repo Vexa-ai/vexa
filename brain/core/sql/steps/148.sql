@@ -6,7 +6,7 @@
 --              core_confirm_record read it, with the checks they had, and an erase takes each row with the edit record it belongs to
 -- Way back     the program of step 146, as it was: it calls the same functions and gets the same answers. Every earlier text is still on
 --              its edit record; no step undoes this one
--- from_sql: ac06ec8aba07ed63
+-- from_sql: ba391ab5e52a83c5
 -- compat_min: 56
 -- locks_shared: node
 SET ROLE core_owner;
