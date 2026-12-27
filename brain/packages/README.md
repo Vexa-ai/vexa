@@ -53,6 +53,68 @@ Its lists appear in the sidebar at the next load of the page.
 In a released copy without git, a changed or added file is refused: copy the whole `packages` folder to a place outside the copy,
 work there and point `PKG_PACKAGES` at it.
 
+## A field of your own on another package's type
+
+A package does not change another package's type. Keep the field on a record of your own, one for each of theirs, and show it on their
+list and page. This is a whole package, `terms/package.py`: a credit limit on every company.
+
+```python
+"""Terms: a credit limit on each company."""
+from base import About, Filed, TheGroup
+from pkg import Access, Collection, Columns, Field, Node, Package, PagePart, Ref, Tool, arg, at, do, each, it, keyed, links, ui, view
+from starter import Companies, Company
+
+
+class Kept(Collection):
+    """Where the terms lie: every group keeps its own."""
+    each = True
+
+
+class CompanyTerms(Node):
+    """What was agreed with one company."""
+    company = Ref(Company, required=True)
+    credit_limit = Field(number=True, min=0)
+    access = Access(see=TheGroup, change=TheGroup)
+
+
+class StartTerms(Tool):
+    """Keep a group's terms for a company. Look for them with find first: a second call finds only the ones you started yourself."""
+    company = Ref(Company, required=True)
+    group = Field(max=36, required=True, note="the id of the group whose members see and change them")
+    credit_limit = Field(number=True, min=0, required=True)
+    steps = [do.create(as_="terms", key=keyed(arg.company, arg.group),
+                       body={"kind": "CompanyTerms", "company": arg.company, "credit_limit": arg.credit_limit}),
+             do.link(Filed, frm="terms", to="@seed:collection:terms/kept", at=arg.group),
+             do.link(About, frm="terms", to=arg.company)]
+
+
+class SetCreditLimit(Tool):
+    """Change the credit limit of the open terms."""
+    on = CompanyTerms
+    credit_limit = Field(number=True, min=0, required=True)
+    steps = [do.edit(on=it, set={"credit_limit": arg.credit_limit})]
+
+
+class CreditColumn(Columns):
+    """The limit, beside each company in the list."""
+    entry = Companies
+    joined = {"kind": "CompanyTerms", "by": "company", "match": "id",
+              "columns": [{"key": "credit_limit", "label": "Credit limit", "field": "credit_limit", "as": "number"}]}
+
+
+class CreditSection(PagePart):
+    """The limit, on the company's page."""
+    on = Company
+    terms = each(links(it, About, dir="in", kind=CompanyTerms), key=at.id, name=at.body.credit_limit)
+    kids = [ui.section(title="Terms", kids=[ui.refs(items=view.terms, empty="No terms yet")])]
+
+
+package = Package("Terms", "1.0.0", uses={"Base": "^1.0", "Shell": "^3.0", "Starter": "^1.0"})
+```
+
+The other package is not touched, and `end` of yours leaves its records as they were. The company itself is seen by whoever could see
+it before: your record gives nobody sight of it.
+
 ## Try a package alone
 
 With no brain, no key and no network. The brain and every outside service are stand-ins. From `brain/installer/`:

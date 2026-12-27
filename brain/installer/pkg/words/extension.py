@@ -40,9 +40,8 @@ Each becomes one record at contribution:<folder>/<class, hyphenated>, of kind Co
                    against kind, and where by the core's own check. The Shell reads the number and split with GET /v1/tally and
                    the rows with GET /v1/find, as the viewer, so a box shows nothing its viewer could not open.
 
-The slot field is a Field(values=[...]) and part a free shape, so a later extension point (planned: slot "fields", a package's
-fields on another package's Type, e.g. Meetings' on Calls' Meeting and Transcript) is one more value and one more part shape,
-with no migration of the records already written.
+A package's own field on another package's Type is no slot: it lies on a record of the package's own, one for each of theirs, and
+Columns and PagePart show it (packages/README.md writes such a package out).
 
 Filed in the contributor's own Setup and seen by all, as its Kinds and automations are. Removal: an install whose release no longer
 declares a contribution ends it; `pkg end` ends every contribution of the release it ends; and
@@ -211,7 +210,7 @@ def home_part(packages, package, name, spec, where):
 
 
 KIND = "Contribution"                                   # the Shell's Type: one kind, a slot field
-SLOTS = {"Columns": "columns", "PagePart": "section", "HomeBox": "home"}   # planned: "fields"
+SLOTS = {"Columns": "columns", "PagePart": "section", "HomeBox": "home"}
 FIELDS = {"slot", "on", "part", "package", "layer", "release"}
 ORDER = 39                                              # written with the seeded records, after the Types and the Setup
 

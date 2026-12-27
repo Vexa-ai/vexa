@@ -6,6 +6,7 @@ Run: python3 brain/packages/tests/test_packages.py
 import ast
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -18,6 +19,7 @@ SAMPLES = os.path.join(BRAIN, "pkg", "tests", "packages")
 SMALL = os.path.join(BRAIN, "pkg", "tests", "small")          # a Base and a Shell with only what Starter needs
 sys.path.insert(0, BRAIN)
 
+import alone                               # noqa: E402
 from doubles.releases import StandInBrain  # noqa: E402  (the installer's own stand-in for a brain)
 from pkg import send                       # noqa: E402
 from pkg.install import changes_for        # noqa: E402
@@ -106,6 +108,30 @@ class OnTheOpenOnes(Starter, unittest.TestCase):
     notes.insert(1, "Base: the tool merge is not offered: the installer writes no like_open tool yet; the core takes one only once every "
                     "replica runs schema step 51 or later")
     notes.append("shell names the connection vexa-meetings of meetings, which this brain does not have: it finds nothing until then")
+
+
+class AFieldOfYourOwn(unittest.TestCase):
+    """the package that ../README.md writes out: a field on a company of Starter's, with no change of Starter"""
+
+    def test_it_is_kept_once_for_each_company_and_changed_there(self):
+        with open(os.path.join(PACKAGES, "README.md"), encoding="utf-8") as f:
+            text = re.search(r"## A field of your own.*?```python\n(.*?)```", f.read(), re.S).group(1)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = shutil.copytree(PACKAGES, os.path.join(folder.name, "packages"), ignore=shutil.ignore_patterns("__pycache__"))
+        os.makedirs(os.path.join(root, "terms", "tests"))
+        with open(os.path.join(root, "terms", "package.py"), "w", encoding="utf-8") as f:
+            f.write(text)
+        start = lambda limit, **more: {"as": "priya", "tool": "start_terms", "with": {"company": "larkfield", "group": "team", "credit_limit": limit}, **more}
+        case = {"records": {"larkfield": {"kind": "Company", "name": "Larkfield"}, "birch": {"kind": "Company", "name": "Birch"},
+                            "birchs": {"kind": "CompanyTerms", "company": "birch", "credit_limit": 5}},
+                "tools": [start(500, existing=False, leaves={"credit_limit": 500}), start(1, existing=True, leaves={"credit_limit": 500}),
+                          {"as": "priya", "on": "birchs", "tool": "set_credit_limit", "with": {"credit_limit": 900}, "leaves": {"credit_limit": 900}}]}
+        with open(os.path.join(root, "terms", "tests", "alone.json"), "w", encoding="utf-8") as f:
+            json.dump(case, f)
+        self.assertEqual(alone.try_package("terms", root), [])
+        added = {body["slot"]: body["on"] for path, body in compiled(root, "terms").items() if body.get("kind") == "Contribution"}
+        self.assertEqual(added, {"columns": "type:Company", "section": "type:Company"})
 
 
 class TheSeven(unittest.TestCase):
