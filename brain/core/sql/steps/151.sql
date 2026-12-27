@@ -5,7 +5,7 @@
 --              names a kind only when the core writes it or a package puts it in force for everyone. The new functions are the owner's
 --              alone
 -- Way back     steps/151.undo.sql: the new functions dropped; the report of step 136 is untouched
--- from_sql: 6757bfc69358c5dd
+-- from_sql: 49931658424b983a
 -- compat_min: 56
 SET ROLE core_owner;
 

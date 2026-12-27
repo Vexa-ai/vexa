@@ -198,8 +198,9 @@ CREATE TRIGGER closure_search_d AFTER DELETE ON closure REFERENCING OLD TABLE AS
 -- dropped. It stops after the pair that passes `ms` milliseconds; one drain runs at a time.
 -- Answers the nodes whose pairs it took (the caller wakes their readers), how many pairs are still queued (read up to 10,000) and the age in
 -- seconds of the oldest (NULL: none). What is left of the milliseconds goes to the heads of older records, when that fill is switched on (heads.sql), and to
--- the fields a kind is sorted by (core_order_fill_more, in index-fields.sql) and to the consents that hold now (access/consent.sql). The API's
--- change listener calls it every tick (core/api/listen.py).
+-- the fields a kind is sorted by (core_order_fill_more, in index-fields.sql), to the consents that hold now (access/consent.sql), to the rows
+-- of names (records/keys.sql), to the earlier texts (records/history.sql) and to the state of records (records/life.sql). The API's change
+-- listener calls it every tick (core/api/listen.py).
 CREATE FUNCTION core_search_drain(lim int, ms int) RETURNS TABLE (nodes uuid[], queued bigint, oldest_s numeric) LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
@@ -240,6 +241,9 @@ BEGIN
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     IF tm THEN
       PERFORM public.core_timing_add('core_search_drain.terms', mt);
       PERFORM public.core_timing_add('core_search_drain.insert', mi);

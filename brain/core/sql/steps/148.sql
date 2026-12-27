@@ -6,7 +6,7 @@
 --              core_confirm_record read it, with the checks they had, and an erase takes each row with the edit record it belongs to
 -- Way back     the program of step 136, as it was: it calls the same functions and gets the same answers. Every earlier text is still on
 --              its edit record; no step undoes this one
--- from_sql: 6757bfc69358c5dd
+-- from_sql: 49931658424b983a
 -- compat_min: 56
 -- locks_shared: node
 SET ROLE core_owner;
@@ -213,6 +213,7 @@ BEGIN
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     IF tm THEN

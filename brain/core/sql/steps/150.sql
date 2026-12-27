@@ -11,7 +11,7 @@
 -- Way back     the program of step 136, as it was: nothing it runs reads the tables, and its triggers keep writing the rows it does not
 --              read. No step undoes this one
 -- locks_shared: node node_end fact
--- from_sql: 6757bfc69358c5dd
+-- from_sql: 49931658424b983a
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -333,6 +333,7 @@ BEGIN
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
