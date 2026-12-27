@@ -60,4 +60,4 @@ with su.transaction():   # SETUP ONLY: its ties go with the triggers off; the re
 word_table = w.one("SELECT to_regclass('search_word') IS NOT NULL")
 C.add("a record that goes leaves no row, and no table keeps its words", w.one("SELECT count(*) FROM search_doc WHERE node = %s", (x,)) == 0
       and (not word_table or w.one("SELECT count(*) FROM search_word WHERE w = 'zzgoneword'") == 0))
-finish("search_writers", C, "open writers: %s / %s / %s" % (r1, r2, r3), numbers, "invented records on bbb")
+finish("search_writers", C, "open writers: %s / %s / %s" % (r1, r2, r3), numbers, "invented records")
