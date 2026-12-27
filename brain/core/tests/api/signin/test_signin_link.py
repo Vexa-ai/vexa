@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import time
+import types
 import urllib.parse
 
 BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
@@ -100,6 +101,28 @@ for name, cmd, c in (("a wrong method", "PUT", cfg), ("sign-in by link off", "GE
     except Exception as e: h.sent.append(("raised %s" % type(e).__name__, {}))
     check(h.sent and h.sent[0][1].get("Cache-Control") == "no-store", "at the link's path, %s: answered no-store (%s)" % (name, h.sent[:1]))
 session.strict, session.same_site_write, config.CFG = saved
+
+# the press, with the headers a browser sends: a form's post carries the Origin its page's Referrer-Policy leaves it, "null" under
+# no-referrer (Fetch, "append a request Origin header"), so the policy is read from the page as served, never assumed
+def answered(cmd, headers=()):
+    h = H2(cmd); h.headers = Hd(headers); h.path = link.PATH; h.headers.keys = lambda: []; h.headers.get_all = lambda k: None
+    session.answer(h, cmd, link.PATH, q)
+    return h.sent[0]
+def press(policy, site="same-origin"):
+    origin = "null" if policy == "no-referrer" else cfg["origin"]
+    return answered("POST", {"Origin": origin, "Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"})[0]
+stood = (link.used, link.use, link.new_account, link.admit.after_erase, link.admit.records_keys.OPERATOR, config.CFG)
+link.used = link.use = lambda person, t: False
+link.new_account = types.SimpleNamespace(new_person=lambda p: False, own_nodes=lambda p: True, account_nodes=lambda p: None)
+link.admit.after_erase = lambda p: p; link.admit.records_keys.OPERATOR = op; config.CFG = cfg
+st, page = answered("GET")
+check(st == 200 and page.get("Referrer-Policy") == "same-origin", "the link's page keeps this site's Origin on its own form's post")
+check(press(page.get("Referrer-Policy")) == 303, "the button of the page as served signs in")
+check(press("no-referrer") == 403, "a page under no-referrer could not: its post says Origin null")
+check(press(page.get("Referrer-Policy"), "cross-site") == 403, "a post marked cross-site is refused")
+check(answered("POST", {"Origin": "https://other.example.test"})[0] == 403, "and so is another site's")
+check(answered("POST", {"Origin": cfg["origin"]})[1].get("Referrer-Policy") == "no-referrer", "the answer to the press sends no referrer on")
+link.used, link.use, link.new_account, link.admit.after_erase, link.admit.records_keys.OPERATOR, config.CFG = stood
 
 print("%d failed" % len(FAILED))
 sys.exit(1 if FAILED else 0)

@@ -84,7 +84,10 @@ def redeem(cfg, h, q):
     if h.command == "GET":
         if used(person, t): return gone()
         body = PAGE % re.sub(r"[^A-Za-z0-9@._+-]", "", t["e"])
-        return h.send(200, raw=body.encode(), ctype="text/html; charset=utf-8", headers=headers())
+        # Referrer-Policy same-origin, not OWN's no-referrer: under no-referrer a browser sends "Origin: null" on this form's own
+        # post, and same_site_write refuses it. The link still goes to no other site
+        return h.send(200, raw=body.encode(), ctype="text/html; charset=utf-8",
+                      headers=[(k, "same-origin" if k == "Referrer-Policy" else v) for k, v in headers()])
     if admit.after_erase(person) != person:                              # its account was deleted: a link never opens another one
         return h.send(403, {"error": "the account of this address was deleted; it does not sign in by link again"}, headers=headers())
     new = new_account.new_person(person)

@@ -169,7 +169,7 @@
   "core/api/signin/confirm.py": "fc77a63764c7930d9a05816b05e7539592bb67ebdb79c46aa19f84be9bf274f3",
   "core/api/signin/credentials.py": "d84148599170af692262e1203e1a594653e7e1f4179cabea4ed1f44a7241b480",
   "core/api/signin/end_to_end_person.py": "f23f7b84f9664ca6dfc611e18b626c3f605a580c3fe2dc238b8ee6a53b90ba18",
-  "core/api/signin/link.py": "7988bc34c8b004eb32507d2a2cd17e5d09ffd736b64ed6d2d0fe5ec49c95c879",
+  "core/api/signin/link.py": "ffda8a2b04c0127a6c87b266e4ac4bdf8d27842054ffc96f586b32d4faaf527e",
   "core/api/signin/new_account.py": "337df9d90be483dcdaf8582a489fdd7d6d00283e741fbcb7863ad1b5bf9e3aa3",
   "core/api/signin/own_delete.py": "ba1aedb66f0ee1262aa9c5d8c44c97d6d58c2c170f37db43c462766735ccc0a7",
   "core/api/signin/owned_people.py": "5f95b47720cf4723866049231ce772baec414d494d2510d15f0e9c72db16153f",
