@@ -321,7 +321,7 @@ class Verbs(unittest.TestCase):
 
     def test_the_seconds_of_each_part_are_said_and_logged(self):
         self.run_it("install", *OPEN)
-        self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, write \d+\.\d, all \d+\.\d\n$")
+        self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d \(\d+ requests, \d+ KB, \d+ rounds, slowest \w+ \d+\.\d\), write \d+\.\d, all \d+\.\d\n$")
         self.assertEqual(list(self.logged()[-1]["took"]), ["compile", "read", "write"])
 
     def test_an_edited_installer_writes_nothing(self):
@@ -346,7 +346,7 @@ class Verbs(unittest.TestCase):
             with mock.patch.object(self.brain, "apply", side_effect=late):
                 code, out = self.run_it(*args)
             self.assertEqual((code != 0, self.logged()[-1]["ended"]), (True, "bound"), out)
-            self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, %s \d+\.\d, all \d+\.\d\n$" % part)
+            self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d \(\d+ requests, \d+ KB, \d+ rounds, slowest \w+ \d+\.\d\), %s \d+\.\d, all \d+\.\d\n$" % part)
 
     def test_each_request_is_one_line_in_the_log(self):
         self.run_it("install", *OPEN)

@@ -1,6 +1,7 @@
 """One HTTP request and its whole answer, bounded in time and in size."""
 import json
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -32,6 +33,7 @@ class AsItIs(urllib.request.HTTPErrorProcessor):
 HERE = ("127.0.0.1", "localhost", "::1")
 OPENER = urllib.request.build_opener(AsItIs)
 STRAIGHT = urllib.request.build_opener(AsItIs, urllib.request.ProxyHandler({}))      # a proxy would get what goes to this machine unencrypted
+ASKED, ASKED_LOCK = [], threading.Lock()      # (began, ended, route, bytes that came) of each request this process sent
 
 
 def http(method, url, body=None, headers=None, form=False, timeout=120, resend=None):
@@ -51,14 +53,38 @@ def http(method, url, body=None, headers=None, form=False, timeout=120, resend=N
     for attempt in (1, 2, 3):
         try:
             end = time.monotonic() + timeout      # one deadline for the whole answer, not per read: a body that trickles in ends too
-            with opener.open(request, timeout=timeout) as response:
-                return response.status, dict(response.headers), unzipped(response.headers, read_by(response, end, url))
+            return sent(opener, request, timeout, end, url)
         except (urllib.error.URLError, OSError, Deadline, HTTPException, Unparsed) as e:   # Unparsed: a zipped body cut or added to
             if attempt == 3 or not (resend or never_connected(e)):
                 if isinstance(e, HTTPException):       # its text holds what the server sent
                     raise Unparsed("the answer broke off, or is not one of HTTP (%s)" % type(e).__name__) from None
                 raise                                   # a write that may have reached the brain is never sent twice from here
         time.sleep(2 * attempt)                         # outside the clause: a command stopped here does not print what it caught
+
+
+def sent(opener, request, timeout, end, url):
+    """(status, headers, the body unzipped) of one try, which is kept in ASKED whether it ends whole or not"""
+    began, came = time.monotonic(), b""
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            came = read_by(response, end, url)
+            return response.status, dict(response.headers), unzipped(response.headers, came)
+    finally:
+        with ASKED_LOCK:
+            ASKED.append((began, time.monotonic(), urllib.parse.urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1], len(came)))
+
+
+def asked(since=0):
+    """(requests, KB that came, rounds, (seconds, route) of the slowest) of the requests sent from the since-th on. A round is a
+    request that begins after every earlier one has ended: the waits that follow each other, whatever ran beside them."""
+    with ASKED_LOCK:
+        some = sorted(ASKED[since:])
+    rounds, ended = 0, None
+    for began, end, _, _ in some:
+        rounds += ended is None or began >= ended
+        ended = end if ended is None else max(ended, end)
+    slowest = max(((end - began, route) for began, end, route, _ in some), default=(0.0, "none"))
+    return len(some), sum(size for *_, size in some) >> 10, rounds, slowest
 
 
 def never_connected(e):

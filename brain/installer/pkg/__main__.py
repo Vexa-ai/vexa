@@ -55,7 +55,7 @@ def main(args, brain=None):
     if looking:
         verb, names = names[0], names[1:]
     brain = brain or send.HttpBrain(options.brain, options.token_file, at=options.at)
-    started, computing, took = time.monotonic(), time.process_time(), {}
+    started, computing, took, since = time.monotonic(), time.process_time(), {}, len(send.ASKED)
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
         unedited = None if looking else pool.submit(install.refuse_edited_installer)      # beside the reading; nothing is written before it has answered
         try:
@@ -66,7 +66,9 @@ def main(args, brain=None):
     if verb == "install":
         send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
     took["compile"] = time.process_time() - computing
-    took["read"] = time.monotonic() - started - took["compile"]
+    took["read"] = max(0.0, time.monotonic() - started - took["compile"])       # compile is the time of every thread, so it may pass the clock
+    requests, kb, rounds, (slowest, route) = send.asked(since)
+    asked = "%d requests, %d KB, %d rounds, slowest %s %.1f" % (requests, kb, rounds, route, slowest)
 
     logged, written = [], "nothing was written"
     at_once = not (looking or options.only or options.digest or options.accept_misfits)
@@ -76,7 +78,8 @@ def main(args, brain=None):
             logged.append(how)
             took["all"] = time.monotonic() - started
             send.log(send.home(), changes, answer, how, took, options.at)
-            send.tell("seconds: " + ", ".join("%s %.1f" % one for one in took.items()), file=sys.stderr)   # of a stopped one too: which part was slow
+            said = ["%s %.1f" % one + (" (%s)" % asked if one[0] == "read" else "") for one in took.items()]
+            send.tell("seconds: " + ", ".join(said), file=sys.stderr)   # of a stopped one too: which part was slow
         return code
 
     def timed(name, ask, *given):
