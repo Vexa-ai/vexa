@@ -1,7 +1,8 @@
 -- What         ties whose lower end has nothing under it share their kind's lock
 -- Rows         none: only functions and two triggers change. node, link, fact and closure are not rewritten
 -- Access       nobody sees or changes anything they could not before: only which locks a write takes, and in which order, changes
--- Way back     step 158: step 156's seven functions again, and the new trigger function made to do nothing
+-- Way back     a step of its own, written beside this line and not in it: the seven functions as step 162 left them, and the new
+--              trigger function made to do nothing
 -- from_sql: 10b1849071142ac2
 -- compat_min: 56
 SET ROLE core_owner;

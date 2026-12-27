@@ -3,7 +3,7 @@
 -- Access       nobody gains or loses a right: core_erasing has no policy and no right for the application, and only core_erase_self
 --              writes it, for its own transaction; the guards pass only while that row is there
 -- Way back     steps/164.undo.sql: the functions of step 163 put back, the table dropped
--- from_sql: 5da320c352625cbf
+-- from_sql: a130acdc3a6c177b
 -- compat_min: 56
 SET ROLE core_owner;
 

@@ -142,7 +142,8 @@ END$$;
 CREATE TRIGGER fact_clock_place AFTER INSERT ON fact FOR EACH ROW
   WHEN (NEW.source = 'clock' AND NEW.body->>'op' = 'lapse.mark') EXECUTE FUNCTION fact_clock_place();
 
--- Facts go only with an erase, which holds fact and link for itself: each row whose facts went is made again from what is left.
+-- Facts go only with an erase, which marks itself in core_erasing; the rights' fill asks core_fill_may and does not run beside it.
+-- Each row whose facts went is made again from what is left.
 CREATE FUNCTION fact_rights_gone() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE ns uuid[];
 BEGIN
