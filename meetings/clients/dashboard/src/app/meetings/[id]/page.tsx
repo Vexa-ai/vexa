@@ -1609,7 +1609,7 @@ export default function MeetingDetailPage() {
       {/* Main content */}
       <div className="grid grid-cols-1 gap-6 flex-1 min-h-0 lg:grid-cols-3">
         {/* Transcript */}
-        <div className="order-2 lg:order-1 flex flex-col min-h-0 flex-1 lg:col-span-2">
+        <div className="order-2 lg:order-1 flex flex-col min-h-[70dvh] flex-1 lg:col-span-2">
           {/* Show bot status for early states */}
           {(currentMeeting.status === "requested" ||
             currentMeeting.status === "joining" ||
@@ -2038,14 +2038,14 @@ export default function MeetingDetailPage() {
           )}
           </div>
         </div>
-      </div>
 
-      {/* Webhook Delivery Section */}
-      {currentMeeting.status === "completed" && (
-        <div className="mt-6">
-          <WebhookDeliverySection meetingId={meetingId} />
-        </div>
-      )}
+        {/* A row of the same grid: it starts below the transcript and the sidebar, however tall they are. */}
+        {currentMeeting.status === "completed" && (
+          <div className="order-3 lg:col-span-3 empty:hidden">
+            <WebhookDeliverySection meetingId={meetingId} />
+          </div>
+        )}
+      </div>
 
     </div>
   );
