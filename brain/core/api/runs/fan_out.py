@@ -8,17 +8,27 @@ from core.api.language import compare
 from core.api.language import forms
 from core.api.language import steps as language_steps
 from core.api.language import when
+from core.api.records import budget
 from core.api.records import find
 from core.api.records import keys as records_keys
 from core.api.records import kinds as records_kinds
 from core.api.records import nodes as records_nodes
-from core.api.records import search
 from core.api.request import errors
 from core.api.runs import chain as runs_chain
 from core.api.runs import loading
 from core.api.runs import outcomes
 from core.api.runs import step_values
 from core.api.runs import steps as runs_steps
+
+PLACE = "find:"   # a place in a for_each listing: (PLACE + the page's find cursor, or PLACE alone for the first page; the offset in the page)
+
+
+def place(pos):
+    """fe_pos of a for_each listing -> (the page's find cursor or None, the offset in it); a place of any other form: (None, 0)"""
+    if not (isinstance(pos, (tuple, list)) and len(pos) == 2 and isinstance(pos[0], str) and pos[0].startswith(PLACE)): return None, 0
+    off = pos[1] if forms.is_int(pos[1]) and pos[1] >= 0 else 0
+    return pos[0][len(PLACE):] or None, off
+
 
 def is_fanout(t): return isinstance(t, dict) and "each_linked" in t
 
@@ -83,57 +93,58 @@ class FanOut:
     def for_each_list(s, a, fe, slot=0):
         """The nodes a for_each schedule runs on in this slot -> (nodes, None), or ([], (word, why)) when the listing is refused, which the
         caller says loudly; a read refused for now raises, and the place in the listing stays. They are nodes of fe.kind, visible to run_as,
-        whose record meets fe.when and fe.due: in the automation's scope (scope_hops hops, as in_scope walks), or with fe.space among the
+        not ended, whose record meets fe.when and fe.due: in the automation's scope (a collection, at any depth), or with fe.space among the
         nodes that Group has change on, which include every node keyed in its key space. Everything is read as run_as, never as the
         operator. With space, run_as must be a member of that Group at any depth, so an automation reaches past its scope only through a
         membership someone gave it.
 
-        At most for_each_nodes a slot (the automation's limits, bounds.effective). Each slot goes on where the last one stopped: share by
-        share within one read of the list, then the next part by the walk's cursor, and after the last part from the first again. So every
-        matching node is visited in turn."""
-        ab = records_nodes.body_of(a); me = ab["run_as"]; cur = s.fe_pos; pos = (None, 0)
+        One find a slot reads a page of the records themselves: the next list_nodes records of fe.kind in the scope or held by the space,
+        oldest first, with no condition, so that its cost does not grow with what the condition leaves out. fe_match alone decides which
+        go, at most for_each_nodes a slot (the automation's limits, bounds.effective). Each slot goes on share by share within one page,
+        then at the next page by the find's cursor, and after the last page from the first again, so every matching node is met once a
+        round and a record made during a round is met in it."""
+        ab = records_nodes.body_of(a); me = ab["run_as"]; cur = s.fe_pos
         e, why = bounds.effective(ab, loading.LIMS, loading.CEILS)
         if why: return [], ("limits", "limits: %s" % why)   # the slot queues none, and schedules() says why
-        most, lst = e["for_each_nodes"], str(loading.LIMS["list_nodes"])
+        most = e["for_each_nodes"]
         if fe.get("grant"): return s.for_each_granted(a, fe, me, e)
         try:
             if fe.get("space"):
                 space = runs_steps.resolve(fe["space"], {"run_as": me}, s.op)
-                # The groups of run_as come from core_groups, at any depth, not from a walk from its own node: an Identity's node is granted
-                # to the operator alone, so that walk would answer 404 and refuse every for_each over a space.
+                # The groups of run_as come from core_groups, at any depth, not from a read of its own node: an Identity's node is granted
+                # to the operator alone, so that read would answer 404 and refuse every for_each over a space.
                 if space not in runs_steps.own_groups(me):   # ids only in the log; the run says the word
                     print("worker: schedule %s: run_as %s is not a member of the space %s" % (a.get("id"), me, space), flush=True)
                     return [], ("not_member", loading.NOT_LISTED + "run_as is not a member of the space")
-                q = {"node": [space], "kind": ["change"], "dir": ["out"], "depth": ["1"], "lim": [lst]}
+                q = {"held_by": [str(space)], "held": ["change"]}
             # check.py allows it for event triggers only
             elif language_steps.is_account_scope(ab["scope"]): return [], ("scope", loading.NOT_LISTED + "an account scope is for event triggers only")
-            else:
-                scope = runs_steps.resolve(ab["scope"], {"run_as": me}, s.op)
-                q = {"node": [scope], "kind": ["in"], "dir": ["in"], "depth": [str(loading.LIMS["scope_hops"])], "lim": [lst]}
+            else: q = {"in": [str(runs_steps.resolve(ab["scope"], {"run_as": me}, s.op))]}
+            # a page is list_nodes as the worker reads it, never above find's own bound (which it refuses with 400)
+            page = min(loading.LIMS["list_nodes"], budget.limit("list_nodes"))
+            q.update(kind=[fe["kind"]], desc=["0"], lim=[str(page)], body_bytes=[str(min(loading.LIMS["get_bytes"], budget.limit("get_bytes")))])
             # The place in the listing is kept in this process (fe_pos); after a restart, Schedules.restore_each() rebuilds it.
-            pos = cur.get(a["id"]) or (None, 0)
-            try: w = search.walk(me, dict(q, cursor=[pos[0]]) if pos[0] else q)
-            except errors.Fail as f:
-                errors.raise_busy(f)
-                if not pos[0]: raise
-                pos = (None, 0); w = search.walk(me, q)   # a cursor that no longer reads: from the first part
+            c, off = place(cur.get(a["id"]))
+            try: f = find.find(me, dict(q, cursor=[c]) if c else q)
+            except errors.Fail as x:
+                errors.raise_busy(x)
+                if not c: raise
+                c, off = None, 0; f = find.find(me, q)   # a cursor that no longer reads: from the first
         except outcomes.Refused as x:   # a keyed space or scope that names nothing; the text goes to the log only
             print("worker: schedule %s: %s: %s" % (a.get("id"), type(x).__name__, str(x)[:120]), flush=True)
             return [], (type(x).__name__, loading.NOT_LISTED + type(x).__name__)
-        except errors.Fail as f:
-            errors.raise_busy(f)
-            return [], ("walk_failed", loading.NOT_LISTED + "the walk was refused (%s)" % getattr(f, "status", None))
-        out = []   # every match of the part is collected, then a slot's share is taken in turn
-        seen = {}
-        for r in w.get("results", []):
-            n = records_nodes.node_or_none(me, r["id"])
-            if not n: continue
-            b = records_nodes.body_of(n)
-            if b.get("kind") != fe["kind"]: continue
-            if FanOut.fe_match(s, me, fe, r["id"], b, seen, e): out.append(r["id"])
-        off = pos[1] if pos[1] < len(out) else 0
-        if off + most < len(out): cur[a["id"]] = (pos[0], off + most)   # this part has more: its next share in the next slot
-        else: cur[a["id"]] = (w.get("cursor"), 0)   # the next part; none: from the first again
+        except errors.Fail as x:
+            errors.raise_busy(x)
+            return [], ("walk_failed", loading.NOT_LISTED + "the find was refused (%s)" % getattr(x, "status", None))
+        out, seen = [], {}
+        for r in f.get("results", []):
+            nid = r.get("id")
+            if not nid or r.get("ended") or nid in out: continue
+            b = records_nodes.body_of(records_nodes.node_or_none(me, nid) or {}) if r.get("left_out") else records_nodes.body_of(r)
+            if b.get("kind") == fe["kind"] and FanOut.fe_match(s, me, fe, nid, b, seen, e): out.append(nid)
+        off = off if off < len(out) else 0
+        if off + most < len(out): cur[a["id"]] = (PLACE + (c or ""), off + most)   # this page has more: its next share in the next slot
+        else: cur[a["id"]] = (PLACE + f.get("cursor", ""), 0)   # the next page; none: from the first again
         return out[off:off + most], None
 
     def for_each_granted(s, a, fe, me, e):
