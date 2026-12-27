@@ -31,6 +31,8 @@ interface World {
   elements?: Record<string, Element>;
   /** The removal text the page itself finds in its notices (shared/tests/notice.boundary.test.ts reads real ones). */
   notice?: () => string | null;
+  /** What the page itself says stands over it (window.boundary.test.ts reads real ones). */
+  window?: () => string;
 }
 
 /** A page whose elements are looked up by their exact selector; any other selector is not on the page. */
@@ -49,7 +51,7 @@ function pageOf(w: World): any {
     url: () => w.url, title: async () => w.title ?? 'Zoom Meeting',
     on: () => {}, off: () => {}, isClosed: () => false,
     locator: node,
-    evaluate: async () => w.notice?.() ?? null,
+    evaluate: async (fn: { name: string }) => (fn.name === 'findZoomWindow' ? w.window?.() ?? 'none' : w.notice?.() ?? null),
   };
   page.mainFrame = () => page;
   return page;
@@ -114,6 +116,20 @@ const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButto
       [GENERIC_MODAL_OK]: { visible: () => shown, click: async () => { shown = false; } },
     } });
     check('the popup sweep does not close a notice between its two reads', (await removedAfter(withOk)) !== null);
+  }
+
+  // Zoom's window that the bot is not in the call, over a page that keeps its Leave button.
+  {
+    const OK = { visible: () => true, clicks: 0, click: async () => { OK.clicks++; } };
+    const covered = (window: () => string) => pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', window, elements: {
+      [zoomLeaveButtonSelector]: { visible: () => true }, [GENERIC_MODAL_OK]: OK } });
+    const stays = await removedAfter(covered(() => 'not_in_call'));
+    check('the window that says "not in the call" ends the call once it stays', stays !== null && stays >= 9_000 && stays < 15_000, `${stays} ms`);
+    check('and the popup sweep does not click it away', OK.clicks === 0, `${OK.clicks} click(s)`);
+    const from = Date.now();
+    check('shown for a moment while Zoom reconnects, it does not end the call',
+      (await removedAfter(covered(() => (Date.now() - from < 7_000 ? 'not_in_call' : 'none')))) === null);
+    check('a window the bot does not know does not end a call', (await removedAfter(covered(() => 'unknown'))) === null);
   }
 
   // The end modal is a .zm-modal with an OK button, which the popup sweep's generic targets match.

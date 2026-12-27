@@ -37,7 +37,7 @@ function check(name: string, ok: boolean, detail?: string) {
  * about a bot that is genuinely in the meeting.
  *
  * `present` lists selectors for which `document.querySelector` returns an
- * element. Exact-string matching is enough here because isAdmitted() queries
+ * element. Exact-string matching is enough here because showsMeeting() queries
  * the selector constants verbatim.
  *
  * The probe is rebuilt from its source, as a browser does, so one that leans on a name from this

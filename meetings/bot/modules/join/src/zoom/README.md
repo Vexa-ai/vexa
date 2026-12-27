@@ -3,7 +3,7 @@
 Enter a Zoom meeting via the **web client only** (`buildZoomWebClientUrl` → join). No
 native Zoom SDK (proprietary, Cat-X under P17 — deliberately not promoted). `join.ts`, `hosts.ts`
 (the domains that are Zoom's own: `zoom.us`, `zoom-x.de` and their subdomains),
-`prejoin-state.ts` (what the page shows before the name field), `admission.ts`, `leave.ts` (popup dismissal), `removal.ts`, `incoming-video.ts`, `selectors.ts`. Imports host
+`prejoin-state.ts` (what the page shows before the name field), `admission.ts`, `window.ts` (what stands over the page), `leave.ts` (popup dismissal), `removal.ts`, `incoming-video.ts`, `selectors.ts`. Imports host
 symbols from `../_host`, `playwright`, and Node builtins only.
 
 Before the name field the page is read on every poll until it settles (`prejoin-state.ts`): Zoom
@@ -27,6 +27,12 @@ and the tag, id, role and classes of what covers it. Nothing typed is in the mes
 After Join, `admission.ts` tells two refusals apart. Zoom's anti-bot wall ends as `zoom_requires_rtms` (outcome
 `denial`). A page that only asks to sign in, with none of the wall's words, is a meeting for signed-in users and ends as
 `auth_required` (outcome `auth_session_missing`). Neither is reported as `blocked`: the run ends at once.
+
+A Leave button means the call only when nothing says otherwise over it (`window.ts`). Zoom's window "Joining Meeting Timeout or
+Browser restriction" ends the wait, after two reads in a row, as `zoom_join_failed` (outcome `join_failure`). A window whose
+words the bot does not know means "not in yet": the popup sweep closes it if it can, and the page is read afresh on the next
+poll. The windows Zoom shows over a running call (`zoomHarmlessWindowTexts`) hold nothing up. In the call, `removal.ts` ends the
+call when that same window stays for `removalMisses` reads in a row, 3 by default, about 9 s.
 
 `incoming-video.ts` (`stopZoomIncomingVideo`) turns participants' video off once the bot is in the
 call, through the footer More menu's "Stop Incoming Video", and confirms the item then reads "Start

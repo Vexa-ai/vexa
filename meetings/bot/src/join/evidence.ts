@@ -170,9 +170,10 @@ const PLATFORM_POLICY_MARKERS = [
  *  launch did not give, or a Jitsi room does not take the password the launch gave). No host decided it. */
 const USER_ACTION_MARKERS = ['passcode_required', 'password_wrong'];
 
-/** Markers that identify the platform's own failed join (@vexa/join: Teams showed "Connection failed" or the like).
+/** Markers that identify the platform's own failed join (@vexa/join: Teams showed "Connection failed" or the like,
+ *  Zoom its window "Joining Meeting Timeout or Browser restriction").
  *  Nobody refused, and when it came says nothing of who did: what failed is not known. */
-const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed'];
+const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed', 'zoom_join_failed'];
 
 /** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join
  *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */

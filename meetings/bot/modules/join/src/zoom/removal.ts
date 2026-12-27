@@ -2,6 +2,7 @@ import { Page } from "playwright";
 import { log, joinPolicy } from "../_host";
 import { zoomChatSelectors, zoomLeaveButtonSelector, zoomNoticeSelectors, zoomRemovalTexts } from "./selectors";
 import { dismissZoomPopups, readZoomEndModal } from "./leave";
+import { readZoomWindow } from "./window";
 import { onZoom } from "./hosts";
 import { redactMeetingUrl } from '../shared/url-redaction';
 
@@ -59,6 +60,7 @@ export function startZoomRemovalMonitor(
   let stopped = false;
   let consecutiveLeaveButtonMisses = 0;
   let removalTextReads = 0;
+  let notInCallReads = 0;
   // removalMisses: consecutive misses before acting (3 = 9 s). removalGraceMs: Zoom audio init can take 10-15 s with slow networks.
   const { removalMisses, removalGraceMs } = joinPolicy().zoom;
   const joinedAtMs = Date.now();
@@ -115,6 +117,14 @@ export function startZoomRemovalMonitor(
     if (stopped || !page || page.isClosed()) return;
 
     try {
+      // Zoom's window that the bot is not in the call: the connection is lost or the call is over. It may show for a moment
+      // while Zoom reconnects, so it counts once it stays, as a missing Leave button does.
+      notInCallReads = await readZoomWindow(page).catch(() => 'none') === 'not_in_call' ? notInCallReads + 1 : 0;
+      if (notInCallReads >= removalMisses) {
+        await triggerRemoval(`Zoom's window says that the bot is not in the call, ${notInCallReads} reads in a row`);
+        return;
+      }
+
       // Check for end-of-meeting modal (zm-modal-body-title) before the popup sweep, which must not hide it
       const trimmed = await readZoomEndModal(page);
       if (trimmed !== null) {

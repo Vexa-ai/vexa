@@ -9,4 +9,8 @@ order Zoom serves them.
   account is in another meeting.
 - `zoom-app-only-made.html` — NOT captured: made from the reported wording of the page Zoom serves a
   browser for a meeting only the Zoom app may enter.
+- `zoom-not-in-call-made.html` — NOT captured: made from the title of the window that a bot's log named on
+  2026-12-27 ("Joining Meeting Timeout or Browser restriction") and from the elements the code reads (the
+  Leave button, the footer, the modal and its title class). The real window's text below its title and its
+  buttons are not known. `../window.boundary.test.ts` plays it, and puts other windows in its place.
 - `zoom-prejoin-react.html` — the React pre-join with the name field and Join button.

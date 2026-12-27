@@ -264,6 +264,14 @@ check(
   check('Teams\' own failed join is no host\'s refusal in the evidence',
     block?.reason === 'unknown' && block?.attribution === 'unknown', JSON.stringify(block));
 }
+{
+  // The meeting ended while the bot was in the waiting room, and Zoom showed its "Joining Meeting Timeout" window.
+  const block = buildJoinEvidence('error', 'awaiting_admission', {
+    detail: '[Zoom Web] zoom_join_failed: Zoom showed its window "Joining Meeting Timeout or Browser restriction"; the bot was never in the call',
+    reachedLobby: true, timeInLobbyMs: 180_000, lobbyBudgetMs: 600_000,
+  });
+  check('nor is Zoom\'s', block?.reason === 'unknown' && block?.attribution === 'unknown', JSON.stringify(block));
+}
 check(
   'a refused Meet knock classifies as a rejection, whatever the timing',
   classifyJoinFailure('rejected', { detail: 'google_meet_join_refused: Google Meet refused the join on 3 of 3 knocks', reachedLobby: false }) === 'awaiting_admission_rejected',

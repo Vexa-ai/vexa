@@ -15,11 +15,21 @@ import {
   zoomBotBlockTexts,
   zoomSignInToJoinText,
 } from "./selectors";
+import { dismissZoomPopups } from "./leave";
+import { readZoomWindow } from "./window";
 
 /** What a run says that Zoom's anti-bot wall ended. The caller reads it, so it names nobody who did not refuse and no way in
  *  that Vexa does not have. The code in it is what the evidence of the join is sorted by. */
 export const ZOOM_BOT_WALL_MESSAGE =
   '[Zoom Web] zoom_requires_rtms: Zoom refused the bot because it is automated; nobody in the meeting was asked to let it in';
+
+/** What a run says that ended on Zoom's "Joining Meeting Timeout or Browser restriction" window. Zoom does not say which of
+ *  the two it was, so this names nobody. The code in it is what the evidence of the join is sorted by. */
+export const ZOOM_JOIN_FAILED_MESSAGE =
+  '[Zoom Web] zoom_join_failed: Zoom showed its window "Joining Meeting Timeout or Browser restriction"; the bot was never in the call';
+
+/** Reads in a row that must show that window, so that one on its way out of the page does not end the wait. */
+const NOT_IN_CALL_READS = 2;
 
 /**
  * Detect Zoom's post-Join anti-bot wall.
@@ -71,7 +81,7 @@ const plainText = (s: string): string =>
 /**
  * Does the page show one of the waiting-room sentences? Zoom renders "We've let them know you're
  * here" with a curly apostrophe and in separate elements, which an exact substring match misses,
- * and a missed waiting room reads as "admitted" through isAdmitted's fallbacks.
+ * and a missed waiting room reads as "admitted" through showsMeeting's fallbacks.
  *
  * The page function repeats plainText's steps instead of naming a helper: a loader that keeps
  * function names wraps a named inner function in `__name`, which does not exist in the page.
@@ -85,7 +95,7 @@ async function bodyHasWaitingRoomText(page: Page): Promise<boolean> {
 }
 
 /**
- * Check if the bot is confirmed inside the meeting. Signals, strongest first:
+ * Does the page look like the meeting? What stands over it is readAdmission's to judge. Signals, strongest first:
  *
  *   1. The Leave button is VISIBLE: the footer is showing, and it never renders in the lobby.
  *   2. An in-meeting footer control is PRESENT (zoomInMeetingMarkers). Presence, not visibility:
@@ -99,7 +109,7 @@ async function bodyHasWaitingRoomText(page: Page): Promise<boolean> {
  *   - A generic waiting phrase ("Please wait", "waiting room") overrules 3 only. Zoom shows the same
  *     words inside the meeting, in audio-connecting toasts and host notices.
  */
-async function isAdmitted(page: Page): Promise<boolean> {
+async function showsMeeting(page: Page): Promise<boolean> {
   try {
     const leaveBtn = page.locator(zoomLeaveButtonSelector).first();
     if (await leaveBtn.isVisible({ timeout: 500 })) return true;
@@ -130,6 +140,26 @@ async function isAdmitted(page: Page): Promise<boolean> {
     return await page.locator(zoomMeetingAppSelector).first().isVisible({ timeout: 500 });
   } catch {
     return false;
+  }
+}
+
+/**
+ * Is the bot in the meeting?
+ *   in          — the page shows the meeting, and nothing over it but what Zoom shows over a running call.
+ *   covered     — it shows the meeting under a window the bot does not know: not in yet.
+ *   not_in_call — Zoom's own window says that the bot is not in the call, whatever the page under it shows.
+ *   out         — anything else.
+ * The window is read last, so that one which comes up together with the Leave button is seen.
+ */
+async function readAdmission(page: Page): Promise<'in' | 'covered' | 'not_in_call' | 'out'> {
+  const meeting = await showsMeeting(page);
+  try {
+    const window = await readZoomWindow(page);
+    if (window === 'not_in_call') return 'not_in_call';
+    if (!meeting) return 'out';
+    return window === 'unknown' ? 'covered' : 'in';
+  } catch {
+    return 'out';
   }
 }
 
@@ -175,9 +205,9 @@ export async function waitForZoomMeetingAdmission(
   log('[Zoom Web] Checking admission state...');
 
   // Fast path: already admitted (host was present and let us in immediately).
-  // isAdmitted() rules out the waiting room before its weaker fallbacks fire,
-  // so a true here means the bot is genuinely in the meeting.
-  if (await isAdmitted(page)) {
+  // showsMeeting() rules out the waiting room before its weaker fallbacks fire,
+  // so an 'in' here means the bot is genuinely in the meeting.
+  if (await readAdmission(page) === 'in') {
     log('[Zoom Web] Bot immediately admitted (no waiting room detected)');
     return true;
   }
@@ -212,6 +242,7 @@ export async function waitForZoomMeetingAdmission(
   const pollInterval = joinPolicy().zoom.admissionPollMs;
   let unknownStateDuration = 0;
   let signInOnlyReads = 0;
+  let notInCallReads = 0;
   const effectiveTimeout = () => timeoutMs + getEscalationExtensionMs();
 
   while (Date.now() - startTime < effectiveTimeout()) {
@@ -231,9 +262,21 @@ export async function waitForZoomMeetingAdmission(
       throw new AdmissionError('denial', ZOOM_BOT_WALL_MESSAGE);
     }
 
-    if (await isAdmitted(page)) {
+    const admission = await readAdmission(page);
+    if (admission === 'in') {
       log('[Zoom Web] Bot admitted — Leave button now visible');
       return true;
+    }
+    notInCallReads = admission === 'not_in_call' ? notInCallReads + 1 : 0;
+    if (notInCallReads >= NOT_IN_CALL_READS) {
+      log('[Zoom Web] Zoom says that the bot is not in the call (joining timed out, or the browser is restricted)');
+      throw new AdmissionError('join_failure', ZOOM_JOIN_FAILED_MESSAGE);
+    }
+    if (admission === 'covered') {
+      // The same sweep as in a call closes what it can. The page is then read afresh on the next poll, never at once:
+      // closing a window of Zoom's can also be what takes the page away.
+      log('[Zoom Web] The page shows the meeting under a window the bot does not know — not in yet');
+      await dismissZoomPopups(page).catch(() => {});
     }
 
     // Track unknown state (neither admitted, nor waiting room, nor rejected)
@@ -273,7 +316,7 @@ export async function checkForZoomAdmissionSilent(page: Page): Promise<boolean> 
   // cheaper than a wrong one.
   const tries = joinPolicy().zoom.admissionCheckTries;
   for (let attempt = 0; attempt < tries; attempt++) {
-    if (await isAdmitted(page)) return true;
+    if (await readAdmission(page) === 'in') return true;
     if (attempt < tries - 1) {
       await page.waitForTimeout(1500);
     }

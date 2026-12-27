@@ -153,6 +153,21 @@ export const zoomChatSelectors = [
   '[class*="chat-message-list"]',
   '.new-chat-message__container',
 ];
+// How the title of one more such modal starts, in lower case: "Joining Meeting Timeout or Browser restriction". Zoom shows
+// it when the bot is not in the call, over a page that already has the Leave button (seen 2026-12-27 on a waiting room whose
+// meeting had ended). It does not say which of the two it was.
+export const zoomNotInCallTitle = 'joining meeting timeout';
+// The windows that cover the page. A plain [role="dialog"] is not among them: a panel beside the call can be one.
+export const zoomWindowSelectors = ['.zm-modal', '.ReactModal__Content', '[role="alertdialog"]', '[aria-modal="true"]'];
+// Lower-case words of the windows that Zoom shows over a running call: the muted microphone, AI Companion, the tip on
+// hardware acceleration, the recording notice and the choice of audio. Any other window means "not in yet" (admission.ts).
+export const zoomHarmlessWindowTexts = [
+  'mic is muted',
+  'ai companion',
+  'acceleration',
+  'being recorded',
+  'join audio by computer',
+];
 export const zoomRemovalTexts = [
   'This meeting has been ended by host',
   'removed from the meeting',
@@ -188,4 +203,4 @@ export const zoomBotBlockTexts = [
 export const zoomLeaveConfirmSelector = 'button.leave-meeting-options__btn--danger';
 
 // Run inside the page as plain CSS; the validity check reads this list.
-export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors', 'zoomNoticeSelectors', 'zoomChatSelectors'];
+export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors', 'zoomNoticeSelectors', 'zoomWindowSelectors', 'zoomChatSelectors'];

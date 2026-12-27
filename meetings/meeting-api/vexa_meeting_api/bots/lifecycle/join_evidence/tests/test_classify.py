@@ -242,6 +242,16 @@ def test_teams_own_failed_join_is_no_hosts_refusal_whatever_the_timing():
     ) is JoinFailureReason.UNKNOWN
 
 
+def test_zooms_own_failed_join_is_no_hosts_refusal_whatever_the_timing():
+    detail = ('[Zoom Web] zoom_join_failed: Zoom showed its window "Joining Meeting Timeout or Browser restriction"; '
+              "the bot was never in the call")
+    reason = classify_join_failure(
+        completion_reason="join_failure", reached_lobby=True, time_in_lobby_ms=180_000, lobby_budget_ms=600_000, detail=detail,
+    )
+    assert reason is JoinFailureReason.UNKNOWN
+    assert attribute_join_failure(reason, detail=detail) is JoinFailureAttribution.UNKNOWN
+
+
 def test_a_passcode_the_launch_did_not_give_is_the_callers_not_the_hosts():
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED,
