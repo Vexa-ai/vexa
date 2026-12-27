@@ -2,7 +2,8 @@
 The API's own erase order (connections/hooks.py erase_stopped) runs against the database, with the calls to the broker recorded instead of
 sent. P's erase dies after the broker has ended P's hook and connections; the stop's clock is then moved on past STOP_MINUTES. P stays
 refused by every door, and the delete sweep's pass on P's entry (signin/own_delete.py run_one) erases P, any number of times with the same
-result. An erase that told the broker nothing still lapses: Q is let in again once Q's stop is old."""
+result. An erase that told the broker nothing still lapses: Q is let in again once Q's stop is old. A member of the operator's group,
+whom the sweep does not erase, is refused before anything outside is told."""
 
 import contextlib
 import os
@@ -99,13 +100,27 @@ told.clear(); mark = api_erase.stop(Q)
 C.add("Q stopped, the broker not told yet: Q is refused", door(Q) == "refused" and told == [], (door(Q), told))
 later(Q)
 C.add("16 minutes later Q's stop has lapsed: Q is let in again, as before", door(Q) == "let in", door(Q))
-mark = api_erase.stop(Q); own_delete.hold(Q, mark, "erase-holds:" + Q); later(Q)
+HQ = "erase-holds:" + Q
+mark = api_erase.stop(Q); own_delete.hold(Q, mark, HQ); later(Q)
+C.add("a held stop 16 minutes old still refuses Q", door(Q) == "refused", door(Q))
 taken = api_erase.stop(Q)
-C.add("a held stop quiet for 16 minutes is taken up as it is", taken == mark and door(Q) == "refused", (taken, mark))
-own_delete.hold(Q, taken, "erase-holds:" + Q)
-try: own_delete.hold(Q, taken, "erase-holds:" + Q); second = "held twice"
+C.add("... and is made anew by the sweep that takes it up, Q refused throughout", taken != mark and door(Q) == "refused", (taken, mark, door(Q)))
+try: api_erase.stop(Q); second = "taken twice"
 except api_erase.UnderWay: second = "under way"
 C.add("... by one sweep only: a second one is told the erase is under way", second == "under way", second)
+own_delete.hold(Q, taken, HQ)
+holds = w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'signin' AND body->>'kind' = 'delete-run'", (Q,))
+C.add("... and the erase is held once: one hold and one queue entry", holds == 1 and [e.get("hash") for e in queued].count(HQ) == 1, (holds, queued))
+
+M = person(w, 4, "M")
+og = w.run(op, "SELECT id::text FROM core_node_key('operator:group', %s)", (J({"kind": "Group", "name": "Operator"}),))[0][0]
+until = w.one("SELECT (now() + interval '1 day')::text")                     # M consents, and a member adds M
+w.must(M, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'consent')", (M, J({"consent": "member", "group": og, "until": until})))
+w.run(op, "SELECT core_member_add(%s, %s)", (M, og)); told.clear()
+try: hooks.erase_stopped(M, lambda: erase(w, M), "erase-holds:" + M); r = "erased"
+except FakeS.Fail as e: r = "refused %s" % e.status
+C.add("a member of the operator's group is refused before the broker is told, and let in again", r == "refused 403" and told == []
+      and door(M) == "let in" and not erased(w, M), (r, told, door(M)))
 stand_in(None)
 
 finish("erase_holds", C, "an erase that has begun to end things outside ends erased, also when its transaction dies after the outside step",

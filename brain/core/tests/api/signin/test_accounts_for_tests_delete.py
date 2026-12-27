@@ -39,7 +39,7 @@ def write(caller, ops, **k):
 
 aft.batch = types.SimpleNamespace(write=write)
 aft.end_to_end_person = types.SimpleNamespace(end=lambda me, tp: done.append(("end", tp)))
-aft.above = types.SimpleNamespace(hooks=types.SimpleNamespace(erase_stopped=lambda tp, run: (done.append(("stopped", tp)), run())[1]))
+aft.above = types.SimpleNamespace(hooks=types.SimpleNamespace(erase_stopped=lambda tp, run, h=None: (done.append(("stopped", tp)), run())[1]))
 aft.test_of = lambda me, tp: "n1"
 
 done.clear(); aft.transaction = tx_of(fail=True)

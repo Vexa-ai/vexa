@@ -51,6 +51,7 @@ from core.api.records import batch
 from core.api.records import erase
 from core.api.records import keys
 from core.api.records import writers
+from core.api.request import errors
 from core.api.request import transaction
 from core.api.signin import admit
 
@@ -192,12 +193,16 @@ def own_write(person, body, expect):
 def hold(person, mark, h):
     """an erase (records/erase.py stopped_first) about to end what is the person's outside the brain, under its stop `mark`: its queue entry
     and the person's own delete-run naming the stop, so the stop no longer lapses, no cancel follows, and this sweep runs the erase again
-    should its process or its transaction die. UnderWay when the stop is no longer this erase's, or another erase holds it"""
+    should its process or its transaction die; written once for an erase, which a stop made anew keeps. UnderWay when the stop is no longer
+    this erase's. The operator and members of its group are refused here, before anything outside: the sweep erases none of them"""
+    if operatorish(person): raise errors.Fail(403, "the operator and members of its group leave the group first")
+    with transaction.tx(person) as c: b = latest(c, person)
+    if b and b.get("kind") == "delete-run" and b.get("hash") == h and "stop" in b: return
     queue({"kind": "delete-due", "person": person, "due": int(time.time()), "hash": h})
     def pre(c):
         lock(c, person)
         last = erase.last_stop(c, person)
-        if not (last and last[0] == mark and last[1]) or last[3] is not None and last[3] < erase.STOP_MINUTES * 60: raise erase.UnderWay()
+        if not (last and last[0] == mark and last[1]): raise erase.UnderWay()
     batch.write(person, [{"op": "fact", "node": person, "body": {"kind": "delete-run", "fast": False, "hash": h, "stop": mark}, "source": SOURCE}], pre=pre)
 
 
@@ -341,8 +346,8 @@ def sweep_once():
         try:
             n += run_one(person, h, qdue)
             WAITING.pop(h, None); FAILED.pop(h, None)
-        except erase.UnderWay: pass                                   # another process has it: looked at again in the next pass
         except Exception as e:
+            if type(e) is erase.UnderWay: continue                    # another process has it: looked at again in the next pass
             wait = min(RETRY_MOST, waited * 2 or RETRY_FIRST)
             WAITING[h] = (time.monotonic() + wait, wait)
             print("own-delete: start %s has not run yet (%s), tried again in %d s" % (h, type(e).__name__, wait), flush=True)

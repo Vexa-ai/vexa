@@ -25,7 +25,7 @@ class Db:
     def execute(s, sql, args=None):
         stands = bool(FACTS) and FACTS[-1][0] == "begin"
         if "pg_advisory_xact_lock" in sql: s.r = None
-        elif sql == erase.LAST_STOP: s.r = (len(FACTS), stands, NOW[0] - FACTS[-1][1], None) if FACTS else None   # never held here
+        elif sql == erase.LAST_STOP: s.r = (len(FACTS), stands, NOW[0] - FACTS[-1][1], False) if FACTS else None   # never held here
         elif "core_erase_stop(true)" in sql:
             s.r = (not stands and "erased" not in DID,)
             if s.r[0]: FACTS.append(("begin", NOW[0]))
@@ -84,15 +84,15 @@ C.add("the stop of an erase that died is made anew, logged, and the erase runs",
 
 def slow(): NOW[0] = OLD
 fresh(hooks=slow); r, _ = tried()
-C.add("an erase whose stop has grown too old erases nothing and takes it back", r == "UnderWay" and "erased" not in DID and FACTS[-1][0] == "resume", (r, FACTS))
-for left, want in ((erase.ERASE_MOST_S, "UnderWay"), (erase.ERASE_MOST_S + 1, "receipt")):
+C.add("an erase whose stop has grown too old erases nothing and takes it back", r == "Outlasted" and "erased" not in DID and FACTS[-1][0] == "resume", (r, FACTS))
+for left, want in ((erase.ERASE_MOST_S, "Outlasted"), (erase.ERASE_MOST_S + 1, "receipt")):
     def until(left=left): NOW[0] = erase.STOP_MINUTES * 60 - left
     fresh(hooks=until); r, _ = tried()
     C.add("with %d s left to its stop an erase %s" % (left, "runs" if want == "receipt" else "erases nothing"), r == want and ("erased" in DID) == (want == "receipt"), (r, DID))
 C.add("an erase has longer than its transaction and the database's bound of one statement", erase.ERASE_MOST_S >= erase.time_bound.TX_MAX_S + 30, erase.ERASE_MOST_S)
 def overtaken(): NOW[0] = OLD; FACTS.extend([("resume", OLD), ("begin", OLD)])
 fresh(hooks=overtaken); r, _ = tried()
-C.add("an erase whose stop another made anew erases nothing and leaves that stop", r == "UnderWay" and "erased" not in DID and FACTS[-1] == ("begin", OLD) and len(FACTS) == 3, (r, FACTS))
+C.add("an erase whose stop another made anew erases nothing and leaves that stop", r == "Outlasted" and "erased" not in DID and FACTS[-1] == ("begin", OLD) and len(FACTS) == 3, (r, FACTS))
 C.add("no line of the log names the person", len(LOGS) > 5 and not any(ME in x for x in LOGS), LOGS)
 
 if os.environ.get("BRAIN_DSN"):

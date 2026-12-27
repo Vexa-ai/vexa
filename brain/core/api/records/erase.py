@@ -28,9 +28,9 @@ def erased(person):
 # (stopped_first). Once its erase is held (HELD: about to end what is the person's outside the brain) the stop no longer lapses, and the
 # delete sweep (signin/own_delete.py) finishes the erase
 STOP_MINUTES = 15
-# the hold: the person's own delete-run fact that names the stop, written after it (signin/own_delete.py hold)
-HELD = ("EXISTS (SELECT 1 FROM fact h WHERE h.node = s.node AND h.source = 'signin' AND h.by = s.node AND h.id > s.id"
-        " AND h.body->>'kind' = 'delete-run' AND h.body->>'stop' = s.id::text)")
+# the hold: the person's latest delete fact is a delete-run that names a stop (signin/own_delete.py hold); it outlives a stop made anew
+HELD = ("coalesce((SELECT h.body->>'kind' = 'delete-run' AND h.body->>'stop' IS NOT NULL FROM fact h WHERE h.node = s.node AND h.source = 'signin'"
+        " AND h.by = s.node AND h.body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') ORDER BY h.id DESC LIMIT 1), false)")
 LATEST = " FROM fact s WHERE s.node = %s::uuid AND s.source = 'erase' AND s.body->>'op' IN ('begin', 'resume') ORDER BY s.id DESC LIMIT 1"
 STOPPED = ("coalesce((SELECT s.body->>'op' = 'begin' AND (s.at > now() - interval '15 minutes' OR " + HELD + ")" + LATEST + "), false)")
 # its 15 is STOP_MINUTES
@@ -38,11 +38,9 @@ STOPPED = ("coalesce((SELECT s.body->>'op' = 'begin' AND (s.at > now() - interva
 # TX_MAX_S after it asked for one, in the sweep of the deletes as in a request (request/time_bound.py). Should a cancel not get through, the
 # database itself ends the one long statement after core_app's statement_timeout, 30 s; the rest is spare
 ERASE_MOST_S = time_bound.TX_MAX_S + 60
-# the person's latest stop: its id, whether it stands, how old it is in seconds, and how old its newest hold is (None: not held), by the
-# clock: now() is when the transaction began, and it may have waited for the person's lock since
-LAST_STOP = ("SELECT s.id, s.body->>'op' = 'begin', extract(epoch FROM clock_timestamp() - s.at)::float8, (SELECT extract(epoch FROM"
-             " clock_timestamp() - max(h.at))::float8 FROM fact h WHERE h.node = s.node AND h.source = 'signin' AND h.by = s.node"
-             " AND h.id > s.id AND h.body->>'kind' = 'delete-run' AND h.body->>'stop' = s.id::text)" + LATEST)
+# the person's latest stop: its id, whether it stands, how old it is in seconds, by the clock (now() is when the transaction began, and it
+# may have waited for the person's lock since), and whether the erase is held
+LAST_STOP = "SELECT s.id, s.body->>'op' = 'begin', extract(epoch FROM clock_timestamp() - s.at)::float8, " + HELD + LATEST
 PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED
 
 
@@ -85,29 +83,25 @@ class UnderWay(errors.Fail):
     def __init__(s): super().__init__(409, "an erase of this person is under way", reason="refused")
 
 
+class Outlasted(UnderWay):
+    """this erase took longer than its stop stands: it erases nothing, and is a failure to try again later"""
+
+
 def last_stop(c, person):
     """(id, stands, seconds old) of the person's latest stop, or None; under the person's lock, so two erases do not both make one"""
     c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("erase:" + person,))
     return c.execute(LAST_STOP, (person,)).fetchone()
 
 
-def quiet(last):
-    """seconds since the erase of this stop last did anything: its newest hold, or the stop itself when it is not held"""
-    return last[2] if last[3] is None else last[3]
-
-
 def stop(person):
     """stops the person for one erase -> the stop's id, by which that erase alone takes it back; None: erased already. UnderWay while
-    another erase of the stop is under way; one quiet for STOP_MINUTES was left by an erase that died: a stop not held is made anew, a held
-    one is taken up as it is, so the person is never let in between"""
+    another erase's stop stands; one older than STOP_MINUTES was left by an erase that died, and is made anew in one transaction, so a held
+    person is never let in between"""
     with transaction.tx(person) as c:
         last = last_stop(c, person)
         if last and last[1]:
-            if quiet(last) < STOP_MINUTES * 60: raise UnderWay()
-            if last[3] is not None:
-                print("erase: stop %s is held and its erase did not end: taken up again" % last[0], flush=True)
-                return last[0]
-            print("erase: stop %s began and its erase did not end" % last[0], flush=True)
+            if last[2] < STOP_MINUTES * 60: raise UnderWay()
+            print("erase: stop %s began and its erase did not end%s" % (last[0], ": it is held, taken up again" if last[3] else ""), flush=True)
             c.execute("SELECT core_erase_stop(false)").fetchone()
         if not c.execute("SELECT core_erase_stop(true)").fetchone()[0]: return None
         return last_stop(c, person)[0]
@@ -116,7 +110,7 @@ def stop(person):
 def mark_holds(person, mark):
     """whether this erase's stop still stands and is this erase's, for as long as the erase itself may take (ERASE_MOST_S)"""
     with transaction.tx(person) as c: last = last_stop(c, person)
-    return bool(last) and last[0] == mark and last[1] and quiet(last) < STOP_MINUTES * 60 - ERASE_MOST_S
+    return bool(last) and last[0] == mark and last[1] and last[2] < STOP_MINUTES * 60 - ERASE_MOST_S
 
 
 def take_back(person, mark):
@@ -126,7 +120,7 @@ def take_back(person, mark):
     try:
         with transaction.tx(person) as c:
             last = last_stop(c, person)
-            if last and last[0] == mark and last[1] and last[3] is None: c.execute("SELECT core_erase_stop(false)").fetchone()
+            if last and last[0] == mark and last[1] and not last[3]: c.execute("SELECT core_erase_stop(false)").fetchone()
     except Exception as e:
         print("erase: stop %s was not taken back (%s): its person is refused until it is %d minutes old" % (mark, type(e).__name__, STOP_MINUTES), flush=True)
 
@@ -143,9 +137,9 @@ def stopped_first(person, run, h=None):
     print("erase: stop %s began" % mark, flush=True)
     held = False
     try:
-        if h is not None and above.hold is not None: above.hold(person, mark, h); held = True
+        if h is not None: above.hold(person, mark, h); held = True     # unwired, it fails here, before anything outside
         above.hooks.erase_hooks(person); above.hooks.erase_connections(person)
-        if not mark_holds(person, mark): raise UnderWay()
+        if not mark_holds(person, mark): raise Outlasted()
         out = run()
     except BaseException as e:
         if held:

@@ -51,6 +51,12 @@ DUE.append((P, "h4", 1.0)); BUSY.add("h4"); own_delete.sweep_once()
 C.add("a delete another process is at is no failure", own_delete.WAITING == own_delete.FAILED == {})
 BUSY.clear()
 C.add("... and is looked at again in the next pass", own_delete.sweep_once() == 1 and TRIED[-2:] == ["h4", "h4"], TRIED[-2:])
+def outlasted(person, h, qdue): TRIED.append(h); raise own_delete.erase.Outlasted()
+own_delete.run_one = outlasted; DUE.append((P, "h5", 1.0)); TOLD.clear(); NOW[0] += 86400
+for _ in range(5): own_delete.sweep_once(); NOW[0] = own_delete.WAITING["h5"][0]
+C.add("an erase that outlasted its stop waits longer each time, and the operator is told after five", own_delete.WAITING["h5"][1] == 160
+      and [t["kind"] for t in TOLD] == ["delete-failing"], (own_delete.WAITING, TOLD))
+own_delete.run_one = tried; DUE.clear(); own_delete.sweep_once()
 DUE.append((P, "h3", 1.0)); BROKEN.add("h3"); own_delete.sweep_once(); DUE.clear(); own_delete.sweep_once()
 C.add("an entry closed meanwhile is forgotten", own_delete.WAITING == own_delete.FAILED == {})
 
