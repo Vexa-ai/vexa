@@ -37,6 +37,11 @@ BEGIN
   RETURN r;
 END$$;
 
+-- The nodes among ns that somebody outside `us` may change, see or is a member of while it lasts; the operator counts only for change.
+CREATE FUNCTION core_erase_held(ns uuid[], us uuid[], op uuid) RETURNS uuid[] LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(array_agg(DISTINCT o.dst), '{}') FROM public.link o
+   WHERE o.dst = ANY (ns) AND o.kind IN (1, 2, 3) AND (o.until IS NULL OR o.until > now()) AND o.src <> ALL (us) AND (o.kind = 3 OR o.src <> op) $$;
+
 -- A node is the caller's alone when only the caller and machines may change it, and only they and the operator itself see it or are
 -- members of it. Of those, these go:
 --   A  each one the caller may change for good, in no collection
@@ -49,7 +54,7 @@ END$$;
 -- of theirs are never kept. A right that ran out counts for nobody. A group only the caller is in and may change
 -- stands for the caller here, and its keeper for nobody: what a release put there goes with the group, under the same tests, and the keeper too.
 CREATE FUNCTION core_erase_set(me uuid) RETURNS uuid[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t uuid[]; self uuid[]; kept uuid[]; op uuid := public.core_operator(); near uuid[]; mach uuid[]; more uuid[]; rounds int := 0;
+DECLARE t uuid[]; self uuid[]; kept uuid[]; op uuid := public.core_operator(); near uuid[]; mach uuid[]; more uuid[]; held uuid[]; rounds int := 0;
 BEGIN
   -- a group only the caller is in and only the caller may change stands for the caller
   self := me || ARRAY(SELECT DISTINCT g.dst FROM public.link g WHERE g.src = me AND g.kind IN (1, 3) AND g.dst <> me
@@ -68,17 +73,18 @@ BEGIN
   SELECT public.core_erase_machines(coalesce(array_agg(DISTINCT o.src), '{}')) INTO mach FROM public.link o
    WHERE o.dst = ANY (near) AND o.kind IN (1, 2, 3) AND o.src <> ALL (self);
 
-  SELECT coalesce(array_agg(DISTINCT n), '{}') INTO t FROM unnest(near) n
-   WHERE n <> ALL (mach)
-     AND NOT EXISTS (SELECT 1 FROM public.closure c WHERE c.node = n AND c.kind = 5)
-     AND NOT EXISTS (SELECT 1 FROM public.link o WHERE o.dst = n AND o.kind = 3 AND (o.until IS NULL OR o.until > now())
-                      AND o.src <> ALL (self || mach))
-     AND NOT EXISTS (SELECT 1 FROM public.link s WHERE s.dst = n AND s.kind IN (1, 2) AND (s.until IS NULL OR s.until > now())
-                      AND s.src <> op AND s.src <> ALL (self || mach))
-     AND (EXISTS (SELECT 1 FROM public.link l WHERE l.src = ANY (self) AND l.dst = n AND l.kind = 3 AND l.until IS NULL)        -- A
-          OR (EXISTS (SELECT 1 FROM public.link o WHERE o.dst = n AND o.kind = 3)                                     -- B
-              AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = ANY (self) AND l.dst = n AND l.kind = 3
-                                                                            AND (l.until IS NULL OR l.until > now()))));
+  -- each right is asked once for the whole set
+  held := public.core_erase_held(near, self || mach, op);
+  SELECT coalesce(array_agg(n ORDER BY n), '{}') INTO t FROM (
+    (SELECT DISTINCT x FROM unnest(near) x
+     EXCEPT SELECT unnest(mach)
+     EXCEPT SELECT c.node FROM public.closure c WHERE c.node = ANY (near) AND c.kind = 5
+     EXCEPT SELECT unnest(held))
+    INTERSECT
+    ((SELECT l.dst FROM public.link l WHERE l.dst = ANY (near) AND l.kind = 3 AND l.src = ANY (self) AND l.until IS NULL)           -- A
+     UNION
+     (SELECT o.dst FROM public.link o WHERE o.dst = ANY (near) AND o.kind = 3                                                       -- B
+      EXCEPT SELECT l.dst FROM public.link l WHERE l.dst = ANY (near) AND l.kind = 3 AND l.src = ANY (self) AND (l.until IS NULL OR l.until > now())))) y(n);
   LOOP                                                                                                                    -- C
     SELECT coalesce(array_agg(DISTINCT f.src), '{}') INTO more FROM public.link f
      WHERE f.kind = 5 AND f.dst = ANY (t) AND f.src <> ALL (t) AND f.src <> me AND f.src <> op
@@ -86,13 +92,14 @@ BEGIN
     IF cardinality(more) > 0 THEN
       SELECT mach || public.core_erase_machines(coalesce(array_agg(DISTINCT o.src), '{}')) INTO mach FROM public.link o
        WHERE o.dst = ANY (more) AND o.kind IN (1, 2, 3) AND o.src <> ALL (self) AND o.src <> ALL (mach);
-      SELECT coalesce(array_agg(m), '{}') INTO more FROM unnest(more) m
-       WHERE m <> ALL (mach)
-         AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.src = m AND x.kind = 5 AND x.dst <> ALL (t))
-         AND NOT EXISTS (SELECT 1 FROM public.link o WHERE o.dst = m AND o.kind = 3 AND (o.until IS NULL OR o.until > now())
-                          AND o.src <> ALL (self || mach))
-         AND NOT EXISTS (SELECT 1 FROM public.link s WHERE s.dst = m AND s.kind IN (1, 2) AND (s.until IS NULL OR s.until > now())
-                          AND s.src <> op AND s.src <> ALL (self || mach));
+      -- filed nowhere but in what is taken: what is taken is in no collection or in taken ones only, so its collections at any depth are
+      -- taken exactly when those it is filed in are
+      held := public.core_erase_held(more, self || mach, op);
+      SELECT coalesce(array_agg(m ORDER BY m), '{}') INTO more FROM (
+        SELECT x FROM unnest(more) x
+        EXCEPT SELECT unnest(mach)
+        EXCEPT SELECT c.node FROM public.closure c LEFT JOIN unnest(t) k(a) ON k.a = c.anc WHERE c.node = ANY (more) AND c.kind = 5 AND c.anc <> c.node AND k.a IS NULL
+        EXCEPT SELECT unnest(held)) y(m);
     END IF;
     EXIT WHEN cardinality(more) = 0;
     rounds := rounds + 1;

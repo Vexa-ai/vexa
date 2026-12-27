@@ -2,6 +2,7 @@
 
 It stays fast when it is large. These pass or fail:
 
+- `consent_erase.py`: joining a group by consent, and finding the webhooks an erase switches off, read no more when a person's history is ten times as long
 - `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it

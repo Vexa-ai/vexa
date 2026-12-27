@@ -22,11 +22,16 @@ CREATE TYPE core_answer AS (
 );
 
 -- A person's written consent to join this group that still holds and was not used; the oldest one. The person's record is locked, so that one
--- consent lets one membership in.
+-- consent lets one membership in. It is read from the consents that hold now (access/consent.sql), and from the facts while that is filled.
 CREATE FUNCTION core_consent(person uuid, grp uuid) RETURNS bigint LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE c bigint;
 BEGIN
   PERFORM 1 FROM public.node n WHERE n.id = person FOR NO KEY UPDATE;
+  IF public.core_consents_filled() THEN
+    DELETE FROM public.consent_open o WHERE o.who = person AND o.until <= clock_timestamp();
+    SELECT o.consent INTO c FROM public.consent_open o WHERE o.who = person AND o.joins = grp::text ORDER BY o.consent LIMIT 1;
+    RETURN c;
+  END IF;
   SELECT f.id INTO c FROM public.fact f
    WHERE f.node = person AND f.source = 'consent' AND f.by = person
      AND f.body->>'consent' = 'member' AND f.body->>'group' = grp::text

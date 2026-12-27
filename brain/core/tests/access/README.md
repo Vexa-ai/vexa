@@ -6,6 +6,7 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 - `account_rights.py`: a change of what every account gets reaches the accounts that are there
 - `account_rights_once.py`: what every account gets is given once and only on what sign-in made: an ended right stays ended, a person's own record is left alone, and a first filing that failed is made up for
 - `bounded.py`: a session with a time bound acts only on what it was given and passes nothing on
+- `consent_once.py`: a consent lets its own person into its own group once, while it holds, before the fill of the consents that hold now, during it and after
 - `declared_kept.py`: a declared right stays when nothing names it any more, and the health report counts it
 - `decision.py`: one decision for every link: the question and the write agree, for every class of session
 - `ended.py`: an ended identity holds nothing; an ended record is not shown to the public

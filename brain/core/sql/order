@@ -18,6 +18,7 @@ access/guard.sql
 records/history.sql
 records/keys.sql
 access/joining.sql
+access/consent.sql
 work/worker.sql
 work/runs.sql
 access/lost-rights.sql
