@@ -1,4 +1,5 @@
 """One HTTP request and its whole answer, bounded in time and in size."""
+import contextlib
 import json
 import socket
 import threading
@@ -19,7 +20,7 @@ class Deadline(Exception):
 
 
 class NotSent(Exception):
-    """A request that found no free place by its deadline: nothing was sent"""
+    """A request that found no free place in the time it may wait for one: nothing was sent"""
 
 
 class Unparsed(Exception):
@@ -39,12 +40,14 @@ HERE = ("127.0.0.1", "localhost", "::1")
 OPENER = urllib.request.build_opener(AsItIs)
 STRAIGHT = urllib.request.build_opener(AsItIs, urllib.request.ProxyHandler({}))      # a proxy would get what goes to this machine unencrypted
 OPEN_NOW = threading.BoundedSemaphore(AT_ONCE)
-ASKED, ASKED_LOCK = [], threading.Lock()      # (began, ended, route, bytes that came) of each request this process sent
+COUNTS, COUNTS_LOCK = [], threading.Lock()    # the counts that are open now (counting)
 
 
-def http(method, url, body=None, headers=None, form=False, timeout=120, resend=None):
+def http(method, url, body=None, headers=None, form=False, timeout=120, resend=None, route="signin"):
     """(status, headers, bytes), whatever the status. Only the network is tried again here, up to three times: a request that never
-    connected, and one that is safe to send twice (`resend`; a GET unless told otherwise). `timeout` is for one whole try."""
+    connected, and one that is safe to send twice (`resend`; a GET unless told otherwise), also when it found no free place. `timeout`
+    is for one whole answer, and as long again may be waited for a free place before it. `route` is what a count calls the request:
+    the caller's own word, never a part of an address that a server named."""
     resend = (method == "GET") if resend is None else resend
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **(headers or {})}   # a brain zips a long answer
     data = None
@@ -57,14 +60,16 @@ def http(method, url, body=None, headers=None, form=False, timeout=120, resend=N
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     opener = STRAIGHT if urllib.parse.urlsplit(url).hostname in HERE else OPENER
     for attempt in (1, 2, 3):
-        end = time.monotonic() + timeout          # one deadline for the whole answer, its wait for a free place too: a body that trickles in ends too
         try:
             if not OPEN_NOW.acquire(timeout=timeout):
-                raise NotSent("not sent: no free place for a request to %s by its deadline" % urllib.parse.urlsplit(url).path)
+                raise NotSent("not sent: no free place for a request (%s) within %d s" % (route, timeout))
             try:
-                return sent(opener, request, max(0.001, end - time.monotonic()), end, url)
+                return sent(opener, request, timeout, url, route)
             finally:
                 OPEN_NOW.release()
+        except NotSent:
+            if attempt == 3 or not resend:
+                raise
         except (urllib.error.URLError, OSError, Deadline, HTTPException, Unparsed) as e:   # Unparsed: a zipped body cut or added to
             if attempt == 3 or not (resend or never_connected(e)):
                 if isinstance(e, HTTPException):       # its text holds what the server sent
@@ -73,23 +78,39 @@ def http(method, url, body=None, headers=None, form=False, timeout=120, resend=N
         time.sleep(2 * attempt)                         # outside the clause: a command stopped here does not print what it caught
 
 
-def sent(opener, request, timeout, end, url):
-    """(status, headers, the body unzipped) of one try, which is kept in ASKED whether it ends whole or not"""
+def sent(opener, request, timeout, url, route):
+    """(status, headers, the body unzipped) of one try, which each open count is given whether it ends whole or not"""
     began, came = time.monotonic(), b""
+    end = began + timeout                         # one deadline for the whole answer, not per read: a body that trickles in ends too
     try:
         with opener.open(request, timeout=timeout) as response:
             came = read_by(response, end, url)
             return response.status, dict(response.headers), unzipped(response.headers, came)
     finally:
-        with ASKED_LOCK:
-            ASKED.append((began, time.monotonic(), urllib.parse.urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1], len(came)))
+        with COUNTS_LOCK:
+            for count in COUNTS:
+                count.append((began, time.monotonic(), route, len(came)))
 
 
-def asked(since=0):
-    """(requests, KB that came, rounds, (seconds, route) of the slowest) of the requests sent from the since-th on. A round is a
+@contextlib.contextmanager
+def counting():
+    """A count of the requests sent, from all threads, while it is open: [(began, ended, route, bytes that came)]. Outside a count
+    nothing is kept, so a process that lives long does not grow by what it asks."""
+    count = []
+    with COUNTS_LOCK:
+        COUNTS.append(count)
+    try:
+        yield count
+    finally:
+        with COUNTS_LOCK:
+            COUNTS[:] = [one for one in COUNTS if one is not count]
+
+
+def asked(count):
+    """(requests, KB that came, rounds, (seconds, route) of the slowest) of a count. A round is a
     request that begins after every earlier one has ended: the waits that follow each other, whatever ran beside them."""
-    with ASKED_LOCK:
-        some = sorted(ASKED[since:])
+    with COUNTS_LOCK:
+        some = sorted(count)
     rounds, ended = 0, None
     for began, end, _, _ in some:
         rounds += ended is None or began >= ended

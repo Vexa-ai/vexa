@@ -55,8 +55,8 @@ def main(args, brain=None):
     if looking:
         verb, names = names[0], names[1:]
     brain = brain or send.HttpBrain(options.brain, options.token_file, at=options.at)
-    started, computing, took, since = time.monotonic(), time.process_time(), {}, len(send.ASKED)
-    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+    started, computing, took = time.monotonic(), time.process_time(), {}
+    with send.counting() as count, concurrent.futures.ThreadPoolExecutor(1) as pool:
         unedited = None if looking else pool.submit(install.refuse_edited_installer)      # beside the reading; nothing is written before it has answered
         try:
             changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
@@ -67,7 +67,7 @@ def main(args, brain=None):
         send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
     took["compile"] = time.process_time() - computing
     took["read"] = max(0.0, time.monotonic() - started - took["compile"])       # compile is the time of every thread, so it may pass the clock
-    requests, kb, rounds, (slowest, route) = send.asked(since)
+    requests, kb, rounds, (slowest, route) = send.asked(count)
     asked = "%d requests, %d KB, %d rounds, slowest %s %.1f" % (requests, kb, rounds, route, slowest)
 
     logged, written = [], "nothing was written"

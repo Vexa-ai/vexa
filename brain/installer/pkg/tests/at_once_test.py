@@ -12,7 +12,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import where                                                         # noqa: F401  (makes `import pkg` work)
-from pkg.send import HttpBrain, asked, transport                  # noqa: E402
+from pkg.send import HttpBrain, asked, counting, transport                  # noqa: E402
 
 LAG = int(os.environ.get("LAG_MS", "80")) / 1000
 failures = 0
@@ -60,12 +60,43 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), Brain)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 brain = HttpBrain("http://127.0.0.1:%d" % server.server_port, token="t")
 
-before = asked()
-brain.find("Installed")                                     # three pages, one after another
-brain.ahead(["release:p%d@1.0.0" % n for n in range(120)])   # revisions, then bodies, side by side
-for n in range(10):
-    brain.read("type:t%d" % n)                              # one record at a time
+with counting() as count:
+    brain.find("Installed")                                     # three pages, one after another
+    brain.ahead(["release:p%d@1.0.0" % n for n in range(120)])   # revisions, then bodies, side by side
+    for n in range(10):
+        brain.read("type:t%d" % n)                              # one record at a time
 check("no more than AT_ONCE requests are at the brain at once", Seen.most_open <= transport.AT_ONCE, Seen.most_open)
-check("each answer is counted", asked()[0] - before[0] == Seen.requests, (asked(), before, Seen.requests))
+check("each answer is counted", asked(count)[0] == Seen.requests, (asked(count), Seen.requests))
+check("a request is counted under the route it was asked for", {route for _, _, route, _ in count} == {"find", "nodes", "whoami"}, {route for _, _, route, _ in count})
+
+counted = len(count)
+brain.read("type:later")
+check("a closed count is given nothing, and none is kept", (len(count), transport.COUNTS) == (counted, []), (len(count), transport.COUNTS))
+with counting() as count:
+    transport.http("GET", "http://127.0.0.1:%d/v1/find/a-word-the-server-chose" % server.server_port)
+check("what no caller named is a sign-in's, never a part of its address", [route for _, _, route, _ in count] == ["signin"], count)
+
+
+def with_no_place(free_after, method="GET", timeout=0.2):
+    """What a request does while every place is taken for `free_after` seconds: its status, or the name of what it raised"""
+    for _ in range(transport.AT_ONCE):
+        transport.OPEN_NOW.acquire()
+    free = threading.Timer(free_after, lambda: transport.OPEN_NOW.release(transport.AT_ONCE))
+    free.start()
+    try:
+        return transport.http(method, "http://127.0.0.1:%d/v1/find" % server.server_port, timeout=timeout, route="find")[0]
+    except Exception as error:
+        return type(error).__name__
+    finally:
+        free.join()
+
+
+transport.time = type("Quick", (), {"monotonic": time.monotonic, "sleep": staticmethod(lambda seconds: None)})      # no pause between two tries
+check("a read that finds no free place is tried again", with_no_place(0.3) == 200)
+check("and ends as not sent after three", with_no_place(0.9) == "NotSent")
+sent = Seen.requests
+check("a write that finds none is not tried again", with_no_place(0.3, "POST") == "NotSent" and Seen.requests == sent, Seen.requests - sent)
+LAG = 0.3
+check("the wait for a place takes nothing from the time to answer", with_no_place(0.3, timeout=0.4) == 200)
 server.shutdown()
 sys.exit(1 if failures else 0)

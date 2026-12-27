@@ -9,4 +9,4 @@ from .request import UNKNOWN, Change, does_something, look, too_many_misfits, wr
 from .say import log, refusal, say, say_before
 from .sign_in import SignedIn, sign_in
 from .stored import home
-from .transport import ASKED, asked
+from .transport import asked, counting

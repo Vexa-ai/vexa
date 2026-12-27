@@ -307,7 +307,7 @@ class HttpBrain:
             token = stored.sendable(self.fixed or self.signed_in.token(renew), "the token for %s" % self.address)
             try:
                 status, headers, text = transport.http(method, self.address + path, body, {"Authorization": "Bearer " + token, "Accept": "application/json"},
-                                                       timeout=WAIT, resend=method == "GET")
+                                                       timeout=WAIT, resend=method == "GET", route=urllib.parse.urlsplit(path).path.rsplit("/", 1)[-1])
             except transport.NotSent as error:
                 raise Refused("not_sent", str(error)) from error
             except (OSError, transport.Deadline, transport.Unparsed) as error:
