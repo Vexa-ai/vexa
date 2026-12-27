@@ -69,6 +69,12 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('run_stream', 'now', 'never'),                  -- the stream a brain was last restored on
   ('life_count', 'made', 'made again'),
   ('life_day', 'made', 'after a term'),
-  ('life_delta', 'work', 'after a term')
+  ('life_delta', 'work', 'after a term'),
+  ('change_in', 'work', 'after a term'),       -- taken by the sequencer
+  ('change', 'made', 'after a term'),          -- a day's piece goes once every reader is past it
+  ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead
+  ('change_top', 'now', 'never'),              -- the last position given
+  ('event_in', 'made', 'after a term'),        -- let go after events_keep_days
+  ('queue_item', 'made', 'made again')         -- made from the queue's facts
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

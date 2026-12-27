@@ -4,7 +4,8 @@
   "20261205,98",
   "7001",
   "7005",
-  "7110"
+  "7110",
+  "7120"
  ],
  "names": {
   "core/api/connections/bytes.py first_grant": 2,
@@ -51,6 +52,11 @@
   "core_apply_op_written",
   "core_body_at",
   "core_cap_charge",
+  "core_change_compare",
+  "core_change_diff",
+  "core_change_fill_more",
+  "core_change_rebuilt",
+  "core_change_repair",
   "core_changed_by_someone",
   "core_confirm_record",
   "core_consent",
@@ -65,6 +71,7 @@
   "core_erase_locked",
   "core_erase_self",
   "core_erase_stop",
+  "core_event_in_of",
   "core_filing_stale",
   "core_find",
   "core_grant_ended",
@@ -94,6 +101,7 @@
   "core_nodes_far",
   "core_nodes_read",
   "core_operator_was",
+  "core_queue_item_of",
   "core_queue_open_rebuilt",
   "core_queue_own",
   "core_queue_state",

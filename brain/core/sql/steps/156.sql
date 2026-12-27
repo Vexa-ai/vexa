@@ -65,9 +65,20 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('sort_key_fill', 'made', 'made again'),    -- the place of a fill; it holds no record
   ('node_now', 'now', 'with its record'),     -- an erase takes the row with the record
   ('node_hand', 'now', 'with its record'),    -- an erase takes the rows with the record
+  ('core_waits', 'work', 'with its transaction'),  -- the filing takes the row before its transaction ends
+  ('consent_open', 'made', 'made again'),          -- an erase takes a person's rows with the person
+  ('consent_used', 'work', 'after a term'),        -- uses older than eight days go
+  ('run_due', 'made', 'made again'),               -- made from the automations and their runs
+  ('run_stream', 'now', 'never'),                  -- the stream a brain was last restored on
   ('life_count', 'made', 'made again'),
   ('life_day', 'made', 'after a term'),
-  ('life_delta', 'work', 'after a term')
+  ('life_delta', 'work', 'after a term'),
+  ('change_in', 'work', 'after a term'),       -- taken by the sequencer
+  ('change', 'made', 'after a term'),          -- a day's piece goes once every reader is past it
+  ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead
+  ('change_top', 'now', 'never'),              -- the last position given
+  ('event_in', 'made', 'after a term'),        -- let go after events_keep_days
+  ('queue_item', 'made', 'made again')         -- made from the queue's facts
   ) t(name, class, ends) $$;
 
 CREATE TABLE life_count (kind text NOT NULL, state smallint NOT NULL, n bigint NOT NULL, PRIMARY KEY (kind, state));
@@ -377,6 +388,7 @@ BEGIN
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
