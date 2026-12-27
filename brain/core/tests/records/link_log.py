@@ -50,7 +50,8 @@ time.sleep(1.5)
 n = w.run(WK, "SELECT lapsed FROM core_lapse_due(500)")[0][0]
 C.add("the clock's lapses are one row each; everybody's keeps no holder end, as it keeps no holder half", n == 2
       and w.one("SELECT count(*) FROM link_log WHERE src = %s AND dst = %s AND op = 3 AND lapsed", (Z, note)) == 1
-      and w.rows("SELECT src FROM link_log WHERE dst = %s AND op = 3 AND lapsed", (opnote,)) == [(None,)] and agree() == 0)
+      and w.rows("SELECT src, everybody FROM link_log WHERE dst = %s AND op = 3 AND lapsed", (opnote,)) == [(None, True)] and agree() == 0)
+C.add("everybody's lapse reads as everybody's in the history", any('"all": true' in b for b, _, _ in history(op, opnote)[1]))
 
 # many ties in one statement; a tie made and removed in one transaction; one rolled back
 people = [person(w, 10 + i, "m%d" % i) for i in range(5)]
@@ -92,6 +93,15 @@ C.add("after an erase no row names the erased end, and log and halves agree", r[
       [r[0], agree()])
 ok, k, diff = same(P, note)
 C.add("after an erase the record that stays reads the same lines", ok, diff)
+
+# a lapse whose holder is erased later: the row keeps no holder end and is still nobody's lapse but that person's
+H = person(w, 8, "H"); hnote = new(w, P, {"kind": "Note", "text": "for H"})
+w.must(P, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 2, clock_timestamp() + interval '1 second')", (H, hnote))
+time.sleep(1.5); w.run(WK, "SELECT lapsed FROM core_lapse_due(500)")
+r = erase(w, H)
+C.add("a holder erased after a lapse: the row says not everybody, nor does the history", r[0] == "done"
+      and w.rows("SELECT everybody FROM link_log WHERE dst = %s AND op = 3 AND lapsed", (hnote,)) == [(False,)]
+      and not any('"all"' in b for b, _, _ in history(P, hnote)[1]) and agree() == 0, [r[0], w.rows("SELECT src, everybody FROM link_log WHERE dst = %s", (hnote,))])
 
 # the switch: refused while the fill has not ended
 w.su.execute("DELETE FROM link_log; DELETE FROM link_log_fill")

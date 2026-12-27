@@ -114,17 +114,25 @@ numbers.update(fill_calls=calls, fill_s=round(time.time() - t0, 2), writer_error
 C.add("a fill raced by twelve writers ends with rows and history agreeing", not errors and w.one("SELECT core_rights_filled()") and agree() == 0,
       [errors[:2], w.rows("SELECT * FROM core_rights_now_diff() LIMIT 5")])
 
-# a fill that meets an erase waits for it, so it never puts back a row the erase took
+# a fill that meets an open erase gives way at once, so the drain never stands behind it, and later puts back nothing the erase took
 w.su.execute("DELETE FROM sight_mark; DELETE FROM right_end; DELETE FROM clock_place; DELETE FROM rights_fill")
 w.su.execute("SELECT core_rights_fill_more(1)")
 X = person(w, 10, "X"); xg = group(w, X, "X's"); w.join(X, Y, xg); w.unlink(Y, Y, xg, MEMBER)
 e = app_conn(w.db); e.execute("BEGIN"); e.execute("SELECT set_config('core.caller', %s, true)", (X,))
 e.execute("SELECT core_erase_self(%s)", ("lc-erase:" + X,))
-filled = []
-f = threading.Thread(target=lambda: filled.append(connect(w.db).execute("SELECT core_rights_fill_more(100000)").fetchone()[0]))
-f.start(); time.sleep(1); waited = not filled; e.execute("COMMIT"); e.close(); f.join(30)
-C.add("a fill waits for an erase, and leaves no row of what it took", waited and filled and row(Y, xg, MEMBER) == []
-      and w.one("SELECT count(*) FROM core_rights_now_diff() WHERE what = 'extra'") == 0, [waited, filled])
+t_open, calls = time.time(), []
+while time.time() - t_open < 10:
+    t = time.time(); got = w.su.execute("SELECT core_rights_fill_more(100000)").fetchone()[0]
+    d = time.time(); w.su.execute("SELECT queued FROM core_search_drain(200, 150)"); calls.append((got, d - t, time.time() - d))
+e.execute("COMMIT"); e.close()
+n = 0
+while not w.one("SELECT core_rights_filled()") and n < 1000:
+    w.su.execute("SELECT core_rights_fill_more(1000)"); n += 1
+numbers.update(erase_open_calls=len(calls), fill_call_max_s=round(max(c[1] for c in calls), 3), drain_call_max_s=round(max(c[2] for c in calls), 3))
+C.add("beside an erase held open 10 s each call of the fill and of the drain ends within 0.5 s, the fill doing nothing",
+      all(c[0] == 0 and c[1] < 0.5 and c[2] < 0.5 for c in calls), numbers)
+C.add("after the erase the fill goes on to its end and puts back no row of the erased", w.one("SELECT core_rights_filled()")
+      and row(Y, xg, MEMBER) == [] and w.one("SELECT count(*) FROM core_rights_now_diff() WHERE what = 'extra'") == 0 and agree() == 0, [n])
 
 C.add("closed to the application", w.act(P, "SELECT count(*) FROM right_end").startswith("refused")
       and w.act(P, "SELECT core_rights_fill_more(1)").startswith("refused"))
