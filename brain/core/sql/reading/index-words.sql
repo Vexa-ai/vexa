@@ -153,20 +153,22 @@ CREATE TRIGGER link_search_i AFTER INSERT ON link FOR EACH ROW WHEN (NEW.kind IN
 CREATE TRIGGER link_search_d AFTER DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (2, 3)) EXECUTE FUNCTION search_grant();
 
 -- A node is filed: closure gains (node, collection) pairs, and each is queued. One statement-level trigger per direction.
+-- The rows are taken by node and joined with nothing: the plan of a connection's first filing, of one record, stays for a later one of ten thousand.
 CREATE FUNCTION search_in_add() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM pg_advisory_xact_lock(20261122, b)
-     FROM (SELECT DISTINCT (hashtext(anc::text || ':' || node::text) & 255) AS b FROM added WHERE kind = 5
-             AND node IN (SELECT m.node FROM (SELECT DISTINCT a.node FROM added a WHERE a.kind = 5 OFFSET 0) m WHERE NOT public.core_made_here(m.node)) ORDER BY 1) x;
+     FROM (SELECT DISTINCT (hashtext(anc::text || ':' || m.node::text) & 255) AS b
+             FROM (SELECT a.node, array_agg(a.anc) AS ancs FROM added a WHERE a.kind = 5 GROUP BY a.node OFFSET 0) m, unnest(m.ancs) anc
+            WHERE NOT public.core_made_here(m.node) ORDER BY 1) x;
   IF public.core_search_queues() THEN
     INSERT INTO public.search_pending (key, node) SELECT DISTINCT anc, node FROM added WHERE kind = 5 ON CONFLICT DO NOTHING;
     RETURN NULL;
   END IF;
-  WITH d AS MATERIALIZED (SELECT DISTINCT node FROM added WHERE kind = 5),
-       n AS MATERIALIZED (SELECT d.node, b.seq, public.core_kept_terms(b.body, b.by) AS ts
+  WITH d AS MATERIALIZED (SELECT node, array_agg(DISTINCT anc) AS ancs FROM added WHERE kind = 5 GROUP BY node),
+       n AS MATERIALIZED (SELECT d.node, d.ancs, b.seq, public.core_kept_terms(b.body, b.by) AS ts
                             FROM d, LATERAL (SELECT body, seq, by FROM public.node WHERE id = d.node FOR SHARE) b)
   INSERT INTO public.search_idx (key, term, seq, node)
-    SELECT x.anc, t, n.seq, x.node FROM (SELECT DISTINCT node, anc FROM added WHERE kind = 5) x JOIN n ON n.node = x.node, unnest(n.ts) t
+    SELECT x.anc, t, n.seq, n.node FROM n, unnest(n.ancs) AS x(anc), unnest(n.ts) t
   ON CONFLICT DO NOTHING;
   RETURN NULL;
 END$$;

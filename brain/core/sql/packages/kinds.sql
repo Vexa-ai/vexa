@@ -209,8 +209,10 @@ END$$;
 
 -- An `in` link: the node and everything under it now sit under dst and dst's collections. A collection goes into each new setup of its package with
 -- all that lies in it: this files none of those records anew, so one whose kind no setup carries now does not hold it up; the landing asks what it carries.
+-- And what lies in it is asked nothing at all when the setup brings no kinds that did not hold for it before: core_kind_near reads a way up from the
+-- maker of each collection, so a setup of the collection's own maker, filed in none but that maker's, adds a way with the same end.
 CREATE FUNCTION b2_in() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE ext uuid[]; r record; closed text[] := '{}';
+DECLARE ext uuid[]; r record; closed text[] := '{}'; alone boolean := false;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.landed_kind) THEN RETURN NULL; END IF;
   IF NEW.kind BETWEEN 100 AND 999 AND NEW.kind <> 110 THEN PERFORM public.b2_link(NEW.src, NEW.dst, NEW.kind); RETURN NULL; END IF;
@@ -218,9 +220,14 @@ BEGIN
   ext := ARRAY(SELECT NEW.dst UNION SELECT unnest(public.core_scopes(NEW.dst)));
   IF NOT public.core_kind_of_all(ext) THEN ext := array_remove(ext, '00000000-0000-0000-0000-000000000001'); END IF;     -- else everyone's kinds held for them before
   IF NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE scope = ANY (ext)) THEN RETURN NULL; END IF;
-  IF EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = NEW.dst AND h.kind = 'Setup') THEN closed := ARRAY(SELECT DISTINCT lk.kname FROM public.landed_kind lk WHERE lk.frozen); END IF;
+  IF EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = NEW.dst AND h.kind = 'Setup') THEN
+    alone := NOT EXISTS (SELECT 1 FROM (SELECT NEW.src AS id UNION SELECT NEW.dst UNION SELECT c.anc FROM public.closure c WHERE c.node = NEW.dst AND c.kind = 5) w
+      WHERE NOT EXISTS (SELECT 1 FROM public.core_creator c JOIN public.core_creator s ON s.holder = c.holder WHERE c.node = w.id AND s.node = NEW.src)
+         OR EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = w.id) OR EXISTS (SELECT 1 FROM public.closure g WHERE g.node = w.id AND g.kind = 1));
+    IF NOT alone THEN closed := ARRAY(SELECT DISTINCT lk.kname FROM public.landed_kind lk WHERE lk.frozen); END IF;
+  END IF;
   FOR r IN SELECT n.id, n.body FROM public.node n
-           WHERE n.id = NEW.src OR n.id IN (SELECT c.node FROM public.closure c WHERE c.anc = NEW.src AND c.kind = 5) LOOP
+           WHERE n.id = NEW.src OR (NOT alone AND n.id IN (SELECT c.node FROM public.closure c WHERE c.anc = NEW.src AND c.kind = 5)) LOOP
     CONTINUE WHEN closed <> '{}' AND r.id <> NEW.src AND public.b2_json(r.body)->>'kind' = ANY (closed)
               AND NOT EXISTS (SELECT 1 FROM public.core_kind_rules(public.b2_json(r.body)->>'kind', r.id, NEW.dst) lk WHERE NOT lk.frozen);
     PERFORM public.b2_check(r.id, public.b2_json(r.body), ext, public.b2_json(r.body), false, NEW.dst);   -- going into a scope edits no field

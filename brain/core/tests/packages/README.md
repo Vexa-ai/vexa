@@ -18,6 +18,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `release_many_facts.py`: a release that ends a record with a great many facts does not read them all.
 - `release_right_through_group.py`: a right that its holder has as a member of a group, on a record in that group's key space, is not given a second time
 - `name_passes.py`: a kind or a tool passes to another package of the same place once the first has given it up, and its records stay as they are
+- `kinds_asked_once.py`: what lies in a collection of a package is not asked for its kinds again as the collection goes into the next setup
 - `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
 - `release_written.py`: a release written in one call leaves what the API's record by record write leaves
 - `release_written_before.py`: a version that was written and never came into force does so with the next install, which says it first, with whatever others filed in it
