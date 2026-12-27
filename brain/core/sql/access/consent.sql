@@ -79,7 +79,8 @@ CREATE TRIGGER consent_open_gone AFTER DELETE ON fact FOR EACH ROW WHEN (OLD.sou
 CREATE FUNCTION core_consent_open_rebuilt() RETURNS TABLE (consent bigint, who uuid, joins text, until timestamptz) LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT f.id, f.node, f.body->>'group', public.core_consent_until(f) FROM public.fact f
-   WHERE f.source = 'consent' AND public.core_consent_until(f) > now() AND public.core_consent_unused(f.node, f.id) $$;
+   WHERE f.source = 'consent' AND public.core_consent_until(f) > now()
+     AND NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = f.node AND u.id > f.id AND u.source = 'consent-used' AND u.body->>'consent_used' = f.id::text) $$;
 CREATE FUNCTION core_consent_open_diff() RETURNS TABLE (consent bigint, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(r.consent, o.consent), CASE WHEN o.consent IS NULL THEN 'missing' WHEN r.consent IS NULL THEN 'used or no consent' ELSE 'differs' END
     FROM public.core_consent_open_rebuilt() r

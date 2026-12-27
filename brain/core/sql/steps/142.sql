@@ -1,9 +1,9 @@
 -- What         a join reads the consents that hold now from a small table of their own, not every fact of the person
 -- Rows         two tables are new, consent_open and consent_used, empty. No row is written: the first call of the fill makes its own
---              setting. No row of node,
---              link or fact is written, changed or deleted. The fill (core_consent_fill_more) runs on every tick of core_search_drain,
---              walks the facts from the newest back twice, noting the uses and then opening consents; until it is done, or 8 days after its first call,
---              core_consent reads the facts as before. Once done, the same call clears rows that have run out and uses older than 8 days, 500 at a time
+--              setting. No row of node, link or fact is written, changed or deleted. The fill (core_consent_fill_more) runs on every
+--              tick of core_search_drain and walks the facts from the newest back twice, noting the uses, then opening consents. Until
+--              it is done, or 8 days after its first call, core_consent reads the facts as before. Once done, the same call clears rows
+--              that have run out and uses older than 8 days, 500 at a time
 -- Access       nobody sees more or less: the tables have no policy and no grant to the application, and who may join is decided as before
 -- And          an erase asks each right once for the whole set it takes, not once for each record: the same set
 -- Way back     the program of step 136, as it was: it reads the facts, which hold every consent and every use of one
@@ -82,7 +82,8 @@ CREATE TRIGGER consent_open_gone AFTER DELETE ON fact FOR EACH ROW WHEN (OLD.sou
 CREATE FUNCTION core_consent_open_rebuilt() RETURNS TABLE (consent bigint, who uuid, joins text, until timestamptz) LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT f.id, f.node, f.body->>'group', public.core_consent_until(f) FROM public.fact f
-   WHERE f.source = 'consent' AND public.core_consent_until(f) > now() AND public.core_consent_unused(f.node, f.id) $$;
+   WHERE f.source = 'consent' AND public.core_consent_until(f) > now()
+     AND NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = f.node AND u.id > f.id AND u.source = 'consent-used' AND u.body->>'consent_used' = f.id::text) $$;
 CREATE FUNCTION core_consent_open_diff() RETURNS TABLE (consent bigint, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(r.consent, o.consent), CASE WHEN o.consent IS NULL THEN 'missing' WHEN r.consent IS NULL THEN 'used or no consent' ELSE 'differs' END
     FROM public.core_consent_open_rebuilt() r
