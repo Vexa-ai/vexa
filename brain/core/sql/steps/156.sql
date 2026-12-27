@@ -6,7 +6,7 @@
 -- Access       nobody gains or loses a right to a record: the new tables have no policy and no right for the application; core_verify may
 --              call the three report functions, which give names of kinds the core writes or a package puts in force for everyone, and
 --              numbers; no id, no other kind's name
--- Way back     steps/156.undo.sql: the triggers, functions and tables dropped, the classes, the size rows and the drain of step 141 put back
+-- Way back     steps/156.undo.sql: the triggers, functions and tables dropped, the classes, the size rows and the drain of step 155 put back
 -- from_sql: bdec8d0c0f3d39af
 -- compat_min: 56
 -- locks_shared: node_now

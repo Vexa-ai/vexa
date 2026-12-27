@@ -1,5 +1,5 @@
--- The way back of step 142: the counts, their triggers and functions and the report functions dropped, the fill's settings taken out,
--- and the classes of tables, the size rows and the drain as step 141 left them. Nothing else was changed by 142.
+-- The way back of step 156: the counts, their triggers and functions and the report functions dropped, the fill's settings taken out,
+-- and the classes of tables, the size rows and the drain as step 155 left them. Nothing else was changed by 153.
 SET ROLE core_owner;
 
 DROP TRIGGER life_count_i ON node_now;

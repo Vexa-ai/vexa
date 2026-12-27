@@ -2,8 +2,8 @@
 -- Rows         no row is written, changed or deleted: only functions are replaced or added
 -- Access       nobody sees or changes anything they could not before: the new functions are the owner's alone, read only tables that
 --              have no policy and no right for the application, and answer the questions the history answered, with the same results
--- Way back     steps/155.undo.sql: the replaced functions as step 141 had them, the five new ones dropped
--- from_sql: 29d9dbd188773258
+-- Way back     steps/155.undo.sql: the replaced functions as step 154 had them, the five new ones dropped
+-- from_sql: bdec8d0c0f3d39af
 -- compat_min: 56
 SET ROLE core_owner;
 

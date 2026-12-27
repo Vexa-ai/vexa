@@ -1,4 +1,4 @@
--- The way back of step 142: the package readers as step 141 had them; the functions step 142 added go.
+-- The way back of step 155: the package readers as step 154 had them; the functions step 155 added go.
 SET ROLE core_owner;
 
 CREATE OR REPLACE FUNCTION core_apply_id(me uuid, sp uuid, k text) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER

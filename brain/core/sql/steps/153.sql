@@ -4,7 +4,7 @@
 --              facts of the last two days, in batches; no row of node, link or fact is written, changed or deleted
 -- Access       nobody sees more or less: the tables have no policy and no grant; core_app may only run the sequencer and its upkeep,
 --              which answer counts
--- Way back     the program of step 136 runs on this database as it is (it reads only the old stream). For long, 137.undo.sql takes the
+-- Way back     the program of step 152 runs on this database as it is (it reads only the old stream). For long, 153.undo.sql takes the
 --              step out whole
 -- from_sql: ba391ab5e52a83c5
 -- compat_min: 56

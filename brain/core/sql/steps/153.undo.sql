@@ -1,9 +1,9 @@
--- The undo of step 137, by hand only: migrate does not read it. It takes out what the step made, and nothing else: the facts are not
--- touched. When: the program of step 136 has to run on this database for longer than a day, so that change_in does not grow while nobody
--- numbers it. Run it as the migrating role, then delete step 137's line so migrate sees the database at step 136:
+-- The undo of step 153, by hand only: migrate does not read it. It takes out what the step made, and nothing else: the facts are not
+-- touched. When: the program of step 152 has to run on this database for longer than a day, so that change_in does not grow while nobody
+-- numbers it. Run it as the migrating role, then delete step 153's line so migrate sees the database at step 152:
 --   psql "$ADMIN_DSN" -v ON_ERROR_STOP=1 -1 -f core/sql/steps/153.undo.sql
---   psql "$ADMIN_DSN" -c "DELETE FROM brain_deploy.schema_version WHERE seq = 137"
--- from_step: 137 · to_sql: 47d09869a5e2685b (step 136's core/sql)
+--   psql "$ADMIN_DSN" -c "DELETE FROM brain_deploy.schema_version WHERE seq = 150"
+-- from_step: 153 · to_sql: bf819755043f2794 (step 155's core/sql)
 SET ROLE core_owner;
 
 DROP TRIGGER change_in_fact ON fact;

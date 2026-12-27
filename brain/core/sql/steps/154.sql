@@ -4,8 +4,8 @@
 --              call keeps its place in the core setting events_fill). Events are let go only after events_keep_days, which is not set
 -- Access       nobody sees more or less: the tables have no policy and no grant to the application, and only the worker or an operator
 --              may run the fill and the term
--- Way back     the program of step 136, as it was. Its writes still fill both tables through the triggers, and it reads only the facts
--- from_sql: ac087e4837582def
+-- Way back     the program of step 153, as it was. Its writes still fill both tables through the triggers, and it reads only the facts
+-- from_sql: bdec8d0c0f3d39af
 -- compat_min: 56
 -- locks_shared: fact node
 SET ROLE core_owner;
