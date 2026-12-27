@@ -4,7 +4,8 @@ force lists it no more. The records of the kind stay as they are.
   2 a name that is in force, or given up only in a version that is not in force, is not given up; nor is one of a package that ended
   3 a group's package takes no name that a package above ever had, and none of another group; packages of one group pass it like everyone's
   4 a kind whose records lie only in a collection that a release ended stays until it is brought back, or they were filed elsewhere before
-  5 the same while groups have kinds of their own, when everyone's kinds are asked again as a collection goes into the next setup (kinds.sql, b2_in)"""
+  5 the same while groups have kinds of their own, when everyone's kinds are asked again as a collection goes into the next setup (kinds.sql, b2_in)
+  6 the package that gives a kind up may use the one that takes it: it stands first all the same, and what it needs is found in the request"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +20,7 @@ def rel(name, kind, ver, box=True):
     p = json.loads(J(package(name, kind, ver=ver, without=() if box else ("collection",))).replace(', "each": true', ""))
     names = [r["body"] for r in p["records"] if r["body"]["kind"] == "PackageRelease"][0]["names"]
     p["records"][0]["body"].update(kinds=names["Kind"], tools=names["tool"])
+    p["records"][1]["key"] = "kind:" + kind.lower()                         # as the installer keys it: one record a name, whichever package has it
     return p
 
 
@@ -54,6 +56,8 @@ C.add("1 given up alone", ask(gives) == ""); C.add("1 and then taken", ask(takes
 C.add("1 the kind holds as the other's now", holder() == [("Crm", False)], holder()); C.add("1 its records are untouched: the row, the revision, the links and who may do what", state() == was)
 try: B.node(op, "bad", {"kind": "Human"}); C.add("1 a record that misses its field is refused", False)
 except errors.Fail as e: C.add("1 a record that misses its field is refused", "Human" in str(e.msg), e.msg)
+C.add("1 so did the one record that declares the kind", w.rows("SELECT b2_json(s.body)->>'name' FROM link l JOIN landed d ON d.setup = l.dst JOIN node s ON s.id = l.dst WHERE l.src = %s AND l.kind = 5", (key("kind:human"),)) == [("Crm",)]
+      and not w.one("SELECT count(*) FROM node_end WHERE node = %s", (key("kind:human"),)))
 C.add("1 the tool went with it", w.rows("SELECT l.name FROM landed l JOIN link f ON f.dst = l.setup AND f.kind = 5 JOIN node n ON n.id = f.src WHERE b2_json(n.body)->>'name' = 'new_human'") == [("Crm",)])
 C.add("1 the first does not take it back while it is the other's", "is already Crm's" in ask(rel("People", "Human", "3.0.0"), look=True))
 C.add("1 back again, in one request", ask(rel("Crm", "Else", "1.1.0"), rel("People", "Human", "3.0.0")) == ""); C.add("1 it is the first one's, the records untouched", holder() == [("People", False)] and state() == was, holder())
@@ -61,6 +65,12 @@ C.add("1 back again, in one request", ask(rel("Crm", "Else", "1.1.0"), rel("Peop
 # ---- 2
 C.add("2 a third package names it: refused", "is already People's" in ask(rel("Third", "Human", "1.0.0"), look=True))
 C.add("2 a package that ended holds its names", ask(rel("Gone", "Bird", "1.0.0")) == "" and ask(end("Gone", "1.0.0")) == "" and "a setup of Gone has the Kind Bird" in ask(rel("Third", "Bird", "1.0.0"), look=True), ask(rel("Third", "Bird", "1.0.0"), look=True))
+
+def takes_in(k, who):
+    w.su.execute("SELECT set_config('core.caller', %s, false)", (op,))
+    try: return w.su.execute("SELECT core_apply_adoptable(%s, %s, 'Kind')", (key(k), who)).fetchone()[0]
+    finally: w.su.execute("SELECT set_config('core.caller', '', false)")
+C.add("2 nor is its record of the kind taken in, as one that was given up is", takes_in("kind:bird", "Third") is None and takes_in("kind:other", "Third") == {"by": "given up"}, takes_in("kind:other", "Third"))
 
 # ---- 3
 maker, other = people[0], people[1]
@@ -101,4 +111,11 @@ C.add("5 a kind that nobody has stays closed: no new record", "is frozen" in ref
 C.add("5 and none of its records is filed anywhere, into a setup neither", "is frozen" in refused({"op": "link", "src": recs[0], "dst": home, "kind": "in"}) and "is frozen" in refused({"op": "link", "src": recs[0], "dst": key("setup:people/9.1.0"), "kind": "in"}))
 shelf = B.node(op, "shelf", {"kind": "Collection", "name": "Shelf"})
 C.add("5 nor is a collection with them, unless it goes into a setup", "is frozen" in refused({"op": "link", "src": box, "dst": shelf, "kind": "in"}))
+# ---- 6
+def uses(r, **what):
+    r["uses"] = what
+    for x in r["records"]:
+        if x["body"]["kind"] == "PackageRelease": x["body"]["uses"] = what
+    return r
+why = ask(uses(rel("People", "Other", "12.0.0"), Crm="^5.0"), rel("Crm", "Human", "5.0.0")); C.add("6 the one that gives it up uses the one that takes it, and stands first", why == "" and holder() == [("Crm", False)] and state() == was, why)
 finish("name_passes", C, "a kind or a tool passes to another package once the first has given it up")

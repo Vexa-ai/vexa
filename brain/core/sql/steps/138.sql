@@ -1,8 +1,8 @@
 -- What         a kind or a tool passes to another package of the same place once the first has given it up
--- Rows         none is written, changed or deleted by the step; two functions are replaced
+-- Rows         none is written, changed or deleted by the step; three functions are replaced
 -- Access       nobody sees or changes anything they could not before. Whoever may put packages in force at a place may let one there take a name that
 --              another there has given up. A name of a package that ended, of one above and of another group stays held, as before
--- Way back     a new step with core_release_taken as it stood in 133.sql and b2_in as it stood in 133.sql; a kind that passed meanwhile stays where it is
+-- Way back     a new step with core_release_taken as it stood in 133.sql and b2_in as it stood in 133.sql, and core_apply_adoptable as it stood in 133.sql; a kind that passed meanwhile stays where it is
 -- from_sql: 85a7e07b1dcb4b9d
 -- compat_min: 56
 SET ROLE core_owner;
@@ -44,6 +44,79 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
     JOIN public.landed l ON l.setup = f.dst AND l.scope = public.core_place_now() AND l.name <> pkg
    WHERE r.body->>'kind' IN ('Installed', 'PackageRelease') OR NOT EXISTS (SELECT 1 FROM unnest(recs) s WHERE s.body->>'kind' = 'Setup')
 $$;
+
+CREATE OR REPLACE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE b jsonb; s uuid;
+BEGIN
+  IF x IS NULL OR mgr IS NULL OR k IS NULL
+     OR k IN ('Setup', 'Person', 'PersonIdentity', 'Credential', 'Invites', 'SigninPairs', 'Group', 'Grant', 'Connection') THEN
+    RETURN NULL;
+  END IF;
+  SELECT public.b2_json(n.body) INTO b FROM public.node n WHERE n.id = x;
+  IF NOT FOUND OR b->>'kind' IS DISTINCT FROM k OR NOT public.core_may_see(x) OR NOT public.core_apply_op_written(x)
+     OR EXISTS (SELECT 1 FROM public.landed ld WHERE ld.setup = x)
+     OR EXISTS (SELECT 1 FROM public.landed ld                   -- filed in a Setup (or Collection) landed on any scope,
+                 WHERE ld.setup IN (SELECT l.dst FROM public.link l WHERE l.src = x AND l.kind = 5   -- directly or through
+                                    UNION SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5)) THEN   -- collections
+    RETURN NULL;
+  END IF;
+  IF k = 'Identity' THEN                                         -- an automation identity, by its place and its use
+    IF jsonb_typeof(b->'automation') IS DISTINCT FROM 'string' OR (b ? 'package' AND b->>'package' IS DISTINCT FROM mgr)
+       OR NOT pg_input_is_valid(b->>'automation', 'uuid')
+       OR public.core_key_id_of((SELECT public.core_keeper_now()), 'automation-identity:' || (b->>'automation')) IS DISTINCT FROM x THEN
+      RETURN NULL;
+    END IF;
+    SELECT a.id INTO s FROM public.landed ld JOIN public.link l ON l.dst = ld.setup AND l.kind = 5 AND l.by = (SELECT public.core_keeper_now())
+      JOIN public.node a ON a.id = l.src
+     WHERE ld.scope = public.core_place_now() AND ld.name = mgr
+       AND public.b2_json(a.body)->>'kind' = 'Automation' AND public.b2_json(a.body)->>'run_as' = x::text
+       AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node IN (a.id, ld.setup))      -- one that runs: an ended automation vouches for nothing
+       AND public.core_apply_op_written(a.id) AND public.core_apply_op_written(ld.setup)
+       AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(a.id) e WHERE e.dst = ld.setup
+                        AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM (SELECT public.core_keeper_now()) OR e.caused))
+     ORDER BY a.id LIMIT 1;
+    RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'automation', 'automation', s) END;
+  END IF;
+  IF k IN ('Kind', 'Type') AND EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = x AND z.reason = 'retired')
+     AND (b ? 'package' OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = x AND l.kind = 5))
+     AND NOT EXISTS (SELECT 1 FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5
+           AND (public.b2_json(d.body)->>'kind' IS DISTINCT FROM 'Setup' OR NOT public.core_apply_op_written(d.id)))
+     AND NOT EXISTS (SELECT 1 FROM (SELECT b->>'package' AS name WHERE b ? 'package'
+                                    UNION SELECT public.b2_json(d.body)->>'name' FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5) p
+                      WHERE NOT EXISTS (SELECT 1 FROM public.landed ld WHERE ld.scope = public.core_place_now() AND ld.name = p.name
+                                          AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup))) THEN
+    RETURN '{"by": "given up"}';
+  END IF;
+  IF b ? 'package' THEN
+    RETURN CASE WHEN b->>'package' = mgr THEN jsonb_build_object('by', 'package') END;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e LEFT JOIN public.node d ON d.id = e.dst
+                     LEFT JOIN LATERAL (SELECT public.b2_json(d.body) AS j) db ON true
+              WHERE d.id IS NULL OR (db.j->>'kind' = 'Setup' AND db.j->>'name' IS DISTINCT FROM mgr)
+                 OR (db.j->>'kind' = 'Collection' AND db.j->>'name' IS NOT NULL AND jsonb_typeof(db.j->'version') = 'number'
+                     AND db.j->>'name' IS DISTINCT FROM mgr)) THEN   -- a landable Collection of another name, as a Setup
+    RETURN NULL;
+  END IF;
+  SELECT l.dst INTO s FROM public.link l JOIN public.node d ON d.id = l.dst
+   WHERE l.src = x AND l.kind = 5 AND l.by = (SELECT public.core_keeper_now())
+     AND public.b2_json(d.body)->>'kind' = 'Setup' AND public.b2_json(d.body)->>'name' = mgr
+     AND public.core_apply_op_written(d.id)
+     AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e WHERE e.dst = d.id
+                      AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM (SELECT public.core_keeper_now()) OR e.caused))
+   ORDER BY l.dst LIMIT 1;
+  IF s IS NOT NULL THEN RETURN jsonb_build_object('by', 'setup', 'setup', s); END IF;
+  IF k = 'Collection' THEN
+    SELECT ld.setup INTO s FROM public.landed ld JOIN public.node m ON m.id = ld.setup
+     WHERE ld.scope = public.core_place_now() AND ld.name = mgr AND NOT public.b2_json(m.body) ? 'owns'
+       AND public.core_apply_op_written(ld.setup) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)
+       AND public.core_apply_folder(ld.setup, 'setup') = public.core_apply_folder(x, 'collection')
+       AND NOT EXISTS (SELECT 1 FROM public.landed o WHERE o.scope = ld.scope AND o.name <> mgr
+                          AND public.core_apply_folder(o.setup, 'setup') = public.core_apply_folder(x, 'collection')
+                          AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.setup));
+  END IF;
+  RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'key', 'setup', s) END;
+END$$;
 
 CREATE OR REPLACE FUNCTION b2_in() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE ext uuid[]; r record; closed text[] := '{}';

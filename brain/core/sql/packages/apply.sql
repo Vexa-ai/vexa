@@ -105,6 +105,9 @@ $$;
 --     Setup on "all", live and the operator's alone, sits at the operator's key setup:<folder>/<version> and has no `owns`: one that lists its
 --     records says itself what is its own. When another package has a live Setup in force in that folder too, the key names neither, and
 --     neither takes it. Never a Group: who is in one gets what it is given, and its records go with it
+--   · a Kind or a Type that another package gave up ({by: given up}): a release ended it, it is filed in nothing but Setups that are the
+--     operator's alone, and every package that these or its package field name is in force here, in a live Setup. A package that ended gave up
+--     nothing. core_release_taken says when the name itself may pass
 -- Otherwise the key counts for nothing. Taking a record in gives nobody a right to it. core_apply_diff has already checked that x is in no
 -- landed Setup and at one of the manager's desired keys.
 CREATE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -139,6 +142,16 @@ BEGIN
                         AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM (SELECT public.core_keeper_now()) OR e.caused))
      ORDER BY a.id LIMIT 1;
     RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'automation', 'automation', s) END;
+  END IF;
+  IF k IN ('Kind', 'Type') AND EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = x AND z.reason = 'retired')
+     AND (b ? 'package' OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = x AND l.kind = 5))
+     AND NOT EXISTS (SELECT 1 FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5
+           AND (public.b2_json(d.body)->>'kind' IS DISTINCT FROM 'Setup' OR NOT public.core_apply_op_written(d.id)))
+     AND NOT EXISTS (SELECT 1 FROM (SELECT b->>'package' AS name WHERE b ? 'package'
+                                    UNION SELECT public.b2_json(d.body)->>'name' FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5) p
+                      WHERE NOT EXISTS (SELECT 1 FROM public.landed ld WHERE ld.scope = public.core_place_now() AND ld.name = p.name
+                                          AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup))) THEN
+    RETURN '{"by": "given up"}';
   END IF;
   IF b ? 'package' THEN
     RETURN CASE WHEN b->>'package' = mgr THEN jsonb_build_object('by', 'package') END;
