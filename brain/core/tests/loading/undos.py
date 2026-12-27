@@ -19,7 +19,20 @@ from files import ledger
 FIRST = int(os.environ.get("UNDO_FIRST", "131"))
 DB, COPY = "core_undos", "core_undos_copy"
 STEPS = os.path.join(REPO, "core", "sql", "steps")
+KEPT = "kept answers: core_receipt_back writes them back as facts after the undo; then the receipt objects go by hand"
+COUNTED = "day counters keep what they counted, unused after the undo; they go by hand"
 NEW_LEFT = {   # step: {object the step made that its undo leaves: why}; nothing the step before had may differ
+    158: {**{o: KEPT for o in (
+        "tables public.receipt", "tables public.receipt_fill", "indexes public.receipt_at", "indexes public.receipt_fill_pkey",
+        "indexes public.receipt_once", "constraints public.receipt.receipt_once", "constraints public.receipt_fill.receipt_fill_one_check",
+        "constraints public.receipt_fill.receipt_fill_pkey", "functions public.core_receipt_back()", "functions public.core_receipt_check()",
+        "functions public.core_receipt_diff()", "functions public.core_receipt_fact(caller uuid, rid text)",
+        "functions public.core_receipt_fill_more(ms numeric)", "functions public.core_receipt_rebuilt()",
+        "functions public.core_receipt_repair()", "functions public.core_receipts_end(lim integer)", "functions public.receipt_erased()",
+        "triggers public.node.node_receipt_erased", "triggers public.node.node_receipt_gone")},
+          **{o: COUNTED for o in (
+        "tables public.meter_limit_diff", "functions public.core_meter_add(node uuid, key text, a bigint)",
+        "functions public.core_meter_day(key text)", "functions public.core_meters_end(most integer)")}},
 }
 C = Checks()
 

@@ -250,7 +250,7 @@
    "returns": "void",
    "sql": "work/limits.sql",
    "writes": [
-    "fact insert"
+    "meter update"
    ]
   },
   "core_change_seq(integer)": {
@@ -813,7 +813,7 @@
    "returns": "void",
    "sql": "records/history.sql",
    "writes": [
-    "fact insert"
+    "receipt insert"
    ]
   },
   "core_receipt_of(text)": {

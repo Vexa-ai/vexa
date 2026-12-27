@@ -211,24 +211,157 @@ BEGIN
 END$$;
 
 -- ---- Receipts: one write applies once
--- The receipt is a core record on the caller's node, {kind: receipt, request, ops: sha256 of what was sent, answer}. The unique index
--- fact_once keeps one per request id.
--- the caller's own receipt for this request id, {ops, answer}, or NULL; the probe is fact_once's own expression
-CREATE FUNCTION core_receipt_of(rid text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- A receipt is one row of receipt, by caller and request id: the hash of what was sent and the answer. It is work, not history: it is
+-- written in the write's own transaction, read only by its own caller, and let go after answers_keep_days. Receipts kept before as core
+-- facts on the caller's node are copied in by the fill, and read from the facts until then.
+CREATE TABLE receipt (
+  caller  uuid NOT NULL,
+  request text NOT NULL,
+  ops     text NOT NULL,
+  answer  jsonb NOT NULL,
+  at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT receipt_once PRIMARY KEY (caller, request)
+);
+CREATE INDEX receipt_at ON receipt (at);
+ALTER TABLE receipt ENABLE ROW LEVEL SECURITY;          -- no policy: only the functions below read or write it
+ALTER TABLE receipt FORCE ROW LEVEL SECURITY;
+
+-- the old form: a core fact {kind: receipt, request, ops, answer} on the caller's node; the probe is fact_once's own expression
+CREATE FUNCTION core_receipt_fact(caller uuid, rid text) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT f.body - 'kind' - 'request' FROM public.fact f
-   WHERE f.node = public.core_caller() AND f.by = public.core_caller() AND f.source = 'core' AND f.body->>'kind' = 'receipt'
+   WHERE f.node = caller AND f.by = caller AND f.source = 'core' AND f.body->>'kind' = 'receipt'
      AND (CASE f.body->>'kind' WHEN 'hook' THEN f.body->>'event_id' ELSE f.body->>'request' END) = rid
 $$;
 
--- Written last, in the write's own transaction. A twin that committed first has the index entry: 23505 on fact_once rolls this whole write
+-- the caller's own receipt for this request id, {ops, answer}, or NULL
+CREATE FUNCTION core_receipt_of(rid text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce((SELECT jsonb_build_object('ops', r.ops, 'answer', r.answer) FROM public.receipt r
+                    WHERE r.caller = public.core_caller() AND r.request = rid),
+                  public.core_receipt_fact(public.core_caller(), rid))
+$$;
+
+-- Written last, in the write's own transaction. A twin that committed first holds the key: 23505 on receipt_once rolls this whole write
 -- back, and the API answers the twin's receipt.
 CREATE FUNCTION core_receipt(rid text, ops text, answer jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller();
 BEGIN
+  IF me IS NULL THEN RAISE EXCEPTION 'a receipt is kept for a caller' USING ERRCODE = '42501'; END IF;
   IF rid IS NULL OR rid !~ '^[A-Za-z0-9._:-]{8,128}$' OR ops IS NULL OR ops !~ '^[0-9a-f]{64}$' OR jsonb_typeof(answer) IS DISTINCT FROM 'array' THEN
     RAISE EXCEPTION 'a receipt names a request id, the hash of what was sent and the answer' USING ERRCODE = '22023';
   END IF;
-  INSERT INTO public.fact (node, body, source)
-    VALUES (public.core_caller(), jsonb_build_object('kind', 'receipt', 'request', rid, 'ops', ops, 'answer', answer), 'core');
+  INSERT INTO public.receipt (caller, request, ops, answer) VALUES (me, rid, ops, answer);
+END$$;
+
+-- What was kept for a caller's requests goes with the caller: when its node is deleted, and when an erase makes it a tombstone.
+CREATE FUNCTION receipt_erased() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM public.receipt WHERE caller = OLD.id;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_receipt_erased AFTER UPDATE OF body ON node FOR EACH ROW
+  WHEN (NEW.body = '{"kind":"Erased"}' AND OLD.body IS DISTINCT FROM NEW.body) EXECUTE FUNCTION receipt_erased();
+CREATE TRIGGER node_receipt_gone AFTER DELETE ON node FOR EACH ROW EXECUTE FUNCTION receipt_erased();
+
+-- Lets go at most lim receipts older than answers_keep_days; how many. Unset: none. A term is whole days, so a request that still runs, or
+-- is sent again, finds its receipt.
+CREATE FUNCTION core_receipts_end(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE d jsonb; n int;
+BEGIN
+  IF public.core_caller() IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(public.core_caller()) THEN
+    RAISE EXCEPTION 'receipts are let go by the worker' USING ERRCODE = '42501';
+  END IF;
+  SELECT s.value INTO d FROM public.core_setting s WHERE s.key = 'answers_keep_days';
+  IF d IS NULL OR jsonb_typeof(d) <> 'number' THEN RETURN 0; END IF;
+  DELETE FROM public.receipt r WHERE (r.caller, r.request) IN (
+    SELECT o.caller, o.request FROM public.receipt o WHERE o.at < now() - make_interval(days => (d #>> '{}')::int)
+     ORDER BY o.at LIMIT least(greatest(coalesce(lim, 0), 0), 1000) FOR UPDATE SKIP LOCKED);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END$$;
+
+-- ---- The receipts kept as facts, copied in by batches beside the work
+-- receipt_fill holds where the fill stands, as a key of fact_once, and whether it is done. Its first call makes the row; on a new brain,
+-- with no answers kept as facts, that call finds none and the fill is done.
+CREATE TABLE receipt_fill (
+  one  boolean PRIMARY KEY DEFAULT true CHECK (one),
+  node uuid,
+  kind text,
+  k    text,
+  by   uuid,
+  done boolean NOT NULL DEFAULT false
+);
+ALTER TABLE receipt_fill ENABLE ROW LEVEL SECURITY;
+ALTER TABLE receipt_fill FORCE ROW LEVEL SECURITY;
+GRANT INSERT ON receipt TO core_rec;
+
+-- every receipt fact, as the row it gives
+CREATE FUNCTION core_receipt_rebuilt() RETURNS TABLE (caller uuid, request text, ops text, answer jsonb, at timestamptz) LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT f.node, f.body->>'request', f.body->>'ops', f.body->'answer', f.at FROM public.fact f
+   WHERE f.body->>'kind' = 'receipt' AND f.source = 'core' AND f.by = f.node
+$$;
+-- A receipt written in the table has no fact, and one let go by its term has no row: neither is a fault. A fact whose row is there and
+-- says something else is.
+CREATE FUNCTION core_receipt_diff() RETURNS TABLE (caller uuid, request text, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT b.caller, b.request, CASE WHEN r.caller IS NULL THEN 'missing' ELSE 'differs' END
+    FROM public.core_receipt_rebuilt() b LEFT JOIN public.receipt r ON r.caller = b.caller AND r.request = b.request
+   WHERE r.caller IS NULL AND NOT EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'answers_keep_days' AND jsonb_typeof(s.value) = 'number'
+                                            AND b.at < now() - make_interval(days => (s.value #>> '{}')::int))
+      OR r.caller IS NOT NULL AND (r.ops, r.answer, r.at) IS DISTINCT FROM (b.ops, b.answer, b.at)
+$$;
+-- A row the fill has not copied yet is no fault.
+CREATE FUNCTION core_receipt_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.core_receipt_diff() d
+   WHERE d.what <> 'missing' OR EXISTS (SELECT 1 FROM public.receipt_fill f WHERE f.done) $$;
+CREATE FUNCTION core_receipt_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE c bigint;
+BEGIN
+  LOCK TABLE public.receipt IN SHARE ROW EXCLUSIVE MODE;   -- reads go on, writes wait
+  CREATE TEMP TABLE core_receipt_rb ON COMMIT DROP AS SELECT d.caller, d.request FROM public.core_receipt_diff() d;
+  DELETE FROM public.receipt r USING pg_temp.core_receipt_rb d WHERE r.caller = d.caller AND r.request = d.request;
+  INSERT INTO public.receipt (caller, request, ops, answer, at)
+    SELECT b.* FROM public.core_receipt_rebuilt() b JOIN pg_temp.core_receipt_rb d ON d.caller = b.caller AND d.request = b.request;
+  SELECT count(*) INTO c FROM pg_temp.core_receipt_rb;
+  DROP TABLE pg_temp.core_receipt_rb;
+  RETURN c;
+END$$;
+
+-- 500 facts of fact_once at a time, in its order, for about ms milliseconds; how many rows it wrote. A receipt the table has is left as it
+-- is: the newer form wins.
+CREATE FUNCTION core_receipt_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; seen bigint; ln uuid; lk text; lr text; lb uuid;
+BEGIN
+  IF public.core_caller() IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(public.core_caller()) THEN
+    RAISE EXCEPTION 'the fill is the worker''s' USING ERRCODE = '42501';
+  END IF;
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
+  INSERT INTO public.receipt_fill (done) VALUES (false) ON CONFLICT (one) DO NOTHING;   -- the first call starts it
+  SELECT f.node, f.kind, f.k, f.by INTO ln, lk, lr, lb FROM public.receipt_fill f WHERE NOT f.done FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND THEN RETURN 0; END IF;                      -- done, or another call has it
+  LOOP
+    WITH b AS (
+      SELECT f.node, f.body->>'kind' AS kind, CASE f.body->>'kind' WHEN 'hook' THEN f.body->>'event_id' ELSE f.body->>'request' END AS k, f.by,
+             f.body, f.at FROM public.fact f
+       WHERE ((f.body->>'kind' = 'hook' AND left(f.source, 7) = 'broker:') OR (f.body->>'kind' = 'receipt' AND f.source = 'core'))
+         AND (ln IS NULL OR (f.node, (f.body->>'kind'), (CASE f.body->>'kind' WHEN 'hook' THEN f.body->>'event_id' ELSE f.body->>'request' END), f.by)
+                                 > (ln, lk, lr, lb))
+       ORDER BY f.node, (f.body->>'kind'), (CASE f.body->>'kind' WHEN 'hook' THEN f.body->>'event_id' ELSE f.body->>'request' END), f.by LIMIT 500),
+    ins AS (
+      INSERT INTO public.receipt (caller, request, ops, answer, at)
+        SELECT b.node, b.k, b.body->>'ops', b.body->'answer', b.at FROM b WHERE b.kind = 'receipt' AND b.by = b.node
+        ON CONFLICT DO NOTHING RETURNING 1),
+    l AS (SELECT b.node, b.kind, b.k, b.by FROM b ORDER BY b.node DESC, b.kind DESC, b.k DESC, b.by DESC LIMIT 1)
+    SELECT (SELECT count(*) FROM b), (SELECT count(*) FROM ins), l.node, l.kind, l.k, l.by
+      INTO seen, i, ln, lk, lr, lb FROM (SELECT 1) z LEFT JOIN l ON true;
+    c := c + i;
+    IF seen < 500 THEN
+      UPDATE public.receipt_fill SET node = NULL, kind = NULL, k = NULL, by = NULL, done = true;
+      RETURN c;
+    END IF;
+    UPDATE public.receipt_fill SET node = ln, kind = lk, k = lr, by = lb;
+    EXIT WHEN clock_timestamp() - t0 > make_interval(secs => greatest(ms, 0) / 1000);
+  END LOOP;
+  RETURN c;
 END$$;
 
 -- ---- An earlier body, read on purpose
@@ -389,6 +522,6 @@ GRANT USAGE ON SEQUENCE link_rec_seq TO core_rec;
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
   core_sign_record(text, text, int, uuid), core_confirm_record(uuid, text, int, uuid, int, text, uuid, int), core_receipt_of(text),
-  core_body_at(uuid, int)
+  core_body_at(uuid, int), core_receipts_end(int), core_receipt_fill_more(numeric)
  TO core_app;
 GRANT EXECUTE ON FUNCTION core_span(text, text), core_edit_keeps_prev() TO core_rec;

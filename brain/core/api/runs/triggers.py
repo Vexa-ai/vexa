@@ -21,6 +21,7 @@ from core.api.records import keys as records_keys
 from core.api.records import nodes as records_nodes
 from core.api.records import search
 from core.api.request import errors
+from core.api.runs import by_position
 from core.api.runs import chain as runs_chain
 from core.api.runs import figures
 from core.api.runs import loading
@@ -150,11 +151,12 @@ def see_enough(tr, held, ctx, person):
 
 def frm_of(w):
     """the last fact id read of the window's first transaction where the window begins inside it, else 0"""
-    return int(w.get("frm") or 0)
+    return int(w["lo"]) if w.get("pos") else int(w.get("frm") or 0)   # by position: the window's bottom
 
 
 def next_window(w):
     """the window after w: at w's top, or, where w ended inside its transaction, after w's last fact there"""
+    if w.get("pos"): return by_position.following(w)
     if w.get("upto") is not None: return {"lo": w["lo"], "frm": w["upto"], "t": w["th"], "hi": None}
     return {"lo": w["hi"], "frm": 0, "t": w["th"], "hi": None}
 
@@ -347,13 +349,14 @@ class Triggers:
         if getattr(s, "tc", None) is None: s.tc = figures.new_tc()   # a window read outside triggers() has its own breakdown
         if s.win is None:   # first: from the saved place, else from now
             s.win = s.first_window()
+        if "reading" not in s.win: s.win = by_position.moved(s.op, s.win, s.__dict__.pop("kept_body", None))   # the way the stream is read now
         w = s.win
         # "reading" is set last of what begins a window. A beginning that failed leaves none: the next turn begins the window again from the
         # same place, and tick() has the automations read again.
         if "reading" not in w:   # begin the window: its top, the automations as of it, the identities
             tq = time.monotonic()
             # about LIM facts a window, so a backlog is read window by window
-            w["hi"], w["th"], w["full"] = changes.top(s.op, w["lo"], runs_state.LIM)
+            w["hi"], w["th"], w["full"] = by_position.top(s.op, w, runs_state.LIM)
             s.cut_window(w)
             figures.trig_ms(s.tc, "top", tq); tq = time.monotonic()
             s.tc["windows"] += 1
@@ -415,10 +418,10 @@ class Triggers:
                 if always or fire_key(e) in keys: keep.append(e)
                 else: s.tc["dropped"] += 1
             for e in keep:   # n, a counter, so the heap never compares events
-                s.hn = getattr(s, "hn", 0) + 1; heapq.heappush(w["read"], (e["id"], me, s.hn, e))
+                s.hn = getattr(s, "hn", 0) + 1; heapq.heappush(w["read"], (by_position.key(e), me, s.hn, e))
             w["seen"] += sum(1 for e in evs if e.get("source") not in ("worker", "queue"))   # not the worker's own bookkeeping
             # Only a full read counts against READS_PER_TICK: a quiet window is read whole in one turn, however many identities there are.
-            if len(evs) == runs_state.LIM: w["after"][me] = evs[-1]["id"]; reads += 1
+            if by_position.full(w, evs, runs_state.LIM): w["after"][me] = by_position.last(w, evs); reads += 1
             else: w["reading"].discard(me)
         s.win = next_window(w)   # every identity's share is read and fired
         tq = time.monotonic()
@@ -467,8 +470,8 @@ class Triggers:
             evs = s.read_window(s.op, w, after, nodes, runs_state.LIM)
             for e in evs:
                 if not own(e): return "automation"
-            if len(evs) < runs_state.LIM: return None
-            after = evs[-1]["id"]
+            if not by_position.full(w, evs, runs_state.LIM): return None
+            after = by_position.last(w, evs)
         return "automation"   # more than READS_PER_TICK pages of the worker's own facts: read again
 
     def first_window(s):
@@ -485,6 +488,7 @@ class Triggers:
         next window begins there. Otherwise a full window whose last transaction alone holds a window of facts or more leaves it to the
         next window, which is then that transaction alone."""
         w["upto"] = None
+        if w.get("pos"): return   # a window by position ends anywhere: nothing to cut
         lo, frm, one = int(w["lo"]), frm_of(w), str(int(w["lo"]) + 1)
         if frm or (w["full"] and int(w["hi"]) == lo + 1):
             more = w["full"] or int(w["hi"]) > lo + 1
@@ -496,6 +500,7 @@ class Triggers:
 
     def read_window(s, caller, w, after, nodes, lim):
         """one read of the window as caller, ended inside its transaction where cut_window cut it"""
+        if w.get("pos"): return by_position.read(caller, w, after, nodes, lim)
         if w.get("upto") is None: return changes.window(caller, w["lo"], w["hi"], w["t"], after, nodes, lim)
         return changes.part(caller, w["lo"], after, w["upto"], nodes, lim)
 
@@ -509,7 +514,7 @@ class Triggers:
         ok = lambda by: (lambda f: f["source"] == "worker" and f.get("by") == by and str(f["body"].get("lo", "")).isdigit())
         f = s.newest(s.place, "stream_place", ok(s.wid), s.wid) or s.newest(s.place_op, "stream_place", ok(s.op))
         if not f: return None, 0
-        a = f["body"].get("after")
+        s.kept_body, a = f["body"], f["body"].get("after")
         return f["body"]["lo"], a if type(a) is int and a > 0 else 0
 
     def keep_place(s):   # Makes worker:place once, then records the next window's bottom. A failure is counted, never raised.
@@ -517,7 +522,8 @@ class Triggers:
             if not s.place_made:
                 runs_steps.act(s.wid, [{"op": "node", "key": "worker:place", "body": {"kind": "StreamPlace", "name": "Worker stream place"}}]); s.place_made = True
             at = {"kind": "stream_place", "lo": s.win["lo"]}
-            if s.win.get("frm"): at["after"] = s.win["frm"]   # the window begins inside its transaction, after this fact
+            if s.win.get("frm"): at["after"] = s.win["frm"]
+            if s.win.get("pos"): at.update(by_position.place(s.wid, s.win))   # the window begins inside its transaction, after this fact
             loading.record(s.wid, s.place, at, None)
         except Exception as e:
             runs_state.bump("errors"); print("worker: the stream place was not kept (%s)" % type(e).__name__, flush=True)

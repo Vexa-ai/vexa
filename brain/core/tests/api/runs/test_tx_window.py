@@ -21,6 +21,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.records import keys
 from core.api.records import limits
+from core.api.runs import by_position
 from core.api.runs import loading
 from core.api.runs import state as runs_state
 from core.api.runs import worker
@@ -33,6 +34,7 @@ loading.LIMS, loading.CEILS, _ = limits.check(limits_record())
 loading.LIMS["place_save_s"] = 0
 loading.live_ids = lambda op: frozenset()
 runs_state.LIM = 50
+by_position.moved = lambda op, w, kept: w   # a database that reads the stream by transaction, as the stand-in answers
 OP = "99999999-9999-4999-8999-999999999999"
 WID = keys.key_id(OP, "core:worker")
 PLACE = keys.key_id(WID, "worker:place")

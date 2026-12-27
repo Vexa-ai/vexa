@@ -15,8 +15,9 @@ check = lambda: w.one("SELECT core_life_count_check()")
 exact = lambda: {(k, s): n for k, s, n in w.rows("SELECT core_report.kind_name(kind), state, count(*) FROM node_now GROUP BY 1, 2")}
 def reported():
     out = {}
-    for k, live, ended, made, ex in w.rows("SELECT * FROM core_report.life_report()"):
+    for k, live, ended, made, ex, stale in w.rows("SELECT * FROM core_report.life_report()"):
         if live: out[(k, 1)] = live
+        if stale: out[(k, 2)] = stale
         if ended: out[(k, 4)] = ended
     return out
 known = lambda d: d   # kinds as the report names them
@@ -37,11 +38,11 @@ def older():
 older()
 C.add("2. before the fill: the counts cover nothing, no fault", check() == 0 and not reported(), (check(), reported()))
 stop = threading.Event()
-def writes():
+def writes():                                          # one of 12 writers: makes records, changes their kind, ends some
     c = app_conn(DB); i = 0
     while not stop.is_set():
-        made = [r[0] for r in w.run(A, "SELECT core_node_new(json_build_object('kind', 'Card')::text)::text FROM generate_series(1, 20)", c=c)]
-        w.run(A, RETYPE, ("Collection" if i % 2 else "Card", notes[i % 280:i % 280 + 20] + made[:5]), c=c); i += 1
+        made = [r[0] for r in w.run(A, "SELECT core_node_new(json_build_object('kind', 'Card')::text)::text FROM generate_series(1, 10)", c=c)]
+        w.run(A, RETYPE, ("Collection" if i % 2 else "Card", made[:5]), c=c); w.run(A, "SELECT core_end(%s, 'gone')", (made[9],), c=c); i += 1
     c.close()
 def fill():
     c = connect(DB)
@@ -50,7 +51,13 @@ def fill():
 su.execute("SET session_replication_role = replica")     # many records the triggers never saw, so the fill takes many batches
 su.execute("INSERT INTO node_now (node, kind, first_by) SELECT gen_random_uuid(), 'Card', %s FROM generate_series(1, 20000)", (A,))
 su.execute("SET session_replication_role = origin")
-t1, t2 = threading.Thread(target=writes), threading.Thread(target=fill); t1.start(); t2.start(); t2.join(); stop.set(); t1.join()
+ws = [threading.Thread(target=writes) for _ in range(12)]; t2 = threading.Thread(target=fill)
+for t in ws: t.start()
+t2.start(); t2.join()
+at_end = check()                                        # the writers still write
+stop.set()
+for t in ws: t.join()
+C.add("2. with 12 writers beside the fill: at the fill's end the check finds 0", at_end == 0, at_end)
 C.add("2. after a fill that raced with writes: filled, and the check finds 0", w.one("SELECT core_life_filled()") and check() == 0, check())
 C.add("2. the report agrees with node_now", known(reported()) == known(exact()), (known(reported()), known(exact())))
 

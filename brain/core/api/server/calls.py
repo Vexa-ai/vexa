@@ -20,6 +20,7 @@ from core.api.records import search
 from core.api.records import settings
 from core.api.records import signed
 from core.api.records import tally
+from core.api.records import used
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -55,7 +56,7 @@ class Calls:
     def v_test_new(s, m, parts, q, me): a, rid, dry = s.wbody(); s.no_dry(dry); return s.send(201, accounts_for_tests.test_new(a, rid))   # from the owner's own credential
     def v_test_list(s, m, parts, q, me): return s.send(200, accounts_for_tests.test_accounts())
     def v_test_enter(s, m, parts, q, me): a, rid, dry = s.wbody(); s.no_dry(dry); return s.send(200, accounts_for_tests.test_enter(parts[1], rid))
-    def v_get_node(s, m, parts, q, me): return s.send(200, nodes.get_node(me, transaction.U(parts[1]), q))
+    def v_get_node(s, m, parts, q, me): return s.send(200, used.opened(me, nodes.get_node(me, transaction.U(parts[1]), q)))
     def v_get_revision(s, m, seg, q, me):                 # GET /v1/node/<id>/rev/<rev>: door() counts segments, so the third is read here
         if seg[2] != "rev": raise errors.Fail(404, "no such call")
         return s.send(200, nodes.get_revision(me, transaction.U(seg[1]), seg[3]))

@@ -10,7 +10,7 @@ from core.api.runs import outcomes
 from core.api.runs import schedules
 from core.api.runs import state as runs_state
 
-PHASES = {"triggers": 0, "schedules": 0, "work": 0, "connections": 0, "clock": 0, "lifetime": 0}   # failures caught in a phase, by phase
+PHASES = {"triggers": 0, "schedules": 0, "work": 0, "connections": 0, "clock": 0, "lifetime": 0, "stale": 0}   # failures caught in a phase, by phase
 # the last turn of the triggers loop, under CL
 TRIG = {"windows": 0, "events": 0, "outside": 0, "fired": 0, "reads": 0, "ms": {"top": 0, "prep": 0, "read": 0, "fire": 0}}
 

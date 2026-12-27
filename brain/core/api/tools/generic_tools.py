@@ -14,6 +14,7 @@ from core.api.records import nodes
 from core.api.records import search
 from core.api.records import signed
 from core.api.records import tally
+from core.api.records import used
 from core.api.request import errors
 from core.api.request import transaction
 from core.api.runs import claim
@@ -66,7 +67,7 @@ GENERIC = {
                   "space": {"type": "string"}, "include": {"type": "string"}, "fields": {"type": "string"}, "body_from": {"type": "integer"},
                   "max_bytes": {"type": "integer"}, "rev": {"type": "integer"}}, [],
                  lambda me, a: nodes.get_revision(me, one_id(me, a), a["rev"], dict(tool_bytes(), **as_query(a, ("id", "key", "of", "space", "rev"))))
-                 if "rev" in a else nodes.get_node(me, one_id(me, a), dict(tool_bytes(), **as_query(a, ("id", "key", "of", "space"))))),
+                 if "rev" in a else used.opened(me, nodes.get_node(me, one_id(me, a), dict(tool_bytes(), **as_query(a, ("id", "key", "of", "space")))))),
     "get_nodes": ("Several nodes in one call: ids (comma-separated, or a list) or keys (with of or space, as get_node), at most 50, each with "
                   "get_node's include, fields, facts and links inputs; max_bytes counts the whole answer (default tool_get_bytes). A node "
                   "that comes back cut stops the call: what was not read is in unread, in the order given; hidden or absent in missing. Two keys "

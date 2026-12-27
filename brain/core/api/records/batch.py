@@ -109,7 +109,7 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
             if dry:
                 c.execute("SET CONSTRAINTS public.b2_node_filed IMMEDIATE")   # what the end of the transaction would refuse
                 raise Dry(out)
-            if rid: c.execute("SELECT core_receipt(%s, %s, %s::jsonb)", (rid, sent, json.dumps(out)))   # a twin that committed first: 23505 on fact_once
+            if rid: c.execute("SELECT core_receipt(%s, %s, %s::jsonb)", (rid, sent, json.dumps(out)))   # a twin that committed first: 23505 on receipt_once
         # committed: a node or link written here may move a tool list; this process's kept tools/list answers are dropped now, so a
         # caller reads its own write at once (other processes: at the change listener's next tick, as their streams do)
         if any(a.get("op") != "fact" for a in ops): above.tool_list.tools_written()
@@ -124,7 +124,7 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
         raise
     except psycopg.Error as e:
         if getattr(e, "sqlstate", None) == "40001": raise Again() from e
-        if rid and getattr(e, "sqlstate", None) == "23505" and getattr(getattr(e, "diag", None), "constraint_name", None) == "fact_once":
+        if rid and requests.twin(e):
             with transaction.tx(caller) as c: kept = requests.replayed(c, rid, sent)  # the twin's receipt; none: the refusal stands
             if kept is not None: return kept
         if context.fenced(caller): write_rules.stricter(context.session_class(caller), e, budget.OPEN_OUT)

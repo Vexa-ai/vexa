@@ -38,6 +38,8 @@ access/rules.sql
 reading/heads.sql
 reading/index-collections.sql
 reading/index-words.sql
+reading/search-doc.sql
+reading/find-doc.sql
 reading/conditions.sql
 reading/index-fields.sql
 reading/find.sql
@@ -49,6 +51,7 @@ reading/one-record.sql
 reading/neighbours.sql
 reading/changes.sql
 reading/stream.sql
+reading/stream-read.sql
 work/queue.sql
 work/events.sql
 packages/tools.sql
@@ -64,3 +67,4 @@ operating/statistics.sql
 operating/classes.sql
 operating/report.sql
 operating/kind-counts.sql
+records/used.sql

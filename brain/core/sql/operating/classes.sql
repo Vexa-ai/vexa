@@ -49,6 +49,9 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('cgrant', 'made', 'made again'),
   ('search_idx', 'made', 'made again'),
   ('core_search_fill', 'now', 'never'),
+  ('search_doc', 'made', 'made again'),
+  ('search_doc_fill', 'now', 'never'),
+  ('search_doc_due', 'work', 'with its transaction'),  -- written and taken by the transaction that changed the record
   ('search_pending', 'work', 'after a term'),
   ('search_drain_at', 'now', 'never'),
   ('sort_entry', 'made', 'made again'),
@@ -75,6 +78,8 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead
   ('change_top', 'now', 'never'),              -- the last position given
   ('event_in', 'made', 'after a term'),        -- let go after events_keep_days
-  ('queue_item', 'made', 'made again')         -- made from the queue's facts
+  ('queue_item', 'made', 'made again'),        -- made from the queue's facts
+  ('receipt', 'work', 'after a term'),         -- let go after answers_keep_days; an erase takes the answers of the record
+  ('receipt_fill', 'now', 'never')             -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

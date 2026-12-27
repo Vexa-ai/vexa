@@ -9,8 +9,10 @@ It stays fast when it is large. These pass or fail:
 - `hands.py`: whether another hand than the maker's edited a record reads the same pages at 200 edits and at 2,000
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `edits.py`: an earlier text of a record, and the confirm of an edit, cost the same after 2,000 edits as after 200
+- `waits.py`: two open writes side by side, in opposite order, make nobody wait who does not change the same record; what waits today is listed in it
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it
 - `names.py`: finding a record by its name, or reading its name, does not read the record's history
+- `kept_answers.py`: what one write through a tool leaves in its person's history does not grow with the writes before it
 - `many_versions.py`: the tools a caller is offered do not cost more with a poor plan, whatever the number of old versions of a setup
 - `one_setup.py`: with the setting one_setup on, a record's keys, its edit and the look at the next release cost the same after 31 versions as after one, and a release that changes 3 records writes what 3 cost beside 300 or 3,000
 - `one_setup_live.py`: a package released 31 times with one_setup off; the next two releases with it switched on (SIDE=on) keep the Setup in force and write a tenth of the WAL or less, or with it off (SIDE=off) make a Setup each as before
@@ -19,6 +21,9 @@ It stays fast when it is large. These pass or fail:
 - `people.py`: the reads of the start page at 10,000 people
 - `reload.py`: after one install the worker reads again only what it touched; with RELOAD=same, 200 changes each compared with a whole read
 - `plan_budget.py`: no read goes through all records to find the few a caller sees
+- `search_holders.py`: the search table stays near the size of the records it serves, however many hold each one
+- `find_others.py`: a find with words reads the same pages beside 10 and 1,000 other accounts, and its milliseconds with 16 and 64 callers at once
+- `find_bound.py`: the pages and milliseconds of a find with words at 500, 5,000 and 50,000 records of the caller, and a plan that never reads the whole table
 - `stream.py`: an open transaction holds back only its own changes in the change stream, and its idle sequencer reads one page
 - `tool_lookup_no_heads.py`: the tools a caller is offered cost about the same before the fill of the heads as after it
 
@@ -29,6 +34,7 @@ These measure, on a made-up brain that is the same on every version of the core.
 - `releases.py`: comparing a release with what is in force: first install, sent again, next version.
 - `members.py`: many members joining a group at once, and a large group joining and leaving another.
 - `bulk_links.py`: one statement that files, or lets into a group, many at once, and where its time goes.
+- `used.py`: openings of records marked as their last use, the stale list of one kind, and the fill of the days of older records.
 
 ## Axes
 

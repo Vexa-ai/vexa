@@ -20,6 +20,7 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `group_keys.py`: a record in a group's names is made by a member only, and the group may change it
 - `hands.py`: a record's hands, one row a record and writer, answer what an install asks of its history as the history does; an erase leaves only the tombstone's id
 - `history.py`: every change leaves who and when, written by the database; it is not skipped, changed or forged
+- `kept_answers.py`: an answer kept for a resend is read by its caller only and goes after its term; a use of a limit is on its counter alone
 - `keep_landing.py`: only a `keeps` link holds a record from ending
 - `keep_refusal.py`: the refusal names only what the caller may see
 - `key_last.py`: a key that was used before is found by its last use

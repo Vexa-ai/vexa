@@ -98,7 +98,7 @@ if __name__ == "__main__":
         out = {"64 callers, 1,000 accounts": shape(tp, many, seconds=secs), "64 callers, one account": shape(tp, [hot], seconds=secs)}
         with db() as c:
             out["one_account_mean_batch"] = c.execute("SELECT round(count(*)::numeric / count(DISTINCT at), 1) FROM fact WHERE node = %s AND body ? 'use'", (hot,)).fetchone()[0]
-            out["meter_diff"] = c.execute("SELECT count(*) FROM meter_diff").fetchone()[0]
+            out["meter_diff"] = c.execute("SELECT count(*) FROM meter_limit_diff").fetchone()[0]
         print(json.dumps(out, default=str)); sys.exit(0)
 
     C = client.Checks()
@@ -117,7 +117,7 @@ if __name__ == "__main__":
             C.add("%s: never refused while there was room" % name, all(r[0] > L - U for r in ref), (len(ref), L - U))
             C.add("%s: writes were batched (facts per transaction > 1, by the transaction time «at»)" % name, fc / tx_n > 1, "%d facts in %d transactions" % (fc, tx_n))
             print("     %s: %d accepted in %d transactions (mean batch %.1f), %d refused, p50 %.1f ms" % (name, fc, tx_n, fc / tx_n, len(ref), pct([r[2] for r in acc], .5)), flush=True)
-        C.add("counter equals the rebuild from the facts, every meter", c.execute("SELECT count(*) FROM meter_diff").fetchone()[0] == 0)
+        C.add("every counter's limit is the newest declared", c.execute("SELECT count(*) FROM meter_limit_diff").fetchone()[0] == 0)
 
         # ---- one caller's failure does not fail the batch: refusals, a stranger, a malformed amount, all at once on one node
         B = account(tp, 30)

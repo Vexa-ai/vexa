@@ -28,6 +28,7 @@ changes._seal = lambda c: "CUR"
 class Cn:
     def execute(s, *a): return s
     def fetchone(s): import datetime; return ("1", datetime.datetime(2026, 1, 1))
+    def fetchall(s): return []   # the stream read by place: no events
 @contextlib.contextmanager
 def tx(*a, **k): yield Cn()
 transaction.tx = tx

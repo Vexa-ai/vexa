@@ -55,6 +55,7 @@ class Listener:
         s.fill_fn, s.filled = False, False
         s.drain_fn = False                                   # step 98: the stand-in never drains the search queue
         s.seq_fn = False                                     # the stand-in never numbers the change stream
+        s.by_pos, s.doc_fn = False, False                    # nor reads the stream by place, nor fills the search table
         s.search_queue = None
         s.tool_lookup = None                                 # the stand-in never looks at the tools
         s.conn_lk = threading.Lock()

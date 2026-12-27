@@ -116,16 +116,18 @@ moved.su.execute("SELECT core_head_fill_stop()")
 C.add("4 what was not filled is filled", moved.one("SELECT core_heads_filled()") and moved.one("SELECT bool_and(complete) FROM core_prepared()") and moved.one("SELECT count(DISTINCT (node, field)) FROM sort_key WHERE field <> ''") == 40, moved.one("SELECT count(DISTINCT (node, field)) FROM sort_key WHERE field <> ''"))
 
 with open(os.path.join(REPO, "core", "sql", "steps", "leftovers")) as f: left = [l.strip().split(None, 2) for l in f if l.strip() and l[0] != "#"]
-kept = [name for _, what, name in left if what == "table"]
+kept = [name for _, what, name in left if what in ("table", "view")]
 C.add("1 what a step left behind is there", all(moved.one("SELECT to_regclass(%s) IS NOT NULL", (t,)) for t in kept), kept)
 fires = moved.rows("""SELECT c.relname || '.' || t.tgname, pg_get_triggerdef(t.oid) LIKE '%% WHEN (false) %%' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
     WHERE c.relname || '.' || t.tgname = ANY (%s)""", ([name for _, what, name in left if what == "trigger"],))
 C.add("1 a trigger a step left behind never fires", len(fires) == sum(what == "trigger" for _, what, _ in left) and all(f for _, f in fires), [t for t, f in fires if not f])
-for t in kept: moved.su.execute("DROP TABLE %s" % t)
+for _, what, t in reversed(left):   # a later one may read an earlier one
+    if what in ("table", "view"): moved.su.execute("DROP %s %s" % (what.upper(), t))
 for what in ("trigger", "function"):
     for name in [n for _, k, n in left if k == what]:
         moved.su.execute("DROP FUNCTION %s" % name if what == "function" else "DROP TRIGGER %s ON %s" % tuple(name.split(".")[::-1]))
 for _ in range(3): moved.su.execute("SELECT core_consent_fill_more(1000)")   # a fill ended leaves the setting a new brain has
+while moved.one("SELECT NOT core_used_filled()"): moved.su.execute("SELECT core_used_fill_more(1000)")   # so does the fill of last use
 moved.su.execute("DELETE FROM core_setting WHERE key IN ('life_count_fill', 'life_count_folded')")   # the count fill's place: a new brain writes it at its first drain
 moved.su.execute("DELETE FROM core_setting WHERE key = ANY (%s)", ([name for _, what, name in left if what == "setting"],))
 apart = differences(digest(MOVED), digest(NEW))

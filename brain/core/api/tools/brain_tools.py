@@ -21,6 +21,7 @@ from core.api.records import kinds
 from core.api.records import nodes
 from core.api.records import requests
 from core.api.records import settings
+from core.api.records import used
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -94,7 +95,7 @@ def obj(me, a):
     lim = a.get("limit") or 50
     want = a.get("fields") or []
     inc = [p for p in ("facts", "links", "grants") if not want or p in want] + ["body", "meter", "filed_in"]
-    n = nodes.get_node(me, nid, {"facts_limit": [str(max(1, min(200, lim)))], "include": inc, "max_bytes": [str(budget.limit("tool_get_bytes"))]})
+    n = used.opened(me, nodes.get_node(me, nid, {"facts_limit": [str(max(1, min(200, lim)))], "include": inc, "max_bytes": [str(budget.limit("tool_get_bytes"))]}))
     v = view(n)
     for k in ("facts", "links", "grants", "can_change", "by", "at", "meter", "filed_in", "vouched", "facts_next", "links_next", "grants_next",
               "grants_hidden", "fields_bytes", "left_out"):
