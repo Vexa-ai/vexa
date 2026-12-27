@@ -5,6 +5,7 @@ It stays fast when it is large. These pass or fail:
 - `consent_erase.py`: joining a group by consent, and finding the webhooks an erase switches off, read no more when a person's history is ten times as long
 - `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
 - `find_keys.py`: the keys of a search with no collection named cost what the caller holds, not how many collections the brain has
+- `install_edits.py`: the look at a release reads the same pages after 200 or 2,000 edits of its records, and beside 5 or 50 other packages
 - `hands.py`: whether another hand than the maker's edited a record reads the same pages at 200 edits and at 2,000
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `edits.py`: an earlier text of a record, and the confirm of an edit, cost the same after 2,000 edits as after 200
