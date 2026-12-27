@@ -7,7 +7,8 @@ Checked on a fresh database; the tool calls run in-process through run_declared,
   3. what decides how the brain works stays closed to the tool, whoever wrote it for the operator: each core kind, and a record with no kind;
   4. what a release brought stays closed: a record filed in a Setup, also when the caller does not see where it is filed;
   5. a record the first operator's own identity or an automation's wrote stays closed: no person wrote it;
-  6. an ordinary person's own record of a core kind is as it was, and a tool the operator vouches for is not asked."""
+  6. a contact, a Person that a member filed, may be named by a link from a record the same call makes, and by nothing else;
+  7. an ordinary person's own record of a core kind is as it was, and a tool the operator vouches for is not asked."""
 
 import os
 import sys
@@ -47,7 +48,8 @@ LINK = [{"op": "node", "as": "x", "body": {"kind": "Note"}}, {"op": "link", "src
 
 def mk(who, body): return str(w.run(who, "SELECT core_node_new(%s)::text", (body if isinstance(body, str) else J(body),))[0][0])
 def run(me, steps, node, vouched=False):
-    tool = {"id": str(uuid.uuid4()), "rev": 1, "kind": "Tool", "input_schema": NAMES, "calls": steps, "vouched": vouched}
+    tid = str(uuid.uuid4()); steps = [{**s, "key": "tool:%s:k" % tid} if s.get("key") == "KEY" else s for s in steps]
+    tool = {"id": tid, "rev": 1, "kind": "Tool", "input_schema": NAMES, "calls": steps, "vouched": vouched}
     try: return call.run_declared(me, "t", tool, False, {"n": node}, None), None
     except errors.Fail as f: return None, f
 def r2(f): return f is not None and f.status == 403 and "operator-vouched" in json.dumps(f.extra)
@@ -94,7 +96,20 @@ su.execute("SET session_replication_role = replica"); su.execute("UPDATE node SE
 C.add("5 what an identity that is no Person wrote stays closed", not w.one("SELECT core_operator_member(%s)", (OP,)) or made in operator_records.closed(OP, [made]))
 
 # 6
+dana = mk(PRIYA, {"kind": "Person", "name": "Dana Example", "email": "dana@example.test"}); w.link(PRIYA, TOM, dana, SEE)
+for who, name in ((PRIYA, "the member"), (TOM, "tom, who may see it")):
+    a, f = run(who, LINK, dana); C.add("6 a new record links to a contact: %s" % name, f is None, said(f))
+other_ways = {"a fact": FACT, "an edit": [{**EDIT[0], "body": {"kind": "Person", "name": "changed"}}], "a link from it": [LINK[0], {**LINK[1], "src": {"$in": "n"}, "dst": "x"}],
+              "a link that gives sight": [LINK[0], {**LINK[1], "kind": SEE}], "an end": [{"op": "end", "id": {"$in": "n"}}],
+              "a link and a fact in one call": [*LINK, *FACT], "a link from what was pressed before": [{**LINK[0], "key": "KEY", "existing": "unend"}, LINK[1]]}
+for what, steps in other_ways.items():
+    a, f = run(PRIYA, steps, dana); C.add("6 %s on a contact: refused" % what, f is not None and f.status == 403, said(f))
+for k in ("Collection", "Group", "Tool"): C.add("6 %s stays closed to such a link too" % k, closed[k] in operator_records.closed(PRIYA, [closed[k]], {closed[k]}))
+filed = mk(PRIYA, {"kind": "Person", "name": "brought"}); w.link(PRIYA, filed, setup, IN)
+a, f = run(PRIYA, LINK, filed); C.add("6 a Person that a release brought stays closed to such a link too", r2(f), said(f))
+
+# 7
 mine = mk(TOM, {"kind": "Collection", "name": "tom's"})
-a, f = run(TOM, FACT, mine); C.add("6 an ordinary person's own collection: as it was", f is None, said(f))
-a, f = run(PRIYA, FACT, brought, vouched=True); C.add("6 a tool the operator vouches for is not asked", f is None, said(f))
+a, f = run(TOM, FACT, mine); C.add("7 an ordinary person's own collection: as it was", f is None, said(f))
+a, f = run(PRIYA, FACT, brought, vouched=True); C.add("7 a tool the operator vouches for is not asked", f is None, said(f))
 finish("95_operator_records", C, "a tool without the operator's vouch may touch a plain record of a person who is a member of the operator's group, and nothing that decides how the brain works")

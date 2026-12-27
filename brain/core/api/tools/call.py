@@ -112,6 +112,12 @@ def step_ids(me, i, a, op, made, sent, own, owned, vouched, bad, ids):
     for f in ("id", "node", "src", "dst"): step_id(me, i, a, op, f, made, sent, own, owned, vouched, bad, ids)
 
 
+def points_at(a, made):
+    """whether a step only points at a record: a link to it, of a kind that passes no access, from a record this call makes new"""
+    return a.get("op") == "link" and isinstance(a.get("src"), str) and bool(made.get(a["src"])) and type(a.get("kind")) is int \
+        and a["kind"] >= 100 and a["kind"] not in NO_TOOL_KINDS
+
+
 def step_id(me, i, a, op, f, made, sent, own, owned, vouched, bad, ids):
     v = a.get(f)
     if v is None: return
@@ -604,7 +610,7 @@ def step_limits(me, ops, args, vouched, tool_id="", sch=None, calls=None, open_i
         step_ids(me, i, a, op, made, sent, own, owned, vouched, bad, ids)
         if op == "node" and isinstance(a.get("as"), str): made[a["as"]] = made.get(a["as"], True) and not a.get("existing") and a.get("key") not in pressed
     if ids and not vouched:                                          # a vouched tool is the operator's own: its fixed targets stand
-        shut = operator_records.closed(me, {v for _, v in ids})
+        shut = operator_records.closed(me, {v for _, v in ids}, {v for _, v in ids} - {v for i, v in ids if not points_at(ops[i], made)})
         bad += ["step %d: an operator-vouched node" % i for i, v in ids if v in shut]
     return bad
 

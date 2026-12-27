@@ -4524,7 +4524,7 @@
    "job": 2,
    "join": 2,
    "lands": 1,
-   "makes": 1,
+   "makes": 2,
    "map": 1,
    "never": 10,
    "package": 2,
@@ -4586,6 +4586,7 @@
    "seen": 2
   },
   "core/api/tools/operator_records.py": {
+   "changes": 1,
    "hold": 2,
    "join": 1,
    "note": 1,
