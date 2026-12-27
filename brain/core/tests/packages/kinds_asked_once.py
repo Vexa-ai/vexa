@@ -2,7 +2,8 @@
   1 as many calls of the check for 200 records as for 20, for a package of everybody's and for one of a group, while groups have kinds of their own
   2 it need not be: for every record in it the kinds that hold are the same with the new setup and without it
   3 a collection of another maker is asked as before, and so is a record that is filed itself
-  4 the filing of many records asks once for each who made it, also on a connection that filed single ones before (sql/reading/index-words.sql)"""
+  4 the filing of many records asks once for each who made it, also on a connection that filed single ones before (sql/reading/index-words.sql)
+  5 a version that changes the kind still reads its records: a refusing kind that some of them do not fit goes in as one that warns"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -79,5 +80,12 @@ def into(who, a, b):
     except errors.Fail as e: why = str(e.msg)
     time.sleep(1.2); return why, calls() - was
 time.sleep(1.2); got = into(op, theirs, at_key(ALL, "setup:people/3.0.0")); C.add("3 a collection that somebody else made is asked with all that lies in it", got[0] == "" and got[1] >= 1, got)
+
+# ---- 5
+mode = lambda: w.rows("SELECT k.mode FROM landed_kind k JOIN landed l USING (setup) WHERE l.name = 'People' AND k.kname = 'Human' AND NOT k.frozen")
+def changed(ver, **fields):
+    p = rel("People", "Human", ver); p["records"][1]["body"]["fields"].update(fields); return p
+was = mode(); why = ask(changed("4.0.0", size={"required": False})); C.add("5 a field more that nobody must fill: the kind goes on refusing", why == "" and was == mode() == [("refuse",)], (why, was, mode()))
+got = asked(changed("5.0.0", size={"required": True})); reads = calls("core_release_misses"); C.add("5 a field that the records lack: they were read, and the kind only warns now", got[0] == "" and reads >= 200 and mode() == [("warn",)], (got, reads, mode()))
 w.su.execute("ALTER SYSTEM RESET track_functions"); w.su.execute("SELECT pg_reload_conf()")
 finish("kinds_asked_once", C, "a collection goes into the next setup of its package without asking all that lies in it again")
