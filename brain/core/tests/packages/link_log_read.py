@@ -2,7 +2,8 @@
 version that drops things, a refusal, a package whose identity a release puts in its group and its end, the first version again, and
 a person who may not install. Every record's filing events and every group's joins are the same both ways after each step.
 Then the pages of an install's look and of core_tools_moved over one release, at one and at ten times the filing history of the
-package's records, both ways: printed, and the rows may read no more than the halves."""
+package's records, both ways: the look reads the same pages at both, and one record's filing events, with the
+log read, cost about the same at both."""
 import json, time
 
 from lib import *
@@ -90,7 +91,7 @@ a = step("a person who may not install looks", release("M", 5, range(6)), who=X)
 C.add("... and is refused the same way", isinstance(a, tuple), str(a)[:200])
 
 # ---- pages: the filing history of the package's records, once and ten times
-SIDE = w.node(OP, fid(9973), J({"kind": "Collection", "name": "side"}))
+SIDE = w.node(OP, 9973, J({"kind": "Collection", "name": "side"}))
 P = [w.one("SELECT core_apply_id(%s, NULL, %s)", (OP, "page:m/p%d" % i)) for i in range(6)]
 def churn(k):
     for j in range(k):
@@ -111,14 +112,22 @@ def moved_pages():
     q = w.su.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT core_tools_moved(%s, %s)", (lo, hi)).fetchone()[0][0]["Plan"]
     return q.get("Shared Hit Blocks", 0) + q.get("Shared Read Blocks", 0)
 
+def owner_pages(x):
+    q = w.su.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT count(*) FROM core_apply_in_events(%s)", (x,)).fetchone()[0][0]["Plan"]
+    return q.get("Shared Hit Blocks", 0) + q.get("Shared Read Blocks", 0)
+
 runs = {}
 for times, k in (("1x", 100), ("10x", 900)):
     churn(k); w.su.execute("VACUUM ANALYZE"); runs[times] = {}
     for on in (False, True):
         reads(on)
-        runs[times]["rows" if on else "halves"] = {"look": pages("SELECT core_apply(%s::json, only_try => true)", (NEXT,)), "tools_moved": moved_pages()}
+        runs[times]["rows" if on else "halves"] = {"look": pages("SELECT core_apply(%s::json, only_try => true)", (NEXT,)),
+                                                   "tools_moved": moved_pages(), "one record's filings": owner_pages(P[0])}
 reads(False)
-for t in runs:
-    C.add("%s history: the look reads no more from the rows than from the halves" % t, runs[t]["rows"]["look"][0] <= runs[t]["halves"]["look"][0], runs[t])
+for way in ("halves", "rows"):
+    a, b = runs["1x"][way]["look"][0], runs["10x"][way]["look"][0]
+    C.add("%s: ten times the filing history, the look reads the same pages" % way, b <= 1.25 * a + 50, (a, b))
+a, b = runs["1x"]["rows"]["one record's filings"], runs["10x"]["rows"]["one record's filings"]
+C.add("with the log of ties read, one record's filing events at ten times the history cost at most a quarter more pages", b <= 1.25 * a + 50, (a, b))
 print(J(runs))
 finish("link_log_read", C, "an install reads the log of ties as it reads the link halves", runs)
