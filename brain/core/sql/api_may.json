@@ -144,6 +144,20 @@
     {"as": "anna", "call": ["$plan", true], "gives": null},
     {"as": "eve", "call": ["$plan", true], "refuses": "42501"}
   ]},
+  "core_used": {"file": "records/used.sql", "takes": "ids uuid[]", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [["$plan"]], "gives": "?"}
+  ]},
+  "core_used_fill_more": {"file": "records/used.sql", "takes": "ms numeric", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [50], "gives": 0}
+  ]},
+  "core_stale_mark": {"file": "records/used.sql", "takes": "n integer", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": 0},
+    {"as": "olga", "call": [100], "refuses": "42501"}
+  ]},
+  "core_stale_of": {"file": "records/used.sql", "takes": "k text, n integer, after_on date DEFAULT NULL::date, after uuid DEFAULT NULL::uuid", "gives": "TABLE(node uuid, used_on date, stale_since timestamp with time zone)", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "olga", "call": ["Card", 10, null, null], "gives": []},
+    {"as": "anna", "call": ["Card", 10, null, null], "refuses": "42501"}
+  ]},
   "core_checked": {"file": "records/life.sql", "takes": "n uuid", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": ["$plan"], "gives": null},
     {"as": "eve", "call": ["$plan"], "refuses": "42501"}

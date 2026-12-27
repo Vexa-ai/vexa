@@ -129,12 +129,12 @@ CREATE FUNCTION core_life_count_check() RETURNS bigint LANGUAGE sql STABLE SET s
   SELECT count(*) FROM kept k FULL JOIN seen s ON s.kind = k.kind AND s.state = k.state WHERE k.n IS DISTINCT FROM s.n
 $$;
 
--- ---- The report: names of kinds and numbers, no id and no text of a record. Records are exact once both fills are done; made_7d counts the days the counts have kept, at most seven. The deltas after the last fold
+-- ---- The report: names of kinds and numbers, no id and no text of a record; stale records apart from live ones. Records are exact once both fills are done; made_7d counts the days the counts have kept, at most seven. The deltas after the last fold
 -- are read by their key. Tables come from the statistics: estimates.
-CREATE FUNCTION core_report.life_report() RETURNS TABLE (kind text, live bigint, ended bigint, made_7d bigint, exact boolean)
+CREATE FUNCTION core_report.life_report() RETURNS TABLE (kind text, live bigint, ended bigint, made_7d bigint, exact boolean, stale bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT x.kind, sum(x.n) FILTER (WHERE x.state = 1)::bigint, sum(x.n) FILTER (WHERE x.state = 4)::bigint,
-         sum(x.made)::bigint, public.core_life_exact()
+         sum(x.made)::bigint, public.core_life_exact(), sum(x.n) FILTER (WHERE x.state = 2)::bigint
     FROM (SELECT c.kind, c.state, c.n, 0 AS made FROM public.life_count c
           UNION ALL SELECT d.kind, d.state, d.d, CASE WHEN d.day > current_date - 7 THEN d.made ELSE 0 END FROM public.life_delta d
            WHERE d.id > coalesce((SELECT (s.value->>'upto')::bigint FROM public.core_setting s WHERE s.key = 'life_count_folded'), 0)

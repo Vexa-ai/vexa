@@ -236,11 +236,11 @@ BEGIN
 END$$;
 
 -- ---- The tables against their history. When a live record became live again is not in the history: state_at is compared for an end
--- only. A record the fill has not reached has no rows yet, and that is no fault; a row whose record is gone always is.
+-- only. A stale record (2, records/used.sql) is live as far as its history goes. A record the fill has not reached has no rows yet, and that is no fault; a row whose record is gone always is.
 CREATE FUNCTION core_node_now_diff() RETURNS TABLE (node uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(r.node, w.node), CASE WHEN w.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'no such record' ELSE 'differs' END
     FROM public.core_node_now_rebuilt() r FULL JOIN public.node_now w ON w.node = r.node
-   WHERE (w.node, w.kind, w.state, CASE WHEN w.state = 4 THEN w.state_at END, w.first_by, w.edits, w.was_permission)
+   WHERE (w.node, w.kind, CASE WHEN w.state = 2 THEN 1 ELSE w.state END, CASE WHEN w.state = 4 THEN w.state_at END, w.first_by, w.edits, w.was_permission)
          IS DISTINCT FROM (r.node, r.kind, r.state, CASE WHEN r.state = 4 THEN r.state_at END, r.first_by, r.edits, r.was_permission)
 $$;
 CREATE FUNCTION core_node_now_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -265,7 +265,8 @@ BEGIN
   DELETE FROM public.node_now w WHERE w.node = ANY (ids) AND NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = w.node);
   INSERT INTO public.node_now AS w (node, kind, state, state_at, first_by, edits, was_permission)
     SELECT r.* FROM public.core_node_now_rebuilt(ids) r
-    ON CONFLICT (node) DO UPDATE SET kind = EXCLUDED.kind, state = EXCLUDED.state, state_at = EXCLUDED.state_at, first_by = EXCLUDED.first_by,
+    ON CONFLICT (node) DO UPDATE SET kind = EXCLUDED.kind,
+                                     state = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN 2 ELSE EXCLUDED.state END, state_at = EXCLUDED.state_at, first_by = EXCLUDED.first_by,
                                      edits = EXCLUDED.edits, was_permission = EXCLUDED.was_permission;
   DELETE FROM public.node_hand h WHERE h.node = ANY (ids);
   INSERT INTO public.node_hand SELECT r.* FROM public.core_node_hand_rebuilt(ids) r WHERE EXISTS (SELECT 1 FROM public.node x WHERE x.id = r.node);

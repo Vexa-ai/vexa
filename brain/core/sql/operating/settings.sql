@@ -9,6 +9,8 @@
 --   write_rules_enforce   the classes of session whose declared write rules decide (access/rules.sql)
 --   one_setup             a release of a package in force keeps its Setup and files only what is new to it (packages/apply.sql); off: each version a Setup
 --   fills_on              the fills of older records into the new tables run (records/fill-may.sql); off: none runs, none ends
+--   life_used             openings of records are counted as uses, and kinds whose Type states stale_days may be marked stale
+--                         (records/used.sql); off: neither
 -- The table keeps only what somebody set; a key that is not listed in core_setting_defaults is not a setting.
 SET ROLE core_owner;
 
@@ -26,7 +28,8 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('fills_on', 'false'::jsonb),
     ('answers_keep_days', 'null'::jsonb),
     ('meters_keep_days', 'null'::jsonb),
-    ('write_rules_enforce', '[]'::jsonb) $$;
+    ('write_rules_enforce', '[]'::jsonb),
+    ('life_used', 'false'::jsonb) $$;
 
 -- every core setting: (key, value set, default)
 CREATE FUNCTION core_settings() RETURNS TABLE (key text, value jsonb, fallback jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -83,7 +86,8 @@ BEGIN
     END IF;
   ELSIF k = 'one_setup' THEN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'one_setup is true or false' USING ERRCODE = '22023'; END IF;
-  ELSIF k = 'runs_keep_days' THEN
+  ELSIF k = 'life_used' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'life_used is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k IN ('runs_keep_days', 'answers_keep_days', 'meters_keep_days') THEN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
       RAISE EXCEPTION '% is a whole number of days from 1 to 9999, or null', k USING ERRCODE = '22023';
