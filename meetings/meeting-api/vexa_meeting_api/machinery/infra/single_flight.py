@@ -17,16 +17,18 @@ log = logging.getLogger("meeting_api.sweeps.single_flight")
 #: single-argument keyspace, so no loop's key can equal one of theirs.
 SWEEP_LOCK_CLASSID = 0x53575000  # below 2**31, so a key is a positive bigint
 
-#: How long one ask of the lock connection may take, and one loop may wait for its ask. Every loop of the
-#: process stands behind this one connection, so one that neither answers nor breaks must not hold them.
-ASK_SEC = 5.0
+#: How long one ask of the lock connection may take before the connection is dropped, and how long a loop waits for
+#: its turn to ask before it skips the tick. Every loop of the process stands behind this one connection, so one that
+#: neither answers nor breaks must not hold them. Well over the answer of a slow database: dropping the connection
+#: gives up every lock of the process, and another replica then starts the same loops beside the bodies under way.
+ASK_SEC = 20.0
 #: How long the end of a connection may take that no longer answers.
 DROP_SEC = 3.0
 #: The server's side of the same silence. It keeps the locks of a client that vanished without a goodbye until its
 #: own TCP finds out, two hours by the usual settings, and no replica runs those loops meanwhile. So the lock
 #: connection has the server look after 10 idle seconds, and give up after 3 unanswered looks or 20 seconds.
-SERVER_LOOKS = ("SET tcp_keepalives_idle = 10", "SET tcp_keepalives_interval = 5", "SET tcp_keepalives_count = 3",
-                "SET tcp_user_timeout = 20000")
+SERVER_LOOKS = ("SELECT set_config('tcp_keepalives_idle', '10', false), set_config('tcp_keepalives_interval', '5', false), "
+                "set_config('tcp_keepalives_count', '3', false), set_config('tcp_user_timeout', '20000', false)")
 
 
 def sweep_lock_key(loop_name: str) -> int:
@@ -94,9 +96,10 @@ class PgAdvisoryLock:
     The connection is in autocommit, idle outside any transaction: ``CREATE INDEX CONCURRENTLY`` waits for
     every older transaction, and a held guard must not be what it waits for.
 
-    When it breaks, or does not answer within ``ask_sec``, it is dropped for good: the loops that asked skip
-    that tick, and the next ask opens another. Its locks are lost with it: bodies under way finish, and another
-    replica may run the same loops beside them.
+    When it breaks, or one ask of it takes longer than ``ask_sec``, it is dropped for good: that loop skips its
+    tick, and the next ask opens another. Its locks are lost with it: bodies under way finish, and another replica
+    may run the same loops beside them. A loop whose turn does not come within ``ask_sec`` skips its tick too, but
+    drops nothing: many slow answers are not a silent connection.
     """
 
     def __init__(self, session_factory, *, ask_sec: float = ASK_SEC):
@@ -108,17 +111,21 @@ class PgAdvisoryLock:
 
     async def try_lock(self, key: int) -> bool:
         """Whether the lock was taken. When the ask fails or takes too long, the connection is invalidated, not
-        given back to the pool: the server may have taken the lock before the answer was lost. The limit counts the
-        wait behind other loops too, so all that stand behind a silent connection skip the same tick."""
-        async with asyncio.timeout(self._ask_sec), self._turn:
+        given back to the pool: the server may have taken the lock before the answer was lost."""
+        async with asyncio.timeout(self._ask_sec):
+            await self._turn.acquire()
+        try:
             if key in self._held:
                 return False
             if self._conn is None:
-                self._conn = await self._open()
+                async with asyncio.timeout(self._ask_sec):
+                    self._conn = await self._open()
             got = await self._ask("SELECT pg_try_advisory_lock(cast(:key as bigint))", key)
             if got:
                 self._held.add(key)
             return bool(got)
+        finally:
+            self._turn.release()
 
     async def unlock(self, key: int) -> None:
         """Release. When that fails the connection is invalidated, not given back to the pool: it still holds
@@ -128,8 +135,7 @@ class PgAdvisoryLock:
                 return
             self._held.discard(key)
             try:
-                async with asyncio.timeout(self._ask_sec):
-                    await self._ask("SELECT pg_advisory_unlock(cast(:key as bigint))", key)
+                await self._ask("SELECT pg_advisory_unlock(cast(:key as bigint))", key)
             except Exception:
                 log.warning("advisory unlock failed for key %s; the loops' lock connection is dropped", key,
                             exc_info=True)
@@ -145,8 +151,7 @@ class PgAdvisoryLock:
         conn = await self._engine.connect()
         try:
             await conn.execution_options(isolation_level="AUTOCOMMIT")
-            for look in SERVER_LOOKS:
-                await conn.execute(text(look))
+            await conn.execute(text(SERVER_LOOKS))
         except BaseException:
             await _drop(conn)
             raise
@@ -156,7 +161,8 @@ class PgAdvisoryLock:
         from sqlalchemy import bindparam, text
 
         try:
-            return (await self._conn.execute(text(statement).bindparams(bindparam("key", key)))).scalar()
+            async with asyncio.timeout(self._ask_sec):
+                return (await self._conn.execute(text(statement).bindparams(bindparam("key", key)))).scalar()
         except BaseException:
             await self._forget()
             raise

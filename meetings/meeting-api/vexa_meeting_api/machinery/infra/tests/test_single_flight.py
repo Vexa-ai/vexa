@@ -490,10 +490,10 @@ async def test_when_the_lock_connection_breaks_the_other_replica_takes_the_loops
 
 class _Wire:
     """A TCP proxy to the test's Postgres. ``silence()``: the open connections stay open and carry nothing more,
-    as when packets are dropped; new ones work."""
+    as when packets are dropped; new ones work. ``slow``: the seconds each message to the server is held up."""
 
     def __init__(self, host: str, port: int):
-        self._to, self._pipes = (host, port), []
+        self._to, self._pipes, self.slow = (host, port), [], 0.0
 
     async def __aenter__(self):
         self._server = await asyncio.start_server(self._accept, "127.0.0.1", 0)
@@ -515,9 +515,11 @@ class _Wire:
         for source, sink in ((reader, up_writer), (up_reader, writer)):
             self._pipes.append((asyncio.create_task(self._carry(source, sink)), sink))
 
-    @staticmethod
-    async def _carry(source, sink):
+    async def _carry(self, source, sink):
+        asks = sink.get_extra_info("peername")[1] == self._to[1]
         while data := await source.read(65536):
+            if asks and self.slow:
+                await asyncio.sleep(self.slow)
             sink.write(data)
             await sink.drain()
         sink.close()
@@ -528,8 +530,8 @@ class _Wire:
     reason="needs a real Postgres; set MEETING_API_TEST_DATABASE_URL to run",
 )
 async def test_a_silent_lock_connection_holds_the_loops_for_one_ask_only():
-    """The connection neither answers nor breaks. Fifteen loops stand behind it: all skip one tick together, and
-    the next tick runs on a new connection."""
+    """The connection neither answers nor breaks. Fifteen loops stand behind it: all skip one tick, and the next
+    tick runs on a new connection."""
     import time
 
     from sqlalchemy.engine import make_url
@@ -556,3 +558,59 @@ async def test_a_silent_lock_connection_holds_the_loops_for_one_ask_only():
         finally:
             await asyncio.wait_for(lock.close(), 5)
             await engine.dispose()
+
+
+@pytest.mark.skipif(
+    not os.getenv("MEETING_API_TEST_DATABASE_URL"),
+    reason="needs a real Postgres; set MEETING_API_TEST_DATABASE_URL to run",
+)
+async def test_a_slow_database_loses_no_lock_and_doubles_no_pass():
+    """Two replicas, fifteen loops each, and a database whose answers are slow, so the queue for the lock
+    connection is longer than the limit of one ask. A loop may skip a tick; no connection is dropped, and no
+    loop runs on both replicas at once."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from vexa_meeting_api.machinery.infra.single_flight import PgAdvisoryLock
+
+    url = make_url(os.environ["MEETING_API_TEST_DATABASE_URL"])
+    async with _Wire(url.host, url.port or 5432) as wire:
+        engines = [create_async_engine(url.set(host="127.0.0.1", port=wire.port)) for _ in range(2)]
+        locks = [PgAdvisoryLock(async_sessionmaker(engine), ask_sec=0.6) for engine in engines]
+        running, passes, doubled = {}, 0, 0
+
+        async def replica(lock, loop):
+            async def body():
+                nonlocal passes, doubled
+                doubled += running.get(loop, 0)
+                running[loop] = running.get(loop, 0) + 1
+                await asyncio.sleep(1.0)
+                running[loop] -= 1
+                passes += 1
+
+            while True:
+                try:
+                    await run_single_flight(lock, sweep_lock_key(f"slow-{loop}-{os.getpid()}"), body)
+                except TimeoutError:
+                    pass
+                await asyncio.sleep(0.05)
+
+        tasks = []
+        try:
+            for lock in locks:
+                assert await lock.try_lock(1) is (lock is locks[0])
+            opened = [lock._conn for lock in locks]
+            wire.slow = 0.1
+            tasks = [asyncio.create_task(replica(lock, loop)) for lock in locks for loop in range(15)]
+            await asyncio.sleep(8)
+            assert [lock._conn for lock in locks] == opened, "a slow answer dropped a healthy connection"
+            assert doubled == 0
+            assert passes > 0
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            wire.slow = 0.0
+            for lock, engine in zip(locks, engines):
+                await lock.close()
+                await engine.dispose()
