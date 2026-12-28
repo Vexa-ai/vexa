@@ -13,12 +13,15 @@ from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
 
+def own_id(me): return keys.key_id(keys.OPERATOR, "node-budget:" + me)   # the person's node of limits, in the operator's keys
+
+
 def connector_record(c, me, filed):
     """every filing connector_files let through leaves a fact (source "connector") on the person's Budget node, written as the
     operator in this same transaction, as budget's meter is: what was filed into what, and that it came by a connector token
     (the core's own link record says who and when, not by what). The caller is set back"""
     if not filed: return
-    bid = keys.key_id(keys.OPERATOR, "node-budget:" + me)
+    bid = own_id(me)
     transaction.act_as(c, keys.OPERATOR)
     for s, d in filed:
         c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'connector')", (bid, json.dumps({"filed": s, "into": d, "by": me, "via": "connector"})))
@@ -42,8 +45,31 @@ def budget(c, caller, ops, out):
     cnt = bool((cfg or {}).get("count_only"))
     if opn and not needs_above.admit.writes_ok(cfg, str(caller), len(ops), cnt): raise errors.Fail(429, "too many writes this minute", reason="limit")
     lims = (COUNT_ONLY, COUNT_ONLY) if cnt else (cfg["open_nodes"], cfg["writes_day"]) if cfg else (None, None)
-    has = c.execute("SELECT core_budget_spend(%s, %s, %s, %s, %s)", (n, len(ops), opn) + lims).fetchone()[0]
+    spend = "SELECT core_budget_spend(%s, %s, %s, %s, %s)"
+    has = c.execute(spend, (n, len(ops), opn) + lims).fetchone()[0]
+    if not has and opn and counter_again(c, str(caller), cfg, spend): has = c.execute(spend, (n, len(ops), opn) + lims).fetchone()[0]
     if not has and opn: raise errors.Fail(403, "no node budget for this account; sign in again", reason="not_allowed")
+
+
+def counter_again(c, me, cfg, spend):
+    """an open person whose counter "nodes" (the key spend reads) is missing while its node is there (a base filled without them) gets the counter made again,
+    in this write's own transaction, so the write goes on: by the operator, from the newest "nodes" limit fact on the node, else the
+    limit sign-in gives (cfg open_nodes), written as sign-in writes it (work/limits.sql fact_meter turns it into the counter). Once: one
+    person at a time (a lock in this transaction), and the counter is looked for again under the lock (spend with nothing to spend), so
+    one that is there is left as it is. No such node: nothing written, False. The caller is set back"""
+    bid = own_id(me)
+    c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("meter-again:" + bid,))
+    if c.execute(spend, (0, 0, False, None, None)).fetchone()[0]: return True
+    transaction.act_as(c, keys.OPERATOR)
+    try:
+        if not c.execute("SELECT 1 FROM node WHERE id = %s", (bid,)).fetchone(): return False
+        got = c.execute("SELECT f.body->'limit' FROM fact f WHERE f.node = %s AND f.body->>'meter' = 'nodes' AND f.body ? 'limit' "
+                        "ORDER BY f.id DESC LIMIT 1", (bid,)).fetchone()
+        lim = got[0] if got and isinstance(got[0], int) and not isinstance(got[0], bool) and got[0] >= 0 else cfg["open_nodes"]
+        c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')",
+                  (bid, json.dumps({"meter": "nodes", "limit": lim, "again": "counter missing"})))
+        return True
+    finally: transaction.act_as(c, me)
 
 
 FILED = object()   # refs: the filings open_guard let through for connector_files, read by connector_record

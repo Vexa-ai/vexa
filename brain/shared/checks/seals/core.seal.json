@@ -65,7 +65,7 @@
   "core/api/language/when_written.py": "266c5ce173ff50862bf6735756ebd67c064de604819159eaab3454395778bb35",
   "core/api/limits/README.md": "4527fd02a9a6610e3a29dbb420d5fb1bb60395b8dc6b000774e8b29c073acafd",
   "core/api/limits/__init__.py": "6f6781bb149dea73fe9d0f81b6a12d2665cdb82b65d1dd17c667cb9ab787fb53",
-  "core/api/limits/budget.py": "0fc9a6b224a52166478dc2d22e1c25274706bfef0a7986ca4db2042c26631f26",
+  "core/api/limits/budget.py": "3d40fc676e662d5513af4dffac7feab32d0c731addeee4051b2ffa5e90da1df0",
   "core/api/limits/limit_rules.py": "ce3378efd363816949ff9fbbc689421666eba3680097c8c0b1066704aa80e26c",
   "core/api/limits/limits.py": "d1e4b0b56c29f7c29bc8da87cbc9626f317d70704927e29b731e028d2af2ae18",
   "core/api/limits/write_rules.py": "212f3c63e9bf54ee7af8ffb8c01ce28eebae778c3eaf569ecd9af6a433f2a8ae",
