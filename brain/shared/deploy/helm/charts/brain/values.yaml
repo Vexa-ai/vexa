@@ -149,6 +149,8 @@ broker:
   e2e: {namespace: "", apiServer: [], expirySeconds: 3600, owner: "", connection: ""}
 migrate:
   enabled: true             # false: no migrate Job (no hook, no admin DSN in the namespace); migrate runs once outside the chart
+                            # it writes to the server secrets.migrateDsn names, not to appDsn's: a release that moves the Brain to
+                            # another database server names both anew, or runs with migrate and verify off
   appRole: core_app
   hook: true                # true: a pre-install and pre-upgrade hook, the database must exist already. false: the first install is a Job of the
                             # release itself, tried again until a database the same release makes answers; upgrades stay a hook. Only where
@@ -161,11 +163,12 @@ migrate:
   bootstrapFixture: false   # STAND ONLY, instead of firstOperatorEmail: load shared/stand/fixtures/core-company on a fresh install (its root is the admin)
   resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
 verify:
-  enabled: true             # false: no verify CronJob (it runs on secrets.verifyDsn, else on the migrate DSN)
+  enabled: true             # false: no verify CronJob (it runs on secrets.verifyDsn, else on the migrate DSN, never on appDsn)
   schedule: "*/30 * * * *"
   resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
 placement:                # the nodes that may run the pods with a connection to the database: brain-api, the pooler, migrate, verify
-  nodes: []               # their names (kubernetes.io/hostname), for a database server that lets in named addresses only; empty: any node
+  nodes: []               # their names (kubernetes.io/hostname), for a database server that lets in named addresses only; empty: any node,
+                          # right where the server lets in every node of the cluster (a provider that keeps its allow list so)
 # brain-pooler (templates/pooler.yaml): PgBouncer in transaction mode between brain-api and the database. Off by default.
 # apiVia (one step per install): direct = the pooler runs, brain-api still direct; pooler = brain-api uses authSecret's dsn (host
 # <fullname>-pooler, the same core_app login) and apiPool, verifies the pooler (verify-full, authSecret's CA), its direct egress kept
