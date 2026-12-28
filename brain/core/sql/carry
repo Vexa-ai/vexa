@@ -194,7 +194,7 @@ into -c "SET ROLE core_owner; DROP SCHEMA IF EXISTS carry_from CASCADE; CREATE S
   CREATE UNLOGGED TABLE carry_from.held (id bigint);       CREATE UNLOGGED TABLE carry_from.kept_place (since timestamptz, lo numeric, after bigint);
   CREATE UNLOGGED TABLE carry_from.ran (id bigint);
   CREATE UNLOGGED TABLE carry_from.kept_said (node uuid, kind text); CREATE UNLOGGED TABLE carry_from.declared (kname text);
-  CREATE UNLOGGED TABLE carry_from.named (id uuid);
+  CREATE UNLOGGED TABLE carry_from.table_names (id uuid);
   CREATE UNLOGGED TABLE carry_from.c (node uuid, holder uuid)" >/dev/null || stop lists
 pieces node "SELECT n.id, n.seq, n.by, b.j->>'kind', CASE WHEN b.j->>'kind' IN ('Setup', 'Automation') THEN b.j->>'name' END, b.j->>'automation',
                b.j->>'slot', b.j->>'package', b.j->>'release'
@@ -223,7 +223,7 @@ for small in "landed|SELECT setup FROM public.landed" \
                           FROM public.run_kept WHERE slot = 'stream_place'
                            AND by = coalesce(public.core_worker(), public.core_key_id_of(public.core_operator(), 'core:worker')) ORDER BY id DESC LIMIT 1" \
              "kept_said|SELECT DISTINCT node, body->>'kind' FROM public.run_kept" \
-             "named|SELECT automation FROM public.run_due UNION SELECT setup FROM public.landed_kind" \
+             "table_names|SELECT automation FROM public.run_due UNION SELECT setup FROM public.landed_kind" \
              "declared|SELECT DISTINCT kname FROM public.landed_kind WHERE kname ~ '^[A-Za-z][A-Za-z0-9_]{0,60}\$'"; do
     from -c "SET ROLE core_owner" -c "COPY (${small#*|}) TO STDOUT" | into -c "SET ROLE core_owner" -c "COPY carry_from.${small%%|*} FROM STDIN" >/dev/null ||
         stop older_list "${small%%|*}"

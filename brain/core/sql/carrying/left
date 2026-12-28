@@ -51,7 +51,7 @@ CREATE TABLE carry_from.slot AS
 
 -- versions
 \echo 'step:versions' 0
-CREATE TABLE carry_from.tied AS SELECT DISTINCT dst AS id FROM carry_from.l WHERE kind NOT IN (1, 2, 3, 5, 110) UNION SELECT id FROM carry_from.named;
+CREATE TABLE carry_from.tied AS SELECT DISTINCT dst AS id FROM carry_from.l WHERE kind NOT IN (1, 2, 3, 5, 110) UNION SELECT id FROM carry_from.table_names;
 ANALYZE carry_from.tied;
 INSERT INTO carry_from.left_node
   SELECT s.id, 'versions' FROM (
