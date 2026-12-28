@@ -35,6 +35,9 @@ securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGro
 {{- end -}}
 {{- define "brain.podRest" -}}
 automountServiceAccountToken: false   # no pod of the core talks to the Kubernetes API
+{{- with .Values.placement.nodes }}
+affinity: {nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: {nodeSelectorTerms: [{matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: {{ toJson . }}}]}]}}}
+{{- end }}
 {{- with .Values.image.pullSecrets }}
 imagePullSecrets:
 {{- range . }}

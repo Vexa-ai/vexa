@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import unittest
 
 CHART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "helm", "charts", "brain")
@@ -25,12 +26,12 @@ GATEWAY = {
     "broker.internalGateway.podLabels.app": "gateway", "broker.internalGateway.podPort": "8056"}
 
 
-def render(*layers, upgrade=False, only=None):
+def render(*layers, upgrade=False, only=None, files=()):
     """(what helm printed, whether it rendered)"""
     values = {k: v for layer in layers for k, v in layer.items()}     # a later layer wins; None leaves the value unset
     sets = [x for k, v in values.items() if v is not None for x in
             (("--set-json", "%s=%s" % (k, json.dumps(v))) if v.startswith("{") else ("--set", "%s=%s" % (k, v.replace(",", "\\,"))))]
-    done = subprocess.run(["helm", "template", "brain", CHART, *sets, *(["--is-upgrade"] if upgrade else []),
+    done = subprocess.run(["helm", "template", "brain", CHART, *[x for f in files for x in ("-f", f)], *sets, *(["--is-upgrade"] if upgrade else []),
                            *(["--show-only", "templates/" + only] if only else [])], capture_output=True, text=True)
     return done.stdout + done.stderr, done.returncode == 0
 
@@ -358,6 +359,30 @@ class StepUp(unittest.TestCase):
             out, ok = render(BASE, BROKER, {"googleSignin.stepUp[0]": named}, only="api.yaml")
             self.assertFalse(ok, named)
             self.assertIn("googleSignin.stepUp", out)
+
+
+class SessionLife(unittest.TestCase):
+    def test_the_seconds_are_written_in_digits(self):       # the core reads digits alone; a file's number reaches the chart as a float
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml") as f:
+            f.write("googleSignin: {sessionSeconds: 2592000}\n")
+            f.flush()
+            for layers in ((BASE, BROKER), (BASE, BROKER, {"googleSignin.sessionSeconds": None})):
+                out, ok = render(*layers, only="api.yaml", files=(f.name,))
+                self.assertTrue(ok, out)
+                self.assertIn('BRAIN_SESSION_SECONDS, value: "2592000"', out)
+
+
+class Placement(unittest.TestCase):
+    def test_any_node_by_default(self):
+        out, ok = render(BASE, BROKER)
+        self.assertTrue(ok, out)
+        self.assertNotIn("nodeAffinity", out)
+
+    def test_named_nodes_hold_the_pods_that_reach_the_database_alone(self):
+        for template, held in (("api.yaml", 1), ("migrate.yaml", 1), ("broker.yaml", 0)):
+            out, ok = render(BASE, BROKER, {"placement.nodes[0]": "one", "placement.nodes[1]": "two"}, only=template)
+            self.assertTrue(ok, out)
+            self.assertEqual(out.count('values: ["one","two"]'), held, template)
 
 
 if __name__ == "__main__":
