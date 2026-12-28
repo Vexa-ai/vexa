@@ -16,7 +16,9 @@ import {
 } from '@vexa/transcribe-whisper';
 import { TrackNamer } from '../naming/index.js';
 import type { TransportEvent } from '../turns/index.js';
-import { PROVISIONAL_SPEAKER, SILENCE_RMS, teamsWindowHallucinationRule } from '../transcriber/index.js';
+import { PROVISIONAL_SPEAKER } from '../transcriber/settings.js';
+import { SILENCE_RMS } from '../transcriber/missed-edge.js';
+import { teamsWindowHallucinationRule } from '../transcriber/hallucination-gate.js';
 import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
 import { OwnershipLog, type CsrcOwnershipInterval, type OwnershipMisfit } from './ownership.js';

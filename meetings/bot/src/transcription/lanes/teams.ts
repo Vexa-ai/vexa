@@ -2,7 +2,7 @@
  * The Teams lane: one mixed stream, split into per-speaker channels by the RTP contributing source each stretch of
  * audio carries, then transcribed like per-channel audio.
  */
-import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
+import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline/teams-csrc';
 import { hotLaunch } from '../../hot/env.js';
 import { orderedPairFromEnv } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';

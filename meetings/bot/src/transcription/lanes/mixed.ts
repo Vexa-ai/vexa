@@ -6,12 +6,12 @@
  * It waits for proof on a live call that a remote track stays one participant's. Until then overlapping
  * speech and speaker names on Jitsi are expected to be weaker than they could be; this is not measured.
  */
-import {
+import type {
   ChunkedTranscriber,
-  type ChunkSegment,
-  type ChunkedTranscriberCallbacks,
-  type HintKind,
-  type TurnSourceObservation,
+  ChunkSegment,
+  ChunkedTranscriberCallbacks,
+  HintKind,
+  TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 import { mixedLevels } from '../audio-levels.js';
@@ -45,7 +45,10 @@ export function createMixedBotPipeline(
   hintKind: HintKind,
   language: () => string | undefined,
   onError?: (e: unknown) => void,
-  createTranscriber: MixedTranscriberFactory = (cb) => ChunkedTranscriber.create(cb),
+  createTranscriber: MixedTranscriberFactory = async (cb) => {
+    const { ChunkedTranscriber } = await import('@vexa/mixed-pipeline');
+    return ChunkedTranscriber.create(cb);
+  },
   onObservation?: (source: string, obs: Record<string, unknown>, tMs?: number) => void,
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,

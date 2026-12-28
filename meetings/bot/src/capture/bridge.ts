@@ -7,7 +7,7 @@
  */
 import type { Page } from '@vexa/remote-browser';
 import { askFrame, framesOf, talkTileNameSelector, talkTileSelector } from '@vexa/join';
-import { normalizeNameForIdentity } from '@vexa/mixed-pipeline';
+import { normalizeNameForIdentity } from '@vexa/mixed-pipeline/naming';
 import { isMixedLanePlatform, isPerTrackLanePlatform, readsChatFirst, type Invocation } from '../config/index.js';
 import type { BotPipeline } from '../transcription/index.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';
