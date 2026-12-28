@@ -20,18 +20,16 @@ import time
 import urllib.parse
 import uuid
 
-from core.api.request import transaction
 from core.api.signin import admit
 from core.api.signin import config
 from core.api.signin import new_account
 from core.api.signin import round_trip
 from core.api.signin import sealed_values
 from core.api.signin import session
+from core.api.signin import session as used_once
 
 LINK_SECONDS = 600
 PATH = "/api/auth/link"
-SOURCE = "signin"
-USED = "SELECT 1 FROM fact WHERE node = %s AND source = %s AND body->>'kind' = 'signin-link-used' AND body->>'j' = %s"
 
 
 def k_link(cfg): return hmac.new(cfg["k_session"], b"signin-link/v1", hashlib.sha256).digest()
@@ -82,7 +80,7 @@ def redeem(cfg, h, q):
     person = link_person(op, t["e"])
     if person == op: return h.send(403, {"error": "not a sign-in link of this site"}, headers=headers())
     if h.command == "GET":
-        if used(person, t): return gone()
+        if used(t): return gone()
         body = PAGE % re.sub(r"[^A-Za-z0-9@._+-]", "", t["e"])
         # Referrer-Policy same-origin, not OWN's no-referrer: under no-referrer a browser sends "Origin: null" on this form's own
         # post, and same_site_write refuses it. The link still goes to no other site
@@ -92,33 +90,29 @@ def redeem(cfg, h, q):
         return h.send(403, {"error": "the account of this address was deleted; it does not sign in by link again"}, headers=headers())
     new = new_account.new_person(person)
     if not new_account.own_nodes(person): return h.send(503, {"error": "busy, retry"}, headers=headers())
-    try: taken = use(person, t)
+    try: taken = use(t)
     except Exception: return h.send(503, {"error": "busy, retry"}, headers=headers())
     if taken: return gone()
     new_account.account_nodes(person)                                    # what a new account gets; never refuses
     if new: new_account.profile(person, {"name": t["e"]})
     now = int(time.time())
-    sess = sealed_values.seal(cfg["k_session"], {"g": cfg["gen"], "p": person, "e": t["e"], "hd": "", "m": "a", "lk": 1,
+    sess = sealed_values.seal(cfg["k_session"], {"g": cfg["gen"], "p": person, "e": t["e"], "hd": "", "m": "a", "lk": 1, "a": now,
                                                  "x": now + cfg["seconds"], "s": secrets.token_urlsafe(16)})
     print(json.dumps({"signin": "link", "person": person}), flush=True)   # never the link itself: it is a credential until used
     return h.send(303, raw=b"", ctype="text/plain", headers=headers() + [("Location", cfg["origin"] + config.LANDING),
                   round_trip.cookie(cfg, cfg["session_cookie"], sess, cfg["seconds"], "Strict")])
 
 
-def used(person, t):
-    try:
-        with transaction.tx(person) as c: return c.execute(USED, (person, SOURCE, t["j"])).fetchone() is not None
-    except Exception: return False
+def used(t):
+    """the link was used already (the page before its use says so)"""
+    return bool(used_once.seen("signin-link", t["j"]))
 
 
-def use(person, t):
-    """one use across replicas: checked and written in one transaction under the link's lock -> True when it was used before"""
-    with transaction.tx(person) as c:
-        c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("signin-link:" + t["j"],))
-        if c.execute(USED, (person, SOURCE, t["j"])).fetchone(): return True
-        c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)",
-                  (person, json.dumps({"kind": "signin-link-used", "j": t["j"]}), SOURCE))
-    return False
+def use(t):
+    """one use across replicas (session.py) -> True when it was used before. The database away: raises, and the door answers busy"""
+    fresh = used_once.use("signin-link", t["j"], t["x"])
+    if fresh is None: raise RuntimeError("what is used once cannot be told")
+    return not fresh
 
 
 def live(cfg, s, op):

@@ -5,7 +5,7 @@ import psycopg
 import re
 
 from core.api.language import when
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import find
 from core.api.records import kinds
 from core.api.request import errors
@@ -180,8 +180,7 @@ def sum_(caller, q):
     with transaction.tx(caller) as c:
         r = c.execute("SELECT total::text, counted, skipped FROM core_sum(%s, %s::smallint, %s, %s, %s, %s)", (n, k, d == "out", f, grp, of)).fetchone()
     if r is None: raise errors.Fail(404, "not found", id=n)
-    t = r[0].rstrip("0").rstrip(".") if "." in r[0] else r[0]     # numeric as text: a whole sum is an int, any other stays exact as text
-    ans = {"node": n, "kind": kinds.KIND_NAMES.get(k, k), "dir": d, "field": f, "group": grp, "sum": int(t) if re.fullmatch(r"-?\d+", t) else t,
+    ans = {"node": n, "kind": kinds.KIND_NAMES.get(k, k), "dir": d, "field": f, "group": grp, "sum": tally_number(r[0]),
            "counted": r[1], "skipped": r[2]}
     if of is not None: ans["of"] = of
     return ans

@@ -35,13 +35,13 @@ from core.api.connections import calls
 from core.api.connections import grants
 from core.api.connections import hooks
 from core.api.connections import own_services
-from core.api.connections import press
+from core.api.connections import connect_page
 from core.api.connections import reader
-from core.api.connections import server_press
+from core.api.connections import connect_checks
 from core.api.language import check as language_check
 from core.api.language import clock
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.records import nodes
 from core.api.records import settings
 from core.api.records import writers
@@ -53,7 +53,7 @@ from core.api.runs import outcomes
 from core.api.runs import queue
 from core.api.runs import schedules
 from core.api.runs import state
-from core.api.runs import steps
+from core.api.runs import step_kinds
 from core.api.runs import worker
 from core.tests.api.stand_in import library
 from core.tests.api.stand_in import stand_in
@@ -82,7 +82,7 @@ class Fail(Exception):
 class Store:
     """nodes and facts. busy: {node: how many of its next reads are refused for now}; after: {node: so many reads pass first}"""
     def __init__(s):
-        s.n, s.fid, s.busy, s.after, s.done, s.back, s.log = {}, itertools.count(1), {}, {}, [], [], []
+        s.n, s.fid, s.busy, s.after, s.done, s.back, s.log = {}, itertools.count(1), {}, {}, [], [], []; s.left = set()   # nodes whose body find leaves out
         s.add(ME, {"kind": "Identity", "automation": AID}); s.add(SCOPE, {"kind": "Collection"})
         for c in (CARD, OTHER): s.add(c, {"kind": "Card", "name": "x", "account": "x"}, PERSON)
         s.add(HOP, {"kind": "Account", "card": OTHER})
@@ -100,8 +100,8 @@ class Store:
         top = int(q["facts_before"][0]) if "facts_before" in q else None
         x["facts"] = [f for f in reversed(x["facts"]) if (ks is None or f["body"].get("kind") in ks) and (top is None or f["id"] < top)]
         return x
-    def walk(s, caller, q):
-        s.refuse("walk"); return {"results": [{"id": i, "depth": 1} for i in (CARD, OTHER)]}
+    def find(s, caller, q):
+        s.refuse("find"); return {"results": [{"id": i, "left_out": True} if i in s.left else dict(s.n.get(i) or {"id": i}, depth=1) for i in (CARD, OTHER)]}   # a find gives each body it does not leave out
     def write(s, caller, ops, pre=None, post=None):
         out = []
         for o in ops:
@@ -127,9 +127,11 @@ def world(todo, trigger=None, scope=SCOPE, **more):
     """-> (the core, its worker, with one automation loaded)"""
     st = Store()
     st.add(AID, dict({"kind": "Automation", "name": "t", "run_as": ME, "scope": scope, "trigger": trigger or {"on": "change", "kind": "Card"}, "steps": todo}, **more))
-    flow = types.SimpleNamespace(done=lambda c, o: st.done.append((o["item"], o["result"])) or {}, release=lambda c, o: st.back.append(o["item"]) or {"released": True})
-    st.flow, st.fake = flow, types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None),
-                                                   seedkeys=keys, kind_of=lambda k: k, reads=types.SimpleNamespace(walk=st.walk), flow=flow)
+    flow = types.SimpleNamespace(done=lambda c, o: st.done.append((o["item"], o["result"])) or {}, release=lambda c, o: st.back.append(o["item"]) or {"released": True},
+                             kept_at=lambda wid, node, slot: st.refuse(node) or (max(rs, key=lambda f: f["id"]) if slot == "run" and (rs := [f for f in st.n[node]["facts"] if f["body"].get("kind") == "run"]) else None),   # run_kept: the newest run, as busy as its node
+                             newest_of=lambda wid, aid, lim=50: st.refuse(aid) or [{"id": str(f["id"]), "body": {}, "said": f["body"]} for f in reversed(st.n[aid]["facts"]) if f["body"].get("kind") == "run"][:lim])   # the run table (decision 9), as busy as its automation
+    st.flow, st.fake = flow, types.SimpleNamespace(get_node=st.get_node, write=st.write, limit=lambda name: loading.LIMS[name], Fail=Fail, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None),
+                                                   seedkeys=keys, kind_of=lambda k: k, reads=types.SimpleNamespace(find=st.find), flow=flow)
     stand_in(st.fake)
     w = worker.Worker(OP); w.wid, w.since, w.vals = WID, "2026-12-01T00:00:00+00:00", {}
     w.L = types.SimpleNamespace(up=False); w.autos = {AID: dict(st.n[AID], facts=[])}
@@ -143,7 +145,7 @@ def item(st, **inp):
     """a claimed item of the automation"""
     i = u(next(ITEMS))
     body = {"kind": "Work", "automation": AID, "automation_rev": 1, "trigger": "change/1", "input": dict({"node": CARD}, **inp), "depth": 1}
-    st.add(i, body, WID); return {"item": i, "lease": "l", "body": json.dumps(body)}
+    st.add(i, body, WID); return {"item": i, "lease": "l", "until": "2999-01-01T00:00:00+00:00", "by": WID, "at": "2026-12-02T00:00:00Z", "body": json.dumps(body)}
 
 
 BAD = []
@@ -168,7 +170,9 @@ def once(name, todo, busy, after=None, want=1, trigger=None, given=None, **inp):
 
 # before the first step
 once("nothing refused", [NOTE], {})
-once("before: the item", [NOTE], {"item": 2})
+st, w = world([NOTE]); c = item(st); st.busy = {c["item"]: 2}
+with quiet(): w.run_held(c, None)
+check("before: the item comes whole with its claim and is not read again", st.busy[c["item"]] == 2 and [x["state"] for x in st.runs()] == ["done"], (st.busy, st.runs()))
 once("before: the automation", [NOTE], {AID: 2})
 once("before: the identity", [NOTE], {ME: 1})
 once("before: the trigger's node", [NOTE], {CARD: 3})
@@ -205,7 +209,7 @@ check("overload: an item whose own read runs past its bound does not make the ot
       [x["state"] for x in st.runs()] == ["failed"] and getattr(w, "busy_cut_till", 0.0) == 0.0, (st.runs(), getattr(w, "busy_cut_till", None)))
 st, w = world([NOTE]); c = item(st); st.busy = {CARD: 99}; real = st.refuse
 def lost(nid):
-    if st.busy.get(nid): context.LOCAL.kept.lost = True
+    if st.busy.get(nid): context.LOCAL.kept.until = 0   # its lease has run out
     real(nid)
 st.refuse = lost
 with quiet(): w.run_held(c, None)
@@ -251,7 +255,7 @@ check("step: busy past the last pause: failed, and not refused as a node run_as 
 check("step: one automation's step busy past its pauses does not make the other items wait less", getattr(w, "busy_cut_till", 0.0) == 0.0, getattr(w, "busy_cut_till", None))
 check("step: ...and a read refused for now is not called a refused write", st.done[0][1].get("reason") == outcomes.BUSY % 503, st.done)
 st, w = world([SET]); c = item(st); real_step = w.set_field
-def twice(me, nid, *rest): steps.act(me, [{"op": "fact", "node": nid, "body": {"kind": "note", "text": "kept"}, "source": "t"}], None); real_step(me, nid, *rest)
+def twice(me, nid, *rest): step_kinds.act(me, [{"op": "fact", "node": nid, "body": {"kind": "note", "text": "kept"}, "source": "t"}], None); real_step(me, nid, *rest)
 w.set_field = twice; st.busy, st.after = {CARD: 1}, {CARD: 1}
 with quiet(): w.run_held(c, None)
 check("step: one that already wrote is not run again", st.log == [(CARD, "kept")] and [x["state"] for x in st.runs()] == ["failed"], (st.log, st.runs()))
@@ -265,9 +269,9 @@ for name, free_at, want, how in (("55 s", 55, [(CARD, "x")], "done"), ("90 s", 9
         if caller == ME and CLOCK[0] < free_at: CLOCK[0] += 3; raise Fail(503, "another write kept a brain-wide write lock for 3 s: retry", reason="lock_wait")
         return real(caller, ops, pre, post)
     st.fake.write = locked; stand_in(st.fake)
-    was = steps.time; steps.time = types.SimpleNamespace(monotonic=lambda: CLOCK[0], sleep=slept, time=was.time)
+    was = step_kinds.time; step_kinds.time = types.SimpleNamespace(monotonic=lambda: CLOCK[0], sleep=slept, time=was.time)
     with quiet(): w.run_held(c, None)
-    steps.time = was
+    step_kinds.time = was
     check("locks: kept %s: the run is %s, its write made %d time(s), and the item ended once" % (name, how, len(want)),
           st.log == want and [x["state"] for x in st.runs()] == [how] and len(st.done) == 1 and CLOCK[0] < 130, (st.log, st.runs(), st.done, CLOCK))
 st, w = world([NOTE]); c = item(st); tried = []
@@ -279,7 +283,7 @@ with quiet(): w.run_held(c, None)
 check("locks: another refusal for now is not tried again here", len(tried) == 1 and [x["state"] for x in st.runs()] == ["failed"], (tried, st.runs()))
 
 # what reaches outside is sent once
-st, w = world([NOTE]); sent = []; w.check_grant = lambda *a: st.refuse("grant"); w.newest = lambda *a, **k: st.refuse("answered")
+st, w = world([NOTE]); sent = []; w.check_grant = lambda *a: st.refuse("grant"); w.answered = lambda *a, **k: st.refuse("answered")   # was this request mapped before: refused for now once
 send, broker.broker_call = broker.broker_call, lambda req: sent.append(req["request_id"]) or {"status": "ok", "answer": {"n": 1}}
 st.busy = {"grant": 2, CARD: 1, "answered": 1}; i = item(st)["item"]; context.LOCAL.run_as = ME
 fits, language_check.check_request = language_check.check_request, lambda req: None
@@ -326,8 +330,9 @@ def slots(name, busy, trigger=EACH, want=(CARD, OTHER), before=None):
     T[0] = 600.0 * (T[0] // 600 + 1)   # the next case begins with a slot of its own
 
 
-slots("slots: the listing's walk", {"walk": 1})
-slots("slots: a node of the listing", {OTHER: 1})
+slots("slots: the listing's find", {"find": 1})
+def left_out(st, w): st.left = {OTHER}
+slots("slots: a node whose body the find left out, its read refused for now", {OTHER: 1}, before=left_out)
 LEAD = {"every": 600, "for_each": {"kind": "Card", "due": {"field": "when", "lead": {"on": {"copy": "record.of"}, "field": "lead", "default": 0}}}}
 def due(st, w):
     for c in (CARD, OTHER): st.n[c]["body"] = json.dumps({"kind": "Card", "when": int(clock.now()) + 700, "of": SCOPE})
@@ -360,7 +365,7 @@ check("slots: ...and past the last pause the slot goes on without it", sorted(q)
 # the declarations read at a door, or for a consent, while the core is busy
 def busy_decl(): raise Fail(503, "busy, retry", reason="busy")
 st, w = world([NOTE]); st.fake.declared = busy_decl
-for name, door in (("a connect press", press.presses), ("a sensor", hooks.sensors), ("a server press", server_press.server_presses),
+for name, door in (("a connect press", connect_page.presses), ("a sensor", hooks.sensors), ("a server press", connect_checks.server_presses),
                    ("the reader's door", reader.door_settings), ("the owner's own doors", own_services.own_settings)):
     try: door(); got = None
     except Fail as f: got = f.status

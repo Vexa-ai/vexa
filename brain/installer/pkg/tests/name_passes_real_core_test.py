@@ -9,7 +9,7 @@ import unittest
 
 import at_a_group_real_core_test as at_a_group
 from fresh_brain import tool
-from pkg.schema.records import Records
+from pkg.moves.records import Records
 from pkg.send import HttpBrain
 
 THING = """

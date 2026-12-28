@@ -1,5 +1,5 @@
 """What a node read costs when it names a kind the node holds many facts of: its newest 200 are a short walk, newest first, not a read of
-the whole kind (core/sql/reading/one-record.sql). The same node of 40,000 facts as reading/kind_probe.py, which checks the answers
+the whole kind (core/sql/reading/one-record.sql, core_nodes_read). The same node of 40,000 facts as reading/kind_probe.py, which checks the answers
 and the cost of a rare kind."""
 from lib import *
 from kind_node import kind_node, buffers

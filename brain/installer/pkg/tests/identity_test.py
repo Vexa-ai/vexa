@@ -3,10 +3,10 @@ Run: python3 installer/pkg/tests/identity_test.py"""
 import json, os, re, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: F401
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
-from pkg.load import Refused
-from pkg.corepath import packages_root
+from pkg.release import compile_package
+from pkg.read import from_disk
+from pkg.read import Refused
+from pkg import packages_root
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADOPT = "automation-identity:11111111-2222-8333-a444-555555555555"

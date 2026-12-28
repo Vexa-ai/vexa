@@ -16,7 +16,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.records import batch
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.request import errors
 from core.api.request import postgres
 from core.api.runs import loading

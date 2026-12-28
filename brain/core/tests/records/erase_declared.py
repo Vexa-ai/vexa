@@ -23,7 +23,7 @@ H = group(w, P, "P's own")                                                  # a 
 apply_ = lambda who, *rights: w.run(op, "SELECT core_account_rights(%s, %s::jsonb)", (who, J([{"key": "calendar", "rights": rights}])))[0][0]
 marks = lambda col, x: w.one("SELECT count(*) FROM core_declared_right WHERE %s = %%s" % col, (x,))
 
-n = apply_(P, {"group": H, "kind": "see"}) + apply_(Q, {"group": "group:team", "kind": "see"}, {"group": H, "kind": "see"})
+n = apply_(P, {"group": H, "kind": "see"}) + apply_(Q, {"group": TEAM, "kind": "see"}, {"group": H, "kind": "see"})
 C.add("the declarations give three rights, each marked", n == 3 and marks("node", E) == 1 and marks("node", EQ) == 2 and marks("holder", H) == 2, n)
 r, _ = erase(w, P)
 C.add("P is erased", r == "done" and erased(w, P), r)

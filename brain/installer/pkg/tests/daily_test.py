@@ -4,8 +4,8 @@ longest gap between two of them. Its first slot is the next one to come: the cor
 passed before the schedule took this form, while every() runs its present slot at once."""
 import ast, datetime, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import automations as A
-from pkg.load import Refused
+from pkg.words import automation as A
+from pkg.read import Refused
 from pkg.read import core_automations
 
 failed = 0
@@ -58,14 +58,14 @@ why = refused('daily("04:20")', 'steps = [do.set_field(on="record", field="a", v
 check("6 a daily with no for_each that writes is refused as every() is: a missed slot is lost", why is not None and "missed slot" in why, why)
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
-from core.api.language import triggers                                  # noqa: E402
+from core.api.language import when_written                                  # noqa: E402
 day = lambda h, m, d=27: datetime.datetime(2026, 12, d, h, m, tzinfo=datetime.timezone.utc).timestamp()
 installed = day(11, 0)
-newest = triggers.slot({"daily": "04:20", "zone": "UTC"}, installed)
+newest = when_written.slot({"daily": "04:20", "zone": "UTC"}, installed)
 check("7 at 11:00 the newest daily slot is 04:20 of that day, before the install: the core skips it", newest[3] == day(4, 20) < installed, newest)
-first = triggers.slot({"daily": "04:20", "zone": "UTC"}, day(4, 20, 28))
+first = when_written.slot({"daily": "04:20", "zone": "UTC"}, day(4, 20, 28))
 check("7b so the first run is the next 04:20", first[3] == day(4, 20, 28) and first[2] != newest[2], first)
-back = triggers.slot({"every": 86400}, installed)
+back = when_written.slot({"every": 86400}, installed)
 check("8 every(86400) back again: its present slot began at 00:00 and runs at once", back[3] == day(0, 0) and back[3] < installed, back)
 
 sys.exit(1 if failed else 0)

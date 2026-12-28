@@ -1,11 +1,12 @@
 """A Tool, as the core stores it: the record its MCP door offers to agents."""
 import ast
+import types
 
-from pkg.corepath import core_path
+from pkg import core_path
 from pkg.read import Refused
 from .creates import creates_missing_required
-from .names import setup_key, setup_version, snake
-from .part import add, seed
+from .names import setup_key, snake
+from .part import SEEN_BY_ALL, add, add_to_setup, seed
 from .tool import FIELD, OPEN_RECORD_ID, OPEN_RECORD_REV, OWN_KEY, READ_STEPS, checked_set, made_here
 from .written_by import guard_tool, guarded_kinds, install_only_creates
 
@@ -35,11 +36,13 @@ def add_tools(packages, package, parts, kinds=(), more=()):
                         seed_key="tool:%s/%s" % (package.dir, snake(class_name)))
               for class_name, tool in package.tools.items()] + list(more)
     guarded = guarded_kinds(packages, package)
-    for (class_name, tool), body in zip(package.tools.items(), bodies):
+    own = [("%s.%s" % (package.dir, class_name), tool) for class_name, tool in package.tools.items()]
+    moves = [("%s.%s" % (package.dir, body["name"]), moved(body)) for body in more]
+    for (where, tool), body in zip(own + moves, bodies):
         made = [c.get("body") for c in body["calls"] if c.get("op") == "node"]
-        install_only_creates(packages, package, made, "%s.%s" % (package.dir, class_name))
-        guard_tool(guarded, package, tool, body, "%s.%s" % (package.dir, class_name))
-        creates_missing_required(packages, package, made, "%s.%s" % (package.dir, class_name))
+        install_only_creates(packages, package, made, where)
+        guard_tool(guarded, package, tool, body, where)
+        creates_missing_required(packages, package, made, where)
     alone = [(body, held(body)) for body in bodies]           # each on its own first, then each against the others
     for body in bodies:
         if body["name"] in seen:
@@ -52,16 +55,10 @@ def add_tools(packages, package, parts, kinds=(), more=()):
             continue
         names.append(body["name"])
         add(parts, "tools/%s.json" % body["name"], body,
-            seed("tool:%s/%s" % (package.dir, body["name"]), 36, inside=["@seed:" + setup_key(package)]))
-    if names or kinds:
-        setup = {"kind": "Setup", "name": package.line["name"], "version": setup_version(package)}
-        if package.line.get("rules"):             # what agents read as constraints in their instructions (core/api/mcp/endpoint.py)
-            setup["declares"] = {"rules": list(package.line["rules"])}
-        if names:
-            setup["tools"] = sorted(names)
-        if kinds:
-            setup["kinds"] = sorted(kinds)
-        add(parts, "setup.json", setup, seed(setup_key(package), 35))
+            seed("tool:%s/%s" % (package.dir, body["name"]), 36, inside=["@seed:" + setup_key(package)], see=SEEN_BY_ALL))
+    if names or kinds:                            # rules: what agents read as constraints in their instructions (core/api/mcp/endpoint.py)
+        rules = package.line.get("rules")
+        add_to_setup(parts, package, declares=rules and {"rules": list(rules)}, tools=sorted(names), kinds=sorted(kinds))
     return sorted(names), sorted(kept, key=lambda h: h["name"])
 
 
@@ -142,17 +139,26 @@ def generic_names():
     """the core's own MCP tool names (core/api/tools/generic_tools.py GENERIC), read from its source: a declared tool never shadows one"""
     if not _GENERIC:
         path = core_path("api", "tools", "generic_tools.py")
-        tree = ast.parse(open(path, encoding="utf-8").read())
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
         for node in tree.body:
             if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "GENERIC" and isinstance(node.value, ast.Dict):
                 _GENERIC.extend(k.value for k in node.value.keys)
         offer = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
                  and getattr(n.targets[0], "id", None) == "MCP_OFFER"]
-        if offer:                                     # 7.5: /mcp offers only MCP_OFFER of GENERIC (a declared tool may take any other name)
+        if offer:                                     # /mcp offers only MCP_OFFER of GENERIC (a declared tool may take any other name)
             _GENERIC[:] = [n for n in _GENERIC if n in set(offer[-1])]
         if not _GENERIC:
             raise Refused("pkg reads the core's generic tool names from core/api/tools/generic_tools.py GENERIC, and found none")
     return set(_GENERIC)
+
+
+def moved(body):
+    """A Flow's move tool as guard_tool reads a tool: its input `record` is a record of the kind its edit checks"""
+    kinds = [check["args"][1] for call in body["calls"] if call.get("op") == "edit" for step in call.get("patch") or ()
+             for check in [step.get("check") or {}] if check.get("op") == "eq" and len(check.get("args") or ()) == 2]
+    record = types.SimpleNamespace(name="record", is_ref=bool(kinds), ref_type=kinds[0] if kinds else None)
+    return types.SimpleNamespace(inputs=[record])
 
 
 def held(body, others=()):
@@ -164,15 +170,13 @@ def held(body, others=()):
     other = sorted({c["op"] for c in body["calls"]} - WRITE_OPS - set(READ_STEPS))
     if other:
         why.append("%s is no op of the core's write" % ", ".join(other))
-    if body.get("like_open"):                         # the core refuses such a Tool until every replica runs schema step 51 or later (LIKE_OPEN_STEP)
-        why.append("the installer writes no like_open tool yet; the core takes one only once every replica runs schema step 51 or later")
     why += stranded(body, others)
     return why
 
 
 def stranded(body, others):
     """A record on a Flow that no offered tool moves on would wait in its first stage for ever: a Question asked and never
-    answered. And the record lands where the caller's defaults put it, which the person it is for may not see (G35). So the tool
+    answered. And the record lands where the caller's defaults put it, which the person it is for may not see. So the tool
     that makes it is held as long as every tool on its kind is."""
     why = []
     for call in body["calls"]:
@@ -182,7 +186,7 @@ def stranded(body, others):
         movers = sorted(other["name"] for other, reasons in others if other.get("on") == made["kind"])
         if movers and all(reasons for other, reasons in others if other.get("on") == made["kind"]):
             why.append("it makes a %s no offered tool moves on (%s held), in the caller's defaults, which the person it is for "
-                       "may not see (G35)" % (made["kind"], ", ".join(movers)))
+                       "may not see" % (made["kind"], ", ".join(movers)))
     return why
 
 
@@ -292,7 +296,7 @@ def code_names(code):
 
 def own_tool_key(seed_key, own_key):
     """the key of an own_key create: tool:<this Tool's id>:<own_key>, the only key the core lets a tool step make (core/api/tools/call.py
-    step_limits, R2/S8), in the caller's own space (no space: core_node_key derives the id from the caller). The install puts the
+    step_limits), in the caller's own space (no space: core_node_key derives the id from the caller). The install puts the
     Tool's id in for @seed{<its key>} (release/ids.py)."""
     return "tool:@seed{%s}:%s" % (seed_key, own_key)
 

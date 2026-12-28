@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 from pkg import send                                                    # noqa: E402
-from pkg.send import address, stored, transport                         # noqa: E402
+from pkg.send import request as address, stored, transport                         # noqa: E402
 
 
 class SignIns(http.server.BaseHTTPRequestHandler):

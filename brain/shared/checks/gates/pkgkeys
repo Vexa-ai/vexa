@@ -33,7 +33,7 @@ ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core 
 ONLY = {"work:": "core/sql/work/runs.sql"}   # a key allowed in this one file, and only as it stands: nothing may follow it inside the quotes
 LIT = re.compile(r"""["']([a-z][a-z0-9_-]*:[A-Za-z0-9_:./-]*)["']""")
 NEAR = re.compile(r"key_id|sid\(|core_key_id|_KEY\b|CREDENTIAL|ACCOUNT_GROUP|INVITES|PAIR")
-files = [f for f in glob.glob("core/api/**/*.py", recursive=True) if not f.startswith("core/api/runs/agent/")]
+files = [f for f in glob.glob("core/api/**/*.py", recursive=True) if not f.startswith("core/api/agent/")]
 files += [f for f in glob.glob("core/sql/**/*.sql", recursive=True) if not f.startswith("core/sql/steps/")]
 bad, seen = [], {}
 for f in sorted(files):

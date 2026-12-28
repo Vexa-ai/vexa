@@ -1,5 +1,5 @@
 """The connections bytes door (playback), offline: every refusal answers before anything is
-sent on, then one read passes the bytes with its range, its limits apply and its fact is written once per play.
+sent on, then one read passes the bytes with its range, its limits apply, and a play counts as an opening of the record, never a fact.
   python3 core/tests/api/connections/test_connections_bytes.py"""
 
 import os
@@ -9,9 +9,9 @@ BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, BRAIN)
 
 from core.api.connections import broker
-from core.api.connections import bytes as connections_bytes
+from core.api.connections import streamed_file
 from core.api.connections import calls
-from core.api.connections import press
+from core.api.connections import connect_page
 from core.api.connections import reader
 from core.api.signin import session
 from core.tests.api.stand_in import stand_in
@@ -19,10 +19,10 @@ import io, os, sys, threading, types
 
 OWNER, OTHER = "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"
 NODE = "bbbbbbbb-0000-4000-8000-000000000003"
-SETTINGS = {"connection": "example-files", "automation": "x", "broker": "y", "bytes_limits": dict(connections_bytes.BYTES_LIMITS),
+SETTINGS = {"connection": "example-files", "automation": "x", "broker": "y", "bytes_limits": dict(streamed_file.BYTES_LIMITS),
             "bytes_calls": {"file.raw": {"bind": {"room": "room_id"}, "value": "file_id"}}}
 ok = bad = 0
-SENT, FACTS = [], []
+SENT, FACTS, OPENED = [], [], []
 
 
 def check(name, cond):
@@ -55,15 +55,15 @@ def world(owner=OWNER, me=OWNER, body=None, up=None):
     reader.door_settings = lambda: dict(SETTINGS, bytes_limits=dict(SETTINGS["bytes_limits"]))
     calls.door_session = lambda h: (me, "s", None, None, None) if h.headers.get("Cookie") else None
     reader.node_owner = lambda m, t, d, want_body=False: (owner, "7", {"room_id": "r1"} if body is None else body) if t == NODE else (None, "none")
-    calls.record_refusal = lambda p, st: False
     stand_in(types.SimpleNamespace(write=lambda who, ops: FACTS.append((who, ops))))
+    streamed_file.used.opened = lambda who, answer: OPENED.append((who, answer["id"]))
     def door_bytes(person, conn, call, args, rng, auto, brk):
         SENT.append((person, call, dict(args), rng))
         return (200, up) if up is not None else (200, Up(b"x" * 300000))
     broker.door_bytes = door_bytes
 
 
-def go(h): press.answer(h, h.command, h.path.split("?")[0], {})
+def go(h): connect_page.answer(h, h.command, h.path.split("?")[0], {})
 
 
 session.strict = lambda h: None
@@ -96,22 +96,22 @@ SENT.clear(); h = H(P); go(h); check("a node field that is not an id binds nothi
 # ---- one read -------------------------------------------------------------------------------------------------------------------
 world(up=Up(b"abc" * 1000, 206, {"Content-Type": "audio/webm", "Content-Range": "bytes 0-2999/9000", "Content-Length": "3000",
                                  "Accept-Ranges": "bytes", "X-Secret": "s"}))
-SENT.clear(); FACTS.clear(); connections_bytes.PLAYED.clear(); h = H(P, {"Range": "bytes=0-2999"}); go(h)
+SENT.clear(); FACTS.clear(); OPENED.clear(); h = H(P, {"Range": "bytes=0-2999"}); go(h)
 check("206 passes", h.status == 206 and h.wfile.getvalue() == b"abc" * 1000)
 check("args: the node's field plus the value in the path", SENT == [(OWNER, "file.raw", {"room": "r1", "file_id": 7}, "bytes=0-2999")])
 check("only the four headers of the far side, plus private no-store and nosniff", "X-Secret" not in h.hdrs and h.hdrs["Content-Range"] == "bytes 0-2999/9000"
       and h.hdrs["Cache-Control"] == "private, no-store" and h.hdrs["X-Content-Type-Options"] == "nosniff")
-check("one fact for the play, no bytes in it", len(FACTS) == 1 and FACTS[0][1][0]["node"] == NODE and FACTS[0][1][0]["body"] == {"kind": "read", "door": "connections", "call": "file.raw"})
+check("a play is an opening of the record by its reader, and no fact", OPENED == [(OWNER, NODE)] and FACTS == [])
 world(); h = H(P, {"Range": "bytes=3000-5999"}); go(h)
 h = H(P, {"Range": "bytes=0-99"}); go(h)
-check("later ranges and a seek back to 0 within the window write no second fact", len(FACTS) == 1)
-check("the open count goes back to zero", connections_bytes.BYTES_OPEN == {})
+check("later ranges write no fact either", FACTS == [])
+check("the open count goes back to zero", streamed_file.BYTES_OPEN == {})
 
 # ---- limits -----------------------------------------------------------------------------------------------------------------------
 SETTINGS["bytes_limits"]["ceiling"] = 100000
 world(); h = H(P); go(h)
 check("past the ceiling the stream stops", len(h.wfile.getvalue()) <= 100000)
-SETTINGS["bytes_limits"] = dict(connections_bytes.BYTES_LIMITS)
+SETTINGS["bytes_limits"] = dict(streamed_file.BYTES_LIMITS)
 started, let_go = threading.Event(), threading.Event()
 
 
@@ -129,8 +129,8 @@ h3 = H(P); go(h3)
 check("a third open read by one person is 429 per_person", h3.status == 429 and h3.sent.get("limit") == "per_person")
 let_go.set()
 for t in ths: t.join(5)
-check("limits are settings: defaults", connections_bytes.bytes_limits(None) == connections_bytes.BYTES_LIMITS and connections_bytes.bytes_limits({"ceiling": 10 ** 12})["ceiling"] == 536870912
-      and connections_bytes.bytes_limits({"per_person": 0})["per_person"] == 2)
-check("bytes settings: a value arg that is also bound is refused", connections_bytes.bytes_settings({"a": {"bind": {"x": "y"}, "value": "x"}}) == {})
+check("limits are settings: defaults", streamed_file.bytes_limits(None) == streamed_file.BYTES_LIMITS and streamed_file.bytes_limits({"ceiling": 10 ** 12})["ceiling"] == 536870912
+      and streamed_file.bytes_limits({"per_person": 0})["per_person"] == 2)
+check("bytes settings: a value arg that is also bound is refused", streamed_file.bytes_settings({"a": {"bind": {"x": "y"}, "value": "x"}}) == {})
 print("connections bytes: %d checked, %d red" % (ok + bad, bad))
 sys.exit(1 if bad else 0)

@@ -7,8 +7,8 @@ compiles to the edit's first patch entry {check, say}. The compiled step is one 
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from where import PACKAGES, OPEN                              # noqa: E402
-from pkg.compiler import compile_package                     # noqa: E402
-from pkg.disk import from_disk                               # noqa: E402
+from pkg.release import compile_package                     # noqa: E402
+from pkg.read import from_disk                               # noqa: E402
 sys.path.append(OPEN)
 from core.api.tools import problems                          # noqa: E402
 
@@ -61,7 +61,7 @@ check("1 the core accepts the compiled step", problems.tool_step_problems([step]
 def refused(src):
     try:
         compile_package(lambda n: {"package.py": src.encode()} if n == "sections" else real(n), "sections")
-    except Exception as e:                                   # pkg.load.Refused
+    except Exception as e:                                   # pkg.read.Refused
         return str(e)
     return None
 

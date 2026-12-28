@@ -39,7 +39,7 @@ END$$;
 CREATE FUNCTION core_rule_connections() RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v jsonb; e text; b uuid;
 BEGIN
-  SELECT s.value INTO v FROM public.core_settings() s WHERE s.key = 'broker_identity';
+  v := public.core_setting_value('broker_identity');
   IF v IS NULL OR jsonb_typeof(v) = 'null' THEN                -- unset: the deploy's broker, as brain-api falls back to it
     e := nullif(current_setting('core.broker', true), '');
     IF e IS NULL THEN RETURN NULL; END IF;
@@ -101,7 +101,7 @@ BEGIN
                 WHERE dc.key LIKE 'write.rule:%' AND split_part(dc.key, ':', 2) = c AND split_part(dc.key, ':', 3) = o
                   AND CASE split_part(dc.key, ':', 4) WHEN 'see' THEN 2 WHEN 'change' THEN 3 WHEN 'in' THEN 5 END = k
                   AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = dc.setup)
-                  AND EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = '00000000-0000-0000-0000-000000000001'
+                  AND EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = public.core_all()
                                 AND lk.setup = dc.setup AND lk.kname = split_part(dc.key, ':', 6) AND lk.fields IS NOT NULL)) x
              WHERE rl = 'all' OR (rl = 'gate' AND x.holder IN ('any', 'self') AND x.dst = 'any')
                 OR (rl = 'lift' AND NOT (x.holder IN ('any', 'self') AND x.dst = 'any')
@@ -128,8 +128,9 @@ BEGIN
     END LOOP;
     RETURN says;                                              -- no rule of the role: NULL
   EXCEPTION WHEN OTHERS THEN                                  -- (a cancelled statement is not caught: it ends as it would without this)
+    IF rl <> 'all' OR SQLSTATE IN ('55P03', '40P01') THEN RAISE; END IF;   -- a gate or a lift that fails refuses the write; a lock wait is raised
     RAISE NOTICE 'write-rule class=% kind=% op=% role=% error=%', c, k, o, rl, SQLSTATE;
-    RETURN CASE WHEN rl = 'all' THEN NULL ELSE false END;     -- the shadow has no opinion; a gate or a lift that fails says no
+    RETURN NULL;                                              -- the shadow has no opinion
   END;
 END$$;
 
@@ -141,22 +142,14 @@ SET search_path = pg_catalog, pg_temp AS $$ SELECT public.core_write_rule_eval(k
 CREATE FUNCTION core_write_rule_lift(k integer, src uuid, d uuid) RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$ SELECT coalesce(public.core_write_rule_eval(k, src, d, true, 'lift', true), false) $$;
 
--- The shadow: every row, gate or lift. It never decides. Without a target, a rule that asks about the target answers false.
-CREATE FUNCTION core_write_rule_says(k integer, src uuid, d uuid, adding boolean) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$ SELECT public.core_write_rule_eval(k, src, d, adding, 'all', false) $$;
-
-CREATE FUNCTION core_write_rule_says(k integer, src uuid, adding boolean) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$ SELECT public.core_write_rule_says(k, src, NULL::uuid, adding) $$;
-
 -- ---- Deciding, and what was decided
 -- the classes the operator listed in write_rules_enforce; a class not there, or no setting, is a shadow
--- Asked for every link a session writes, so it reads the one setting itself; the list of all settings is only asked when there is no value.
+-- Asked for every link a session writes: one setting, by core_setting_value.
 CREATE FUNCTION core_write_enforced(c text) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v jsonb;
 BEGIN
   IF c IS NULL THEN RETURN false; END IF;
-  SELECT s.value INTO v FROM public.core_setting s WHERE s.key = 'write_rules_enforce';
-  IF v IS NULL THEN SELECT s.fallback INTO v FROM public.core_setting_defaults() s WHERE s.key = 'write_rules_enforce'; END IF;
+  v := public.core_setting_value('write_rules_enforce');
   RETURN coalesce(v ? c, false);
 END$$;
 
@@ -173,58 +166,19 @@ CREATE TABLE core_write_decision (
 );
 ALTER TABLE core_write_decision ENABLE ROW LEVEL SECURITY;    -- and no policy: no role but the owner reads it
 REVOKE ALL ON core_write_decision FROM PUBLIC, core_app;
--- Counts, for one link a session wrote, what its class's gates said beside what the laws said, by (class, kind, op, both answers): both
--- directions apart. An answer that is not known lets the link through, so it counts as allowed. No id is kept or said.
+-- Counts, for one link a session wrote, where its class's gates and the laws disagree, by (class, kind, op, both answers): both directions
+-- apart, and an enforced class with no gate that answers. Agreement writes nothing, so links of one class do not queue on one row. An
+-- answer that is not known lets the link through, so it counts as allowed. No id is kept or said.
 CREATE FUNCTION core_write_count(op text, l public.link, allowed boolean) RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE c text := public.core_class(); o text := CASE WHEN op = 'end' THEN 'end' ELSE 'add' END; says boolean := public.core_write_rule_gate(l.kind, l.src, l.dst, op <> 'end');
 BEGIN
-  IF says IS NULL AND NOT public.core_write_enforced(c) THEN RETURN; END IF;
+  IF says = allowed OR says IS NULL AND NOT public.core_write_enforced(c) THEN RETURN; END IF;
   INSERT INTO public.core_write_decision AS w (class, kind, op, rules, core) VALUES (coalesce(c, 'none'), l.kind, o,
     CASE WHEN says THEN 'allow' WHEN NOT says THEN 'refuse' ELSE 'none' END, CASE WHEN allowed THEN 'allow' ELSE 'refuse' END)
     ON CONFLICT ON CONSTRAINT core_write_decision_pkey DO UPDATE SET n = w.n + 1, last_at = now();
   IF says <> allowed THEN
     RAISE NOTICE 'write-rule class=% kind=% op=% rules=% core=%', c, l.kind, o, CASE WHEN says THEN 'allow' ELSE 'refuse' END, CASE WHEN allowed THEN 'allow' ELSE 'refuse' END;
   END IF;
-END$$;
-
--- What the shadow counted, for whoever runs the database; the API does not call it. It holds no id.
-CREATE FUNCTION core_write_decisions() RETURNS TABLE (class text, kind smallint, op text, rules text, core text, n bigint, first_at timestamptz,
-    last_at timestamptz) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  IF NOT public.core_is_operator(public.core_caller()) THEN RAISE EXCEPTION 'only the operator reads the write-rule decisions' USING ERRCODE = '42501'; END IF;
-  RETURN QUERY SELECT w.class, w.kind, w.op, w.rules, w.core, w.n, w.first_at, w.last_at FROM public.core_write_decision w ORDER BY 1, 2, 3, 4, 5;
-END$$;
-
--- ---- Turning a class off
--- Where the operators have their group, no session changes the list of enforced classes, not even to take one off: whoever runs the database does.
-CREATE FUNCTION core_write_enforce_off(classes text[], reason text) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE known text[] := ARRAY['automation', 'task', 'elevated', 'connector', 'open', 'plain']; me uuid := public.core_caller();
-        cur jsonb; nxt jsonb; x text;
-BEGIN
-  IF NOT public.core_is_operator(public.core_caller()) THEN       -- a member of the operator's group (its agents act for one)
-    RAISE EXCEPTION 'only the operator''s group, or a session acting for one of its members, takes a class off write_rules_enforce' USING ERRCODE = '42501';
-  END IF;
-  IF public.core_bounded_until() IS NOT NULL THEN                -- a bounded caller (a task) never brakes
-    RAISE EXCEPTION 'a bounded session takes no class off write_rules_enforce' USING ERRCODE = '42501';
-  END IF;
-  IF classes IS NULL OR cardinality(classes) NOT BETWEEN 1 AND 7 THEN RAISE EXCEPTION 'name the classes to take off, or all' USING ERRCODE = '22023'; END IF;
-  FOREACH x IN ARRAY classes LOOP
-    IF x IS NULL OR NOT (x = 'all' OR x = ANY (known)) THEN RAISE EXCEPTION 'not a session class: %', x USING ERRCODE = '22023'; END IF;
-  END LOOP;
-  IF reason IS NULL OR length(reason) NOT BETWEEN 3 AND 400 THEN RAISE EXCEPTION 'reason: 3 to 400 characters' USING ERRCODE = '22023'; END IF;
-  IF public.core_operator_group() IS NOT NULL THEN
-    RAISE EXCEPTION 'write_rules_enforce is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
-  END IF;
-  SELECT s.value INTO cur FROM public.core_setting s WHERE s.key = 'write_rules_enforce' FOR UPDATE;   -- held to the end of the transaction
-  IF cur IS NULL OR jsonb_typeof(cur) <> 'array' THEN cur := '[]'::jsonb; END IF;
-  nxt := CASE WHEN 'all' = ANY (classes) THEN '[]'::jsonb
-              ELSE coalesce((SELECT jsonb_agg(a.e ORDER BY a.o) FROM jsonb_array_elements(cur) WITH ORDINALITY a(e, o)
-                             WHERE NOT ((a.e #>> '{}') = ANY (classes))), '[]'::jsonb) END;
-  IF nxt IS DISTINCT FROM cur THEN
-    UPDATE public.core_setting SET value = nxt WHERE key = 'write_rules_enforce';      -- only ever a subset of cur
-  END IF;
-  RETURN jsonb_build_object('before', cur, 'after', nxt);
 END$$;
 
 -- A live lift for (class, kind, add) on records of kind nk (NULL: any), from core_write_row or a landed declaration. An own_record lift lifts
@@ -238,7 +192,7 @@ CREATE FUNCTION core_write_has_lift(c text, k integer, nk text) RETURNS boolean 
                     AND (nk IS NULL OR split_part(dc.key, ':', 6) = nk)
                     AND NOT (k IN (1, 2, 3) AND split_part(dc.key, ':', 5) = 'any')
                     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = dc.setup)
-                    AND EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = '00000000-0000-0000-0000-000000000001'
+                    AND EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = public.core_all()
                                   AND lk.setup = dc.setup AND lk.kname = split_part(dc.key, ':', 6) AND lk.fields IS NOT NULL)) $$;
 
 CREATE FUNCTION core_write_missing_lifts(v jsonb, kinds text[]) RETURNS text[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -261,6 +215,6 @@ END$$;
 
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
-  core_write_rule_lift(int, uuid, uuid), core_write_rule_says(int, uuid, uuid, boolean), core_write_rule_says(int, uuid, boolean),
-  core_write_enforced(text), core_write_enforce_off(text[], text), core_write_missing_lifts(jsonb, text[])
+  core_write_rule_lift(int, uuid, uuid),
+  core_write_enforced(text), core_write_missing_lifts(jsonb, text[])
  TO core_app;

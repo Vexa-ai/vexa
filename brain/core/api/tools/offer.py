@@ -13,9 +13,6 @@ from core.api.tools import session
 
 ANY_KIND = "Node"                           # `on: "Node"`: offered whatever kind the open node is
 OPEN_FIELDS = ("id", "rev")                 # what {"$open": ...} may name
-OFFERS_STEP = 49   # the code step a replica needs to read on, when, needs_change and opens
-LIKE_OPEN_STEP = 51   # the code step a replica needs to check like_open when a tool runs
-LEASE_STEP = 56   # the code step a replica needs to read lease and opens: "<field>"
 OPENS_FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
 
@@ -61,17 +58,6 @@ def offer_of(tool):
                  lease=tool.get("lease"))
 
 
-def declares_offer(tool):
-    """True when a tool says any of on, when, needs_change, opens or like_open (offer_of reads them)."""
-    return (tool.get("on") is not None or tool.get("when") is not None or tool.get("needs_change") is True
-            or tool.get("opens") is True or isinstance(tool.get("opens"), str) or bool(tool.get("like_open")))
-
-
-def declares_lease(tool):
-    """True when a tool says lease, or opens a node a field names (code below LEASE_STEP would ignore either)"""
-    return tool.get("lease") is not None or isinstance(tool.get("opens"), str)
-
-
 def offer_problems(tool):
     """What is wrong with the offer fields of a tool, in plain words ([] when nothing is)."""
     on = tool.get("on")
@@ -110,23 +96,6 @@ def fact_kinds_read(when):
         if len(pieces) >= 4 and pieces[0] == "record" and pieces[1] == "facts":
             kinds.add(pieces[2])
     return kinds
-
-
-def every_replica_reads_offers(deployed_step, schema_record, need=OFFERS_STEP):
-    """True when no replica that ignores on, when, needs_change and opens can be serving, so a Tool that declares them
-    may be written. Code below `need` would offer such a tool to everyone and run it whatever is open (fail open).
-
-    deployed_step: this process's BRAIN_SCHEMA_SEQ, None on a stand that is not deployed (one process, nothing older).
-    schema_record: the deploy's newest (seq, compat_min). Readiness keeps every replica whose code step is below
-    compat_min out of service, so compat_min >= need means every serving replica reads them. With no compat_min in the record,
-    its seq is the lowest step served."""
-    if deployed_step is None:
-        return True
-    if not schema_record:
-        return False                        # deployed, and the record cannot be read: refuse rather than guess
-    seq, compat_min = schema_record
-    lowest_code_served = compat_min if compat_min is not None else seq
-    return lowest_code_served >= need
 
 
 # ── Does a tool fit what is open ──────────────────────────────────────────────────────────────────────────────────────

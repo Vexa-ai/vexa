@@ -1,10 +1,10 @@
-"""python3 installer/pkg/tests/view_test.py · pkg.view: a View written in Python compiles to the page and projection the Shell reads, and refuses what it cannot draw."""
+"""python3 installer/pkg/tests/view_test.py · words/view.py: a View written in Python compiles to the page and projection the Shell reads, and refuses what it cannot draw."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES, tree_range
-from pkg.disk import from_disk
-from pkg.compiler import compile_package
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
 
 fails = []
 def check(name, ok, why=""):
@@ -114,7 +114,7 @@ check("Tally: a by it does not list is refused", "is not one of" in (pipeline_re
 LINKS = PIPELINE.replace("from base import Named", "from base import Named, About").replace("each, it,", "each, links, it,").replace(
     "    deals = each(it.deals,", "    linked = each(links(it, About, dir=\"in\", kind=Deal), key=str(at.id), name=str(at.body.name))\n    deals = each(it.deals,")
 def listed(source):
-    """the Pipeline beside every package on disk, listed as pkg.disk lists them: what kind="<Type>" is checked against"""
+    """the Pipeline beside every package on disk, listed as read.from_disk lists them: what kind="<Type>" is checked against"""
     files, f = tree("brain"), pipeline(source)
     f.names = lambda: list(files.names()) + ["pipeline"]
     return f

@@ -53,13 +53,8 @@ def step_proof(c, el=False, since=None):
     return True, "ok", facts
 
 
-def stepped_up(c, el=False, since=None):
-    """step_proof's verdict alone"""
-    return step_proof(c, el, since)[0]
-
-
 class StepState(list):
-    """callback's `fresh` for provider_admit: a list (provider_admit appends stepped_up's verdict) that also carries what the state
+    """callback's `fresh` for provider_admit: a list (provider_admit appends step_proof's verdict) that also carries what the state
     sealed (el: el in the state; since: its t) and, after provider_admit, step_proof's why and facts for the log"""
     def __init__(s, el, since): super().__init__(); s.el, s.since, s.why, s.facts = el, since, None, {}
 
@@ -78,7 +73,7 @@ def step_refused(fresh, mode, may):
 def elevated(d, me):
     """the sealed session fields d of this request's cookie (already live for me: session_caller) carry a live step-up
     stamp: a session of me, signed in directly (never a test person's, never paired with a code), whose sign-in at
-    signin_path()?elevate=1 got the provider's fresh re-authentication (stepped_up) and sealed el = that sign-in + FRESH_SECONDS. The
+    signin_path()?elevate=1 got the provider's fresh re-authentication (step_proof) and sealed el = that sign-in + FRESH_SECONDS. The
     stamp is never renewed: a later request past it acts as a normal person; a new step-up is a new sign-in. The session is an
     allow-list one (m "a"), or an open one (m "c") that may step up (open_may_step_up, read again on every request, so taking away
     the invitation or the group membership ends the step-up at once). The database decides

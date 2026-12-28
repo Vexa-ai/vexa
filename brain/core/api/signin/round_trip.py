@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import hmac
+import html
 import json
 import secrets
 import time
@@ -17,30 +18,32 @@ from core.api.signin import attach as signin_attach
 from core.api.signin import config
 from core.api.signin import credentials
 from core.api.signin import new_account
-from core.api.signin import own_delete
+from core.api.signin import account_end
 from core.api.signin import sealed_values
 from core.api.signin import session
 from core.api.signin import step_up
+from core.api.signin import session as used_once
 
 def own_delete_door(cfg, h, p, q, m):
     """GET /api/auth/delete: this session's own delete, its state. POST /api/auth/delete?confirm=delete: start it. POST
-    /api/auth/delete/cancel: cancel it while it is pending (own_delete.py: what may start it, and what then happens)"""
+    /api/auth/delete/cancel: cancel it while it is pending (account_end.py: what may start it, and what then happens)"""
     raw = session.cookies(h).get(cfg["session_cookie"])
-    me = session.session_value(cfg, raw)
-    if not me: return h.send(401, {"error": "sign in first"}, headers=session.OWN)
+    d = session.session_value(cfg, raw)
+    if not d: return h.send(401, {"error": "sign in first"}, headers=session.OWN)
+    me = d["p"]
     try:
         if m == "GET":
-            st, due, quick, _ = own_delete.own_state(me)
-            return h.send(200, dict(own_delete.answer(st, due, quick, me), person=me), headers=session.OWN)
+            st, due, quick, _ = account_end.own_state(me)
+            return h.send(200, dict(account_end.answer(st, due, quick, me), person=me), headers=session.OWN)
         # Bind the confirmation to the original session person. A different
         # tab can replace the cookie between reading the state and posting.
         if "expect" in q and q["expect"] != [me]:
             return h.send(409, {"error": "session changed, reload before confirming"}, headers=session.OWN)
-        why = own_delete.may(cfg, sealed_values.unseal(cfg["k_session"], raw or ""), me)
+        why = account_end.may(d, me)
         if why: return h.send(why[0], {"error": why[1]}, headers=session.OWN)
-        if p == "/api/auth/delete/cancel": st, a = own_delete.cancel(me)
+        if p == "/api/auth/delete/cancel": st, a = account_end.cancel(me)
         elif first(q, "confirm") != "delete": return h.send(400, {"error": "confirm=delete starts it"}, headers=session.OWN)
-        else: st, a = own_delete.start(cfg, me, cfg["delete_delay"])
+        else: st, a = account_end.start(cfg, me, cfg["delete_delay"])
         return h.send(st, a, headers=session.OWN)
     except Exception as e:
         print("own-delete: the door failed (%s)" % type(e).__name__, flush=True)
@@ -86,7 +89,7 @@ def start(cfg, h, q):
 
 def refuse(cfg, h, why):
     body = ("<!doctype html><meta charset=utf-8><title>Sign-in</title><body style='font-family:system-ui;max-width:26rem;margin:4rem auto'>"
-            "<h1>We could not sign you in</h1><p>%s</p><p><a href='%s'>Back</a></p></body>" % (why, config.LANDING))
+            "<h1>We could not sign you in</h1><p>%s</p><p><a href='%s'>Back</a></p></body>" % (html.escape(why), html.escape(config.LANDING)))
     return h.send(403, raw=body.encode(), ctype="text/html; charset=utf-8", headers=session.OWN + [cookie(cfg, cfg["state_cookie"], "", 0, "Lax")])
 
 
@@ -124,7 +127,7 @@ def callback(cfg, h, q):
     if not person: return refuse(cfg, h, addr or again)
     now = int(time.time()); exp, sid = now + cfg["seconds"], secrets.token_urlsafe(16)
     el = step_stamp(fresh, mode, person, addr, sub, now) if st.get("el") else {}
-    sess = sealed_values.seal(cfg["k_session"], dict({"g": cfg["gen"], "p": person, "e": addr, "hd": hd, "m": mode, "x": exp, "s": sid},
+    sess = sealed_values.seal(cfg["k_session"], dict({"g": cfg["gen"], "p": person, "e": addr, "hd": hd, "m": mode, "a": now, "x": exp, "s": sid},
                                        **({"u": sub} if mode == "c" else {}), **({"k": k} if k else {}), **el, **({"i": cfg["tag"]} if cfg.get("tag") else {})))
     go = None if cfg.get("tag") else new_account.connect_next(person, sid, addr, hd, mode, sub)   # a waiting Grant first
     return h.send(302, raw=b"", ctype="text/plain", headers=session.OWN + [("Location", go[0] if go else cfg["origin"] + (st.get("cb") if sealed_values.safe_callback(st.get("cb")) else config.LANDING)),
@@ -137,13 +140,8 @@ def state_bad(cfg, st, state, code, q):
 
 
 def state_used(st):
-    """True when this state was used already; else marks it used"""
-    with session.LOCK:                                                             # one state, one use (this process)
-        now = time.time()
-        for k in [k for k, t in session.USED.items() if now - t > 900]: del session.USED[k]
-        if st["s"] in session.USED: return True
-        session.USED[st["s"]] = now
-    return False
+    """True when this state was used already, on any replica, or that cannot be told; else marks it used"""
+    return not used_once.use("signin-state", st["s"], st["t"] + session.STATE_SECONDS)
 
 
 def id_claims(cfg, code, verifier, nonce):

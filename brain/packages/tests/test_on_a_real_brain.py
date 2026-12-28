@@ -51,7 +51,7 @@ def installed_copy(brain, git):
             brain.run("git", "-C", top, *words, env=env)
     else:
         env["PATH"] = programs
-        brain.run(sys.executable, "-m", "pkg.released_copy", "fresh", cwd=os.path.join(top, "brain", "installer"), env=env)
+        brain.run(sys.executable, "-m", "pkg.install.released_copy", "fresh", cwd=os.path.join(top, "brain", "installer"), env=env)
     return subprocess.run(["/bin/bash", "-c", commands().replace("https://brain.example.com", brain.origin)], cwd=top, env=env,
                           capture_output=True, text=True)
 

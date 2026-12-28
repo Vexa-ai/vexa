@@ -18,6 +18,7 @@ import urllib.parse
 A_PERSON = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 A_COPY = re.compile(r"[0-9a-f]{64}(\.[0-9]+\.[0-9]+\.tmp)?")
 UNUSED = 30 * 24 * 3600           # seconds after its last use that a copy goes
+CEILING = 512 << 20               # bytes all copies of this machine may take; beyond it the least lately used go
 
 
 def place():
@@ -76,11 +77,39 @@ class Copies:
                 pass
 
     def drop_unused(self):
-        """Without the copies that nothing used for a month: an ended package's, an old release's, or half of one that broke off. Only
-        what has the name of a copy goes, and nothing in a folder that a link leads to."""
-        try:
-            for one in os.scandir(self.folder) if not os.path.islink(self.folder) else ():
-                if A_COPY.fullmatch(one.name) and one.stat(follow_symlinks=False).st_mtime < time.time() - UNUSED:
-                    os.remove(one.path)
-        except OSError:
-            pass
+        """Without the copies that nothing used for a month, of every brain and person on this machine: an ended package's, an old
+        release's, half of one that broke off, or one whose reader lost the right to it. Beyond CEILING bytes the least lately used go
+        too. Only what has the name of a copy goes, and nothing in a folder that a link leads to."""
+        kept, now = [], time.time()
+        for brain in folders(place()):
+            for person in folders(brain):
+                for one in folders(person, copies=True):
+                    try:
+                        about = one.stat(follow_symlinks=False)
+                        if about.st_mtime < now - UNUSED:
+                            os.remove(one.path)
+                        else:
+                            kept.append((about.st_mtime, about.st_size, one.path))
+                    except OSError:
+                        continue
+        total = sum(size for _, size, _ in kept)
+        for _, size, path in sorted(kept):
+            if total <= CEILING:
+                break
+            try:
+                os.remove(path)
+                total -= size
+            except OSError:
+                continue
+
+
+def folders(path, copies=False):
+    """The folders in a folder, or with `copies` its copies; none behind a link, none when it cannot be read"""
+    try:
+        if os.path.islink(path):
+            return []
+        if copies:
+            return [one for one in os.scandir(path) if A_COPY.fullmatch(one.name) and one.is_file(follow_symlinks=False)]
+        return [one for one in os.scandir(path) if one.is_dir(follow_symlinks=False)]
+    except OSError:
+        return []

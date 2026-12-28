@@ -16,8 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from to_link_real_core_test import Person                                # noqa: E402
 from fresh_brain import FreshBrain, tool                                 # noqa: E402
-from pkg.schema import to_field                                          # noqa: E402
-from pkg.schema.records import Records                                   # noqa: E402
+from pkg.moves import to_field                                          # noqa: E402
+from pkg.moves.records import Records                                   # noqa: E402
 from pkg.send import NoAnswer                                            # noqa: E402
 
 RECORDS = int(os.environ.get("TO_FIELD_RECORDS") or 300)

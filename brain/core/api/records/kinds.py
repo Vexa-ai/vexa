@@ -11,6 +11,7 @@ from core.api.request import transaction
 
 KINDS = {"member": 1, "see": 2, "change": 3, "same-as": 4, "in": 5, "owned_by": 6, "keeps": 7}
 KIND_NAMES = {v: k for k, v in KINDS.items()}
+CORE_KINDS = frozenset(("Person", "Group", "Identity", "Setup", "Tool", "Collection", "Automation", "Type", "Kind"))   # the record kinds the core gives its own meaning
 KIND_WORDS = "unknown link kind %r (member, see, change, same-as, in, owned_by, keeps, 1..7 by number, or a number >= 100)"
 
 
@@ -21,12 +22,6 @@ def kind_of(k):
     if isinstance(k, str) and k in KINDS: return KINDS[k]
     if isinstance(k, str) and k.isdecimal() and (1 <= int(k) <= 7 or int(k) >= 100): return int(k)   # the worker's each_linked sends "6"
     raise errors.Fail(400, KIND_WORDS % (k,))
-
-
-def kind_written(k):
-    """kind_of for a link add or end: every kind, 7 too"""
-    k = kind_of(k)
-    return k
 
 
 def kind_named(k):
@@ -65,10 +60,12 @@ def links_of(ops):
     return links
 
 
-def write_locks(c, ops, alone):
+def write_locks(c, ops, alone, share=()):
     """every lock the ops will need, first and in one order (core_write_locks), so no two writes wait for each other in a circle. Writes that
     only file records of their own run beside each other; alone: this write keeps all other filings waiting. The database may refuse the
-    first way with 40001, here or at a later statement: the write is then begun again, alone (records/batch.py)"""
+    first way with 40001, here or at a later statement: the write is then begun again, alone (records/batch.py).
+    share: kind locks (7001 member, 7005 in) this write holds shared from the start, in core_write_locks' order (a checked session's)"""
+    for kl in share: c.execute("SELECT pg_advisory_xact_lock_shared(%s)", (kl,))
     links = links_of(ops)
     if not links: return
     # These locks wait at most KIND_LOCK_MS, not the request's whole bound. A write that cannot get them that fast answers 503 lock_wait and
@@ -86,12 +83,11 @@ KIND_LOCK_MS = 3000  # the longest a write waits for core_write_locks (a batch o
 
 
 def link_names():
-    """{code: name} from the LinkKind records the setups landed on "all" carry (core_link_names()); {} on a database without it"""
+    """{code: name} from the LinkKind records the setups landed on "all" carry (core_link_names())"""
     try:
         with transaction.tx(transaction.ALL) as c:
-            if not c.execute("SELECT to_regprocedure('core_link_names()') IS NOT NULL").fetchone()[0]: return {}
             return {int(a): b for a, b in c.execute("SELECT code, name FROM core_link_names()").fetchall()}
-    except psycopg.Error as exc: raise errors.Fail(503, "busy, retry") from exc
+    except psycopg.Error as exc: raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc
 
 
 def link_kind(me, k):

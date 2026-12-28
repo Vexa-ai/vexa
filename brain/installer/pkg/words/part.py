@@ -1,14 +1,18 @@
 """One record of a release: at which key, with which body, filed where, seen and changed by whom."""
+import json
 import re
 
-from .names import dumps
+from .names import dumps, setup_key, setup_version
 
 
 BROKER = "@broker"                                 # the running broker's identity, as a holder the install knows
 
 
-def seed(key, order, see=("all",), change=("@seed:operator:group",), inside=()):
-    """how the install writes a part: at which key, in which order, with which grants, filed in which collections"""
+SEEN_BY_ALL = ("all",)                             # a part everyone signed in may see: each part names who sees it, none by default
+
+
+def seed(key, order, see, change=("@seed:operator:group",), inside=()):
+    """how the install writes a part: at which key, in which order, seen by whom, changed by whom, filed in which collections"""
     out = {"key": key, "order": order, "change": list(change), "see": list(see)}
     if inside:
         out["in"] = list(inside)
@@ -33,3 +37,12 @@ def named_in(value):
     elif isinstance(value, str):
         found += [m.group(0) for m in re.finditer(r"@(?:seed|identity):[A-Za-z0-9_:/.\-]*[A-Za-z0-9_]", value)]
     return found
+
+
+def add_to_setup(parts, package, **words):
+    """The package's one Setup (setup.json): made by the first that needs it, each word given added to what is there. A word with
+    no value adds nothing, so any order of writers comes to the same Setup."""
+    setup = json.loads(parts["setup.json"]) if "setup.json" in parts else {
+        "kind": "Setup", "name": package.line["name"], "version": setup_version(package)}
+    setup.update({word: value for word, value in words.items() if value})
+    add(parts, "setup.json", setup, seed(setup_key(package), 35, see=SEEN_BY_ALL))

@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.pat
 sys.path.insert(0, ROOT)
 
 if len(sys.argv) > 1 and sys.argv[1] == "--child":                # one process: a listener kept down, alone() on command
-    from core.api.records import listener
+    from core.api.stream import listener
     L = listener.Listener(sys.argv[2]); L.up = False
     def say(**k): print(json.dumps(k), flush=True)
     for line in sys.stdin:

@@ -24,6 +24,7 @@ from collections import Counter, deque
 from core.api.request import errors
 from core.api.request import postgres
 from core.api.request import transaction
+from core.api.server import ready
 
 BUCKETS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000)   # ms upper bounds; one more bucket for above
 WINDOW_S = 60
@@ -132,7 +133,8 @@ def snapshot():
     return {"pod": os.environ.get("HOSTNAME", ""), "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(STARTED)),
             "limits": "in memory: reset on restart; per pod, not summed across replicas", "calls": calls, "state_db": db,
             "gate_window_s": round(span, 1),
-            "gate_top": [{"account": k, "checks": n, "per_s": round(n / span, 2)} for k, n in tot.most_common(TOP)]}
+            "gate_top": [{"account": k, "checks": n, "per_s": round(n / span, 2)} for k, n in tot.most_common(TOP)],
+            "process": ready.figures()}
 
 
 def page(d):

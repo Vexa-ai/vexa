@@ -4,9 +4,9 @@ from core.api.language import check
 from core.api.language import clock as language_clock
 from core.api.language import compare
 from core.api.language import forms
-from core.api.language.ops import bounds
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import op_size
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import paths as language_paths
 from core.api.language import values
 
@@ -52,7 +52,7 @@ def when_paths(when):
 def _tree_paths(x, d=1):
     if shape.is_op(x):
         if not isinstance(x["args"], list): return []
-        if d > bounds.DEPTH: return ["?"]
+        if d > op_size.DEPTH: return ["?"]
         if x["op"] == "get": return [p for p in x["args"][:1] if isinstance(p, str)]
         return [p for a in x["args"] for p in _tree_paths(a, d + 1)]
     if values.is_copy(x) and isinstance(x["copy"], str): return [x["copy"]] + [b for b in x.get("by") or () if isinstance(b, str)]
@@ -62,7 +62,7 @@ def _tree_paths(x, d=1):
 def _paths_only(x, d=1):
     """an op tree whose value only the paths it reads decide: no clock (now_plus, {now}), no new id, no kept cursor or node"""
     if shape.is_op(x):
-        return d <= bounds.DEPTH and x["op"] != "now_plus" and isinstance(x["args"], list) and all(_paths_only(a, d + 1) for a in x["args"])
+        return d <= op_size.DEPTH and x["op"] != "now_plus" and isinstance(x["args"], list) and all(_paths_only(a, d + 1) for a in x["args"])
     if isinstance(x, dict): return values.is_copy(x) and x["copy"] not in ("cursor", "node")
     return True
 

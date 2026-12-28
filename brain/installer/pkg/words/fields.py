@@ -121,7 +121,7 @@ def kind_field(spec):
     elif isinstance(spec.get("shape"), dict):
         out["type"] = "object"
     elif spec.get("integer") or spec.get("number"):
-        out["type"] = "number"                 # b2_shape: a JSON number; its max is a string's length, so min/max stay on the Type
+        out["type"] = "number"                 # core_kind_shape: a JSON number; its max is a string's length, so min/max stay on the Type
     elif "max" in spec or "of" in spec:
         out["type"] = "string"
         if "max" in spec:

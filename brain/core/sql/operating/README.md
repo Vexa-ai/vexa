@@ -18,6 +18,11 @@ operating/
   README.md      this page
   settings.sql   how is this brain set up
   timing.sql     why is this write slow
-  statistics.sql how large each table is, looked at again after a large write
+  timing.sql how large each table is, looked at again after a large write
   report.sql     is it well
 ```
+
+## Also in this folder
+
+- `classes.sql` The class of every table of the core, and how its rows end. tests/done_static.py refuses a CREATE TABLE in sql/ that has no row here.
+- `made.sql` The register of made tables: every table whose rows are made from the truth (node, link, fact) and can be made again from it.

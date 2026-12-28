@@ -7,7 +7,7 @@
 #   shared/checks/check fast coremin  only the parts whose name begins with "coremin"; never a pass
 #
 # A line is `ok`, `FAIL`, or `-` when it was not run or only partly: a tool is missing here, or CHECK_ONLY names some tests of the core
-# suite (core_suite.sh). Exit: 0 all ok; 1 something failed; 3 nothing failed and not everything ran, which is no pass; 2 it could not
+# suite (core/tests/run). Exit: 0 all ok; 1 something failed; 3 nothing failed and not everything ran, which is no pass; 2 it could not
 # start, or `parts` is not a list it can read whole.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
@@ -34,7 +34,7 @@ wrong=$(awk '
 ' <<<"$parts") || wrong="awk could not read the list"
 [ -z "$wrong" ] || { echo "shared/checks/parts: $wrong"; exit 2; }
 
-# the runs of one checkout share results/, so one at a time; core_suite.sh takes the same lock when it is run by itself
+# the runs of one checkout share results/, so one at a time
 mkdir -p results
 if command -v flock >/dev/null; then
   exec 9>results/.check.lock

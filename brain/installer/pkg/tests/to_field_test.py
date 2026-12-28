@@ -1,4 +1,4 @@
-"""The mover for a renamed field (pkg/schema/to_field.py): the values move to the new name, on the stand-in brain.
+"""The mover for a renamed field (pkg/moves/to_field.py): the values move to the new name, on the stand-in brain.
 
     python3 installer/pkg/tests/to_field_test.py
 """
@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import PACKAGES                                               # noqa: E402,F401
 from fake import FakeBrain                                               # noqa: E402
 from pkg.send import Refused                                             # noqa: E402
-from pkg.schema.records import Late                                      # noqa: E402
-from pkg.schema import ledger, to_field, to_link                         # noqa: E402
+from pkg.moves.records import Late                                      # noqa: E402
+from pkg.moves import sent as ledger, to_field, to_link                         # noqa: E402
 from to_link_test import written                                         # noqa: E402
 
 MOVE = {"type": "Loan", "field": "note", "to": "remark"}

@@ -3,9 +3,9 @@
 same [condition, ...] list. python3 installer/pkg/tests/named_list_test.py"""
 import ast, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import automations as A
-from pkg import load as L
-from pkg.load import Refused
+from pkg.words import automation as A
+from pkg.words.readers import read_package
+from pkg.read import Refused
 
 failed = 0
 def check(name, ok, *why):
@@ -44,7 +44,7 @@ LISTS["MANY"] = ["d%d.com" % i for i in range(16)]
 check("5 a chain past the core's 16 conditions: refused", refused(when='[record.domain != "", record.domain not in MANY]'))
 
 def load(src):
-    return L.load("t", {"package.py": ('"""t"""\nfrom pkg import Package\n' + src + '\npackage = Package("T", "1.0.0")\n').encode()})
+    return read_package("t", {"package.py": ('"""t"""\nfrom pkg import Package\n' + src + '\npackage = Package("T", "1.0.0")\n').encode()})
 check("6 a package's top-level NAME = [...] is read", load('FREE = ["a.com", "b.com"]').lists == {"FREE": ["a.com", "b.com"]})
 def load_refused(src):
     try: load(src); return False

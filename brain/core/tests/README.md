@@ -15,26 +15,9 @@ tests/
   work/         work is done once, within its bounds
   speed/        it stays fast when it is large
   api/          the API's own code, one folder for each folder of core/api
-  runner/       runs them on the stand and merges the results; `runner/tests` lists what needs a database
+  run           runs every test side by side on one throwaway Postgres 17 ([run.md](run.md))
   *.py          tests of the API's own code and the helpers the tests share, listed below
 ```
-
-Tests in this folder that run the API's own code against a database:
-
-- `17_account_link.py`: a signed-in person reaches the one account record about them; none or two reach nothing.
-- `18_whoami_space.py`: whoami's space and count's other ends answer as plain statements do, and stay fast for a holder of 10,000 grants.
-- `55_find.py`: find, walk and search: order, cursor, sight, sorting and ceilings, the search index under races and before it is filled.
-- `57_get_pieces.py`: get's pieces stay within the asked bytes, read on whole, and its key ids equal the core's.
-- `73_owned_by.py`: find and search say which Type owns each result's kind, and only a Type the caller may see.
-- `73_read_path.py`: a caller's erase receipt and end are read in one statement, and JIT is off for each API transaction.
-- `86_parallel_reads.py`: a read tool's steps run at once, each under the request's bound, and answer in order.
-- `90_find_body.py`: how find cuts a result's body and says what it left out; `fields` and `body_bytes`.
-- `90_tally.py`: tally counts only what find answers: time buckets, splits, sums, groups and their limits.
-- `91_tool_own.py`: a declared tool ends, unends and edits only the caller's own node that it keyed.
-- `92_tool_repress_link.py`: a tool pressed again after a revoke keeps its existing `in` link instead of failing.
-- `93_tool_door.py`: `POST /v1/tool` runs a declared tool as the signed-in person, with the same answer as MCP, and refuses the rest.
-- `94_shared_tools.py`: a tool that gives rights is shared by no write, and a filing does not read what lies beside it.
-- `95_operator_records.py`: a group's own tool may change what a member of the operator's group wrote, of a kind its own package owns, and point at the rest.
 
 Tests of the API's own code alone, with no database:
 

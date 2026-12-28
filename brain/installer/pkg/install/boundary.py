@@ -5,17 +5,17 @@ The installer decides what a release may hold, so an edited one writes nothing. 
 VEXA_PKG_BASE names when that commit is already on one of the shared branches (BASE_BRANCHES) as this clone has them. Nothing is fetched,
 and whether main moved since decides nothing.
 
-A released copy has no git history: its own tree must then be, byte for byte, the files its release names (released_copy.py), and the
+A released copy has no git history: its own tree must then be, byte for byte, the files its release names (install/released_copy.py), and the
 packages stand outside it, where nothing is compared.
 
 This vouches for the files here. What a release takes from the packages it uses is read as the brain has them in force
-(install/kept.py), not from this tree."""
+(install/in_force.py), not from this tree."""
 import os
 import re
 import subprocess
 
-from pkg import released_copy
-from pkg.corepath import OPEN, packages_root
+from pkg.install import released_copy
+from pkg import OPEN, packages_root
 
 
 class NotMain(Exception):
@@ -64,10 +64,11 @@ def base_ref(top=None):
     return "origin/main"
 
 
-def base_not_taken(top):
-    """the words a refusal adds when VEXA_PKG_BASE names a base that base_ref did not take, so the caller learns its base was ignored"""
+def base_not_taken(top, ref):
+    """the words a refusal adds when VEXA_PKG_BASE names a base that base_ref did not take (`ref`), so the caller learns its base was
+    ignored"""
     named = os.environ.get("VEXA_PKG_BASE", "")
-    if not named or base_ref(top) == named:
+    if not named or ref == named:
         return ""
     return ("; VEXA_PKG_BASE %s was not taken: it counts only as a full commit id of 40 lower-case hex digits that HEAD holds and that %s already holds, as "
             "this clone has them" % (named[:64], " or ".join(BASE_BRANCHES)))
@@ -113,10 +114,12 @@ def packages_only(roots):
         if top not in tops:
             tops.append(top)
     for top in tops:
+        ref = base_ref(top)
+        not_taken = base_not_taken(top, ref)
         try:
-            base = git(top, "merge-base", "HEAD", base_ref(top))
-        except NotMain:
-            raise NotMain("%s: HEAD shares no history with %s: package files are installed on top of it%s" % (top, base_ref(top), base_not_taken(top)))
+            base = git(top, "merge-base", "HEAD", ref)
+        except NotMain as error:
+            raise NotMain("%s: no base in %s to compare HEAD with, so package files cannot be told from the rest (%s)%s" % (top, ref, error, not_taken))
         changed = [x for x in git(top, "diff", "--name-only", "--no-renames", base).splitlines() if x]
         changed += [x for x in git(top, "ls-files", "--others", "--exclude-standard").splitlines() if x]
         mine = packages_prefix(top)
@@ -136,7 +139,7 @@ def packages_only(roots):
         other = [x for x in changed if not is_package_file(x, mine, plain)]
         if other:
             raise NotMain("%s: an install takes package files only; %d other paths differ from its base %s (first: %s)%s"
-                          % (top, len(other), base[:12], other[0], base_not_taken(top)))
+                          % (top, len(other), base[:12], other[0], not_taken))
 
 
 def released(roots):

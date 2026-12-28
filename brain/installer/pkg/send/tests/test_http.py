@@ -14,8 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 from pkg import __main__ as command, send                               # noqa: E402
-from pkg.release import ids                                             # noqa: E402
-from pkg.schema.records import Records                                  # noqa: E402
+from pkg.moves.records import Records                                  # noqa: E402
 from pkg.send import http as over_http, stored, transport               # noqa: E402
 
 sign_in = sys.modules["pkg.send.sign_in"]       # the file: in pkg.send the name is its function
@@ -152,60 +151,6 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(self.brain.every("Installed"), [{"package": "Shell"}])
         self.assertEqual(self.brain.every("Contribution"), [{"slot": "columns"}])
         self.assertIn("of=operator&include=body&key=installed%3Ashell", self.server.asked[1][0])
-
-    def test_at_a_group_the_nearest_place_above_counts(self):
-        team, office, firm = ("%08d-0000-4000-8000-000000000000" % n for n in (1, 2, 3))
-        brain = send.HttpBrain(self.brain.address, at=team)
-        brain.fixed = "a-token"
-        keepers = [ids.keeper_id(group) for group in (team, office, firm)]
-        above = {team: [firm, office], office: [firm], firm: []}         # the team is in the firm twice: by itself and through its office
-        there = {(keepers[0], "a"): (1, True), (keepers[1], "a"): (2, False), ("operator", "a"): (3, False), ("operator", "b"): (4, True)}
-        asked = []
-
-        def ask(method, address, body=None):
-            given = dict(over_http.urllib.parse.parse_qsl(address.partition("?")[2]))
-            asked.append((address.partition("?")[0], given, body))
-            if address.startswith("/v1/walk"):
-                return 200, {"results": [{"id": one} for one in above[given["node"]]]}
-            if address == "/v1/apply":
-                return 200, {**WHOLE, "do_not_run": [{"key": "automation:notes/hourly", "why": "it reads the open web"}], "used_below": []}
-            n, ended = there.get((given["of"], given["key"]), (None, True))
-            return 200, {"nodes": [{"key": given["key"], "body": {"n": n}, **({"ended": "2026-01-01"} if ended else {})}]
-                         if n and (not ended or "ended" in given) else []}
-        with mock.patch.object(brain, "ask", ask):
-            self.assertEqual(brain.whose(), [*keepers, "operator"])
-            self.assertEqual(brain.read("a"), {"n": 2})
-            self.assertEqual(brain.read("a", ended=True), {"n": 2})      # one in force before one that has ended nearer by
-            self.assertIsNone(brain.read("a", here=True))
-            self.assertEqual(brain.read("a", ended=True, here=True), {"n": 1})
-            self.assertIsNone(brain.read("b"))
-            self.assertEqual(brain.read("b", ended=True), {"n": 4})
-            self.assertEqual(brain.own("type:Deal"), ids.key_id(keepers[0], "type:Deal"))
-            answer = brain.apply({"releases": [], "dry_run": True})
-        self.assertEqual(asked[-1][2]["at"], team)
-        self.assertEqual((answer.do_not_run, answer.used_below), (({"key": "automation:notes/hourly", "why": "it reads the open web"},), ()))
-
-    def test_at_a_group_a_package_counts_where_it_is_nearest(self):
-        team = "00000001-0000-4000-8000-000000000000"
-        brain, keeper = send.HttpBrain(self.brain.address, at=team), ids.keeper_id(team)
-        brain.fixed = "a-token"
-        records = {"Installed": [("k", "Notes", 2), ("op", "Notes", 1), ("op", "Shell", 1), ("someone", "Notes", 9), ("k", "Shell", 0)],
-                   "Contribution": [("k", "Notes", 2), ("op", "Notes", 1), ("op", "Shell", 1), ("someone", "Shell", 9)]}
-
-        def ask(method, address, body=None):
-            given = dict(over_http.urllib.parse.parse_qsl(address.partition("?")[2]))
-            if address.startswith("/v1/walk"):
-                return 200, {"results": []}
-            by = {keeper: "k", "operator": "op"}.get(given.get("of"))
-            found = [{"key": "installed:" + package.lower(), "by": who, "body": json.dumps({"package": package, "n": n})}
-                     for who, package, n in records[given.get("kind", "Installed")] if by in (None, who)]
-            for one in found:                                            # the group had its own Shell once
-                one.update({"ended": {"at": "2026-01-01"}} if json.loads(one["body"])["n"] == 0 else {})
-            return 200, {"results": [one for one in found if "ended" not in one], "nodes": found}
-        with mock.patch.object(brain, "ask", ask):
-            for kind in records:
-                self.assertEqual([(body["package"], body["n"]) for body in brain.every(kind)], [("Notes", 2), ("Shell", 1)])
-                self.assertEqual([(body["package"], body["n"]) for body in brain.every(kind, here=True)], [("Notes", 2)])
 
     def test_a_refusal_that_asks_which_place_names_them(self):
         self.answers((409, {"reason": "which_place", "error": "you work in several places where this holds: say which", "places": ["g1", "g2"]}),

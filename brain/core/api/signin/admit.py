@@ -5,7 +5,7 @@ import re
 import time
 import uuid
 
-from core.api.records import erase
+from core.api import erase
 from core.api.records import keys as records_keys
 from core.api.records import writers
 from core.api.request import transaction
@@ -54,7 +54,7 @@ INVITES_KEY = "signin:invited"   # the invite list: one node at this key in the 
 
 def invited(cfg, addr, sub, read=None):
     """open sign-in "invited" (only the persons the operator invites): the address or the provider's subject is on the operator's
-    invite list, read fresh on every call (no cache: taking someone off ends their session on their next request).
+    invite list, read at most every LIST_FRESH seconds in a process (taking someone off ends their session within it, as a sign-out).
     The list is the node keyed signin:invited in the operator's namespace, body {"kind": "Invites", "addresses": [...],
     "subjects": [...]}, read as the operator and trusted only when its current revision was written by the operator (writers.op_writer);
     it is the operator's alone (no grant: readable by nobody else). No list, an unreadable one, or any error: not invited.
@@ -72,17 +72,26 @@ def listed(addr, sub):
     except Exception: return False
 
 
+LIST_FRESH = 15                       # the invite list is read again after this many seconds
+LIST = [0.0, frozenset(), frozenset()]   # when it was read, its addresses, its subjects
+
+
 def on_list(addr, sub):
-    """the read behind listed: a list that cannot be read raises. No list, or one the operator did not write: False"""
-    op = records_keys.OPERATOR
-    with transaction.tx(op) as c:
+    """the read behind listed: a list that cannot be read raises. No list, or one the operator did not write: nobody"""
+    if time.time() - LIST[0] >= LIST_FRESH: LIST[:] = [time.time(), *read_list()]
+    _, adds, subs = LIST
+    return (isinstance(addr, str) and addr.lower() in adds) or (isinstance(sub, str) and sub in subs)
+
+
+def read_list():
+    """-> (the addresses, the subjects) on the operator's invite list"""
+    with transaction.tx(records_keys.OPERATOR) as c:
         r = c.execute("SELECT body, by FROM node WHERE id = %s AND core_may_see(id)", (records_keys.sid(INVITES_KEY),)).fetchone()
-    if not r or not writers.op_writer(r[1]): return False
-    b = json.loads(r[0])
-    if not isinstance(b, dict): return False
+    b = json.loads(r[0]) if r and writers.op_writer(r[1]) else None
+    if not isinstance(b, dict): return frozenset(), frozenset()
     adds = {a.strip().lower() for a in b.get("addresses") or [] if isinstance(a, str)} if isinstance(b.get("addresses"), list) else set()
     subs = {x for x in b.get("subjects") or [] if isinstance(x, str) and x} if isinstance(b.get("subjects"), list) else set()
-    return (isinstance(addr, str) and addr.lower() in adds) or (isinstance(sub, str) and sub in subs)
+    return frozenset(adds), frozenset(subs)
 
 
 def mode_of(cfg, addr, hd, open_signin):
@@ -101,22 +110,33 @@ def admission(cfg, addr, hd, sub, open_signin):
     return mode, (None if mode else "own_domain" if ours(cfg, addr) else "not_listed")
 
 
-RATE: dict = {}   # open person sign-ins in this process: ("a", address) and ("n",) -> [times in the last minute]
+RATE: dict = {}     # open person sign-ins in this process: ("a", address) and ("n",) -> [times in the last minute]
+WRITES: dict = {}   # an open person's writes in this process: person -> [times in the last minute]
+WINDOWS_MOST = 100000
+SWEPT: dict = {}    # id of RATE or WRITES -> when it may be swept again while full
 REFUSED: dict = {"address": 0, "new": 0}   # open sign-ins refused for their rate in this process, by the rate reached
 SAID: dict = {}   # the rate reached -> when its refusals were last logged
 
 
+def room(d, now):
+    """d has room for one more window. Only while it is full, at most once a second, the windows that passed go; full of live ones: no"""
+    if len(d) <= WINDOWS_MOST: return True
+    if now < SWEPT.get(id(d), 0): return False
+    for k in [k for k, v in d.items() if not v or now - v[-1] > 60]: del d[k]
+    SWEPT[id(d)] = now + 1
+    return len(d) <= WINDOWS_MOST
+
+
 def writes_ok(cfg, person, n, count=False, at=None):
     """an open person's writes this minute, in this process: at most writes_minute ops (N times across N replicas). count: every op is
-    counted the same and none refused (count mode, BRAIN_OPEN_BUDGET=count: records/budget.py). at: the time they are counted at, which
+    counted the same and none refused (count mode, BRAIN_OPEN_BUDGET=count: limits/budget.py). at: the time they are counted at, which
     writes_back names to give exactly these back"""
     with session.LOCK:
-        now = time.time() if at is None else at; k = ("w", person)
-        if len(RATE) > 100000:
-            for x in [x for x, v in RATE.items() if not v or now - v[-1] > 60]: del RATE[x]
-        v = [t for t in RATE.get(k, []) if now - t < 60]
-        if len(v) + n > cfg["writes_minute"] and not count: RATE[k] = v; return False
-        RATE[k] = v + [now] * n
+        now = time.time() if at is None else at
+        if person not in WRITES and not room(WRITES, now): return count   # full of live windows: refused, but count mode refuses none
+        v = [t for t in WRITES.get(person, []) if now - t < 60]
+        if len(v) + n > cfg["writes_minute"] and not count: WRITES[person] = v; return False
+        WRITES[person] = v + [now] * n
         return True
 
 
@@ -124,10 +144,10 @@ def writes_back(person, n, at):
     """gives back n of the writes writes_ok counted for person at `at`, when what they were counted for was not done; another write
     of the same person counted meanwhile stays counted"""
     with session.LOCK:
-        k = ("w", person); v = list(RATE.get(k, []))
+        v = list(WRITES.get(person, []))
         for _ in range(n):
             if at in v: v.remove(at)
-        RATE[k] = v
+        WRITES[person] = v
 
 
 def rate_ok(cfg, addr, new):
@@ -137,8 +157,7 @@ def rate_ok(cfg, addr, new):
     said = None
     with session.LOCK:
         now = time.time()
-        for k in [k for k, v in RATE.items() if not v or now - v[-1] > 60]: del RATE[k]
-        if len(RATE) > 100000: RATE.clear()
+        if not room(RATE, now): REFUSED["new"] += 1; return False      # full of live windows: refuse, never clear others' limits
         keys = [(("a", addr), cfg["rate_address"])] + ([(("n",), cfg["rate_minute"])] if new else [])
         ok = True
         for k, lim in keys:

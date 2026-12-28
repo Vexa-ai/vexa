@@ -1,4 +1,4 @@
-"""How long each statement took, kept for the counters page."""
+"""Each statement's time, for the Server-Timing answer."""
 
 import re
 import time

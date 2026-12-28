@@ -1,6 +1,6 @@
 """People and Calls take Starter's place: a brain has one or the other, and an install of both is refused. No brain needed.
 
-The brain is the installer's stand-in, which refuses in the words of the core (brain/core/sql/packages/release-checks.sql).
+The brain is the installer's stand-in, which refuses in the words of the core (brain/core/sql/packages/release/checks.sql).
 Run: python3 brain/packages/tests/test_one_or_the_other.py
 """
 import ast

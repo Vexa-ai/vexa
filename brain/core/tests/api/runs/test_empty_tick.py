@@ -15,7 +15,7 @@ sys.path.insert(0, BRAIN)
 from core.api.language import check as language_check
 from core.api.language import clock
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.runs import chain as runs_chain
 from core.api.runs import loading
 from core.api.runs import schedules
@@ -47,6 +47,11 @@ def get_node(caller, nid, q=None):
     ks = q["fact_kinds"][0].split(",") if q and "fact_kinds" in q else None
     return dict(NODES[nid], facts=[f for f in reversed(FACTS[nid]) if ks is None or f["body"].get("kind") in ks])
 def walk(caller, q): return {"results": [{"id": x} for x in IN_SCOPE]}
+def kept_at(wid, node, slot):
+    """run_kept as the core keeps it (decision 9): the automation's newest run, read from its run facts"""
+    rs = [f for f in FACTS.get(node, []) if f["body"].get("kind") == "run"]
+    return max(rs, key=lambda f: f["id"]) if slot == "run" and rs else None
+def find(caller, q): return {"results": [{"id": x, "left_out": True} for x in IN_SCOPE]}   # one page of the scope; each body read by get_node
 def write(caller, ops, pre=None, post=None):
     for o in ops:
         if o["op"] == "fact": FACTS[o["node"]].append({"id": sum(map(len, FACTS.values())) + 1, "body": o["body"], "source": o["source"]})
@@ -57,7 +62,8 @@ add(AID, {"kind": "Automation", "name": "t", "run_as": ME, "scope": SCOPE, "trig
           "steps": [{"action": "set_field", "on": "record", "field": "state", "value": "x"}]})
 add(u(1), {"kind": "Thing"})
 stand_in(types.SimpleNamespace(get_node=get_node, write=write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
-                            AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=walk)))
+                            AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=walk, find=find), flow=types.SimpleNamespace(kept_at=kept_at),
+                            limits=types.SimpleNamespace(read=lambda: (loading.LIMS, loading.CEILS, None))))   # the seeded Limits record
 import time as real_time
 for folder in ("runs", "language"): library(folder, "time", types.SimpleNamespace(time=lambda: T[0], sleep=lambda x: None, monotonic=real_time.monotonic))
 w = worker.Worker(OP); w.wid = WID; w.vals = {}; w.autos = {AID: NODES[AID]}

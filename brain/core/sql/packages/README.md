@@ -28,16 +28,26 @@ with that group, filed or not, as long as the operator wrote every revision of i
 packages/
   README.md          this page
   kinds.sql          what must a record of this kind look like
+  kinds-landing.sql  how a setup's kinds come into force where it lands
   places.sql         where is it in force, and what does each place keep for itself
   declarations.sql   what may a package ask of the core
-  release-rows.sql   what a release reads of a record's names and hands, from their rows
-  apply.sql          what would this release change
+  declarations.sql        who made a record, at which key, and who wrote on it since
+  apply-owners.sql   whose is each record, and may a package take in one written before installs
+  apply-steps.sql    the steps of the diff: who asks, the ids, the lists, whose each record is, what is retired and written
+  apply-facts.sql    the facts beside the diff: what retired records carry, what a landing alters, what access it adds
+  apply.sql          what would this release change: the steps, in order
   whose-access.sql   whose access would that move
   tools.sql          which tools is the caller offered
-  release-read.sql   which record does each name in a release stand for
-  release-checks.sql what stands in the way of this release
-  release-waits.sql  what a release waits for when packages name each other
-  release.sql        put these releases in force, in one call
+  release/read.sql   which record does each name in a release stand for
+  setup-names.sql    what every Setup lists, kept by name
+  release/checks.sql what stands in the way of this release
+  release/fit.sql    do the records people have fit the kinds a release describes
+  release/release.sql  what a release waits for when packages name each other
+  release/write.sql  how a release's records are written
+  release/ends.sql   what a release ends, its own and others' records
+  release/release.sql what a release answers: access and changes
+  release/one.sql    one release: what it would do, and doing it
+  release/release.sql        put these releases in force, in one call
 ```
 
 ## What always holds

@@ -1,56 +1,16 @@
-"""python3 installer/pkg/tests/core_cap_test.py · pkg reads the condition cap from the core it builds against: the constant
-MAX_CONDITIONS where the core has it, 16 for a core from before it (this core's language/forms.py with the number written in place)."""
-import importlib.util
-import os
-import re
+"""python3 installer/pkg/tests/core_cap_test.py · a package is held at build time to the condition cap of the core it builds against:
+what that core takes, the installer takes, and what it refuses is refused before an install meets it."""
 import sys
-import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import OPEN  # noqa: F401  (pkg importable)
+import where  # noqa: F401  (makes `import pkg` work)
+from pkg.read import core_max_conditions, core_automations
 
-from pkg.load import core_max_conditions, core_automations
-
-REPO = OPEN                                              # core/ beside pkg/
-failures = 0
-
-
-def check(name, ok, why=""):
-    global failures
-    failures += not ok
-    print(("ok  " if ok else "FAIL"), name, "" if ok else why)
-
-
-def module_at(path, name):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, os.path.dirname(path))
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.path.pop(0)
-    return module
-
-
-with tempfile.TemporaryDirectory() as d:
-    old = os.path.join(d, "forms.py")
-    with open(os.path.join(REPO, "core", "api", "language", "forms.py"), encoding="utf-8") as f:
-        text = f.read()
-    text = re.sub(r"(?m)^MAX_CONDITIONS = 16\b.*\n", "", text)
-    with open(old, "w", encoding="utf-8") as f:
-        f.write(re.sub(r"\bMAX_CONDITIONS\b", "16", text))
-    old_core = module_at(old, "automations_old")
-    check("the older core names no MAX_CONDITIONS", not hasattr(old_core, "MAX_CONDITIONS"))
-    check("against the older core the cap is 16", core_max_conditions(old_core) == 16, core_max_conditions(old_core))
-
-new_core = module_at(os.path.join(REPO, "core", "api", "language", "forms.py"), "automations_new")   # this commit's core
-check("the new core names MAX_CONDITIONS", getattr(new_core, "MAX_CONDITIONS", None) == 16)
-new_core.MAX_CONDITIONS = 7
-check("against the new core the cap comes from its constant", core_max_conditions(new_core) == 7, core_max_conditions(new_core))
-pinned = core_automations()
-w = lambda n: {"all": [{"path": "record.x", "op": "exists"}] * n}
-check("the pinned core itself takes 16 and refuses 17", pinned.check_where(w(16)) is None and pinned.check_where(w(17)))
-check("the pinned core (corepath) gives its own cap", core_max_conditions() == getattr(pinned, "MAX_CONDITIONS", 16))
-
-print("all passed" if not failures else "%d failed" % failures)
-sys.exit(failures > 0)
+core = core_automations()
+conditions = lambda n: {"all": [{"path": "record.x", "op": "exists"}] * n}
+failed = [name for name, ok in (
+    ("the installer's cap is the core's own", core_max_conditions() == core.MAX_CONDITIONS),
+    ("a list of as many conditions as the cap is taken", core.check_where(conditions(core.MAX_CONDITIONS)) is None),
+    ("one more is refused", bool(core.check_where(conditions(core.MAX_CONDITIONS + 1)))),
+) if not ok]
+print("\n".join("FAIL " + name for name in failed) or "all passed")
+sys.exit(1 if failed else 0)

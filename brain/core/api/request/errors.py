@@ -46,6 +46,11 @@ def stale(expected, current=None):
                 reason="stale_revision", current_rev=current)
 
 
+def log_fault(what, e):
+    """an error nobody answered, in the log by its class and SQLSTATE only: its text may carry a value from the request"""
+    print("%s failed: %s %s" % (what, type(e).__name__, getattr(e, "sqlstate", None) or ""), flush=True)
+
+
 def passes(e):
     """whether a database error clears on retry: no connection or none free in the pool (an OperationalError with no SQLSTATE yet, or
     class 08), a conflict (40), no resources (53), a server going down (57P0x), a statement or lock bound reached. Any other error,
@@ -55,15 +60,13 @@ def passes(e):
     return st[:2] in ("08", "40", "53") or st.startswith("57P0") or st in ("57014", "55P03", "25P03")
 
 
-def unseen(caller, n):
-    """the refusal for a node a write named that the caller may not see (404, or 403 grant_ended for the caller's own ended grant), else
-    None; sight that cannot be read now is no missing node: 503"""
-    try:
-        if not transaction.may_see(caller, n): return transaction.refused(caller, n)
-    except Exception as x:
-        if isinstance(x, psycopg.Error) and passes(x): return Fail(503, "busy, retry")
-        return Fail(404, "not found", id=n, reason="not_found")
-    return None
+def _refusal(caller, n):
+    """-> (the refusal of a write naming n, whether the caller may see n), asked in one transaction. Sight that cannot be read now is no
+    missing node: 503; any other database error answers 404, as a node the caller may not see. An error of this code is raised."""
+    try: asked = transaction.sight(caller, n)
+    except psycopg.Error as x:
+        return (Fail(503, "busy, retry") if passes(x) else Fail(404, "not found", id=n, reason="not_found")), False
+    return transaction.refused(caller, n, asked), asked[1]
 
 
 def db_fail(e, caller, hide=()):
@@ -80,12 +83,11 @@ def db_fail(e, caller, hide=()):
     cname = getattr(getattr(e, "diag", None), "constraint_name", None) or ""
     if st == "23503" and cname.endswith("_by_fkey"): return Fail(403, "the caller is not a node (create your person node first)", reason="not_allowed")
     if st in ("42501", "23503"):
-        for n in hide:
-            f = unseen(caller, n)
-            if f: return f
+        fs = [_refusal(caller, n) for n in hide]               # one question per id the write named
+        for f, sees in fs:                                     # one it may not see, or whose sight cannot be read now
+            if not sees: return f
         if st == "23503": return Fail(404, first, reason="not_found")
-        for n in hide:                                         # a grant that ended is named, with its end
-            f = transaction.refused(caller, n)
+        for f, _ in fs:                                        # a grant that ended is named, with its end
             if f.extra.get("reason") == "grant_ended": return f
         return Fail(403, first, reason="not_allowed")
     if st == "23514" and cname == "node_rev": return stale(first)

@@ -5,9 +5,11 @@ import json
 import re
 
 from core.api.connections import calls
-from core.api.connections import names
-from core.api.connections import press
-from core.api.records import erase
+
+
+from core.api.connections import connect_page
+from core.api.records import batch
+from core.api import erase
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -29,15 +31,15 @@ def hook(h, cfg, path, d):
     """GET /api/connections/<name>/connect, a declared "hook" press: the person's press makes a hook at the broker with the declared label,
     scheme and spec (its secret generated there; the broker checks the spec) and shows its URL and secret ONCE on the declared page. A lost
     secret means pressing again (a new hook; at most 20 per person at the broker)."""
-    if not press.gate(h, path, d): return None
+    if not connect_page.gate(h, path, d): return None
     ss = calls.the_session(h)
-    if not ss: return press.refuse(h, "Sign in first, then open this link again.", [], 401)
+    if not ss: return connect_page.refusal(h, "Sign in first, then open this link again.", [], 401)
     st, a = calls.call(cfg, "human", ss[0], ss[1], "POST", "/api/hooks",
                  json.dumps({"label": d["label"], "scheme": d["scheme"], "spec": d["spec"]}, separators=(",", ":")).encode())
-    if st == 409: return press.refuse(h, "You have the most webhooks the brain keeps for one person (20). Remove one before making another.", [], 409)
+    if st == 409: return connect_page.refusal(h, "You have the most webhooks the brain keeps for one person (20). Remove one before making another.", [], 409)
     hid, sec = (a.get("hook_id"), a.get("secret")) if st == 200 and isinstance(a, dict) else (None, None)
     if not (isinstance(hid, str) and re.fullmatch(calls.HID, hid) and isinstance(sec, str) and re.fullmatch(r"[0-9a-f]{64}", sec)):
-        return press.refuse(h, "The webhook could not be made. Please try again.", [])
+        return connect_page.refusal(h, "The webhook could not be made. Please try again.", [])
     url, pg, e = config.CFG["origin"] + "/hooks/" + hid, d["page"], html.escape
     body = ("<!doctype html><meta charset=utf-8><title>%s</title><body style='font-family:system-ui;max-width:34rem;margin:4rem auto'>"
             "<h1>%s</h1><p>%s The secret is shown only this once.</p><p>Webhook URL<br><code>%s</code></p><details><summary>Show the"
@@ -56,7 +58,7 @@ def member_of(me, gid):
 def group_hook(h, cfg, path, body):
     """a hook owned by a group (rules: calls.py's module notes): make, revoke or read, the broker signed for the actor 'group:<id>'"""
     gid = body.pop("owner")
-    if not isinstance(gid, str) or not re.fullmatch(names.UUID, gid): return h.send(400, {"error": "owner is a group's node id"})
+    if not isinstance(gid, str) or not re.fullmatch(calls.UUID, gid): return h.send(400, {"error": "owner is a group's node id"})
     token = (h.headers.get("Authorization") or "").startswith("Bearer ")   # else the session authenticates (server/caller.py)
     me = str(h.caller(session=True))     # a bearer token or the sign-in session; neither (or a forged token): 401
     if getattr(context.AGENT, "limited", None): return h.send(403, {"error": "connections are for the allow-list only"})
@@ -81,11 +83,10 @@ def record_hook(me, gid, hid):
     """True once the group hook hid is recorded on gid, written by its maker `me` (who holds change on gid, or is the operator)"""
     if not isinstance(hid, str) or not re.fullmatch(calls.HID, hid): return False
     try:
-        with transaction.tx(me) as c:
-            c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)",
-                      (gid, json.dumps({"kind": "group-hook", "hook_id": hid}), HOOK_RECORD))
+        batch.write(me, [{"op": "fact", "node": gid, "body": {"kind": "group-hook", "hook_id": hid}, "source": HOOK_RECORD}])
         return True
-    except Exception:
+    except Exception as e:
+        print("connections hooks: a group hook not recorded (%s)" % type(e).__name__, flush=True)
         return False
 
 
@@ -110,7 +111,7 @@ def erase_hooks(me):
 
 
 def erase_stopped(me, run, h=None):
-    """an erase of `me` in its order (records/erase.py stopped_first); `h`, the act's hash, holds it once it begins to end things outside"""
+    """an erase of `me` in its order (erase/__init__.py stopped_first); `h`, the act's hash, holds it once it begins to end things outside"""
     return erase.stopped_first(me, run, h)
 
 
@@ -156,6 +157,6 @@ def hook_write(h, path, me, gid, bearer, body):
     if not bearer and not signin_session.same_site_write(config.CFG, h): h.send(403, {"error": "a write needs this site's own Origin"}); return None
     if make and (bearer or getattr(h, "_agent", None) != context.BROWSER_CLAIM):
         h.send(403, {"error": "a group's hook is made by a person's own hand: the sign-in session, never a token"}); return None
-    if not press.may_own(me, gid, make):
+    if not connect_page.may_own(me, gid, make):
         h.send(403, {"error": "a group's hook is made (an operator's Group only) or revoked by the operator or a holder of change on it"}); return None
     return "human", "by:" + me, calls.GROUP + gid, body    # the session claim names who acted (the broker's audit)

@@ -7,7 +7,7 @@
 --   connect:<name>, sensor:<name>, press.server, inbox:<name>                                    connections, sensors, buttons, inboxes
 --   lease.guard:<Kind>                                                                           work/agent-sessions.sql
 --   write.rule:<class>:<op>:<link>:<holder>:<Kind>                                               access/rules.sql
---   erase.keep:<Kind>, erase.person:<Kind>                                                       records/erase.sql
+--   erase.keep:<Kind>, erase.person:<Kind>                                                       erase/erase.sql
 -- b2_decl_bad below says what each value must look like. Any other key is not the core's and is not copied.
 --
 -- The rules at a landing (SQLSTATE 23514; the API answers 409):
@@ -131,12 +131,11 @@ CREATE TABLE core_write_rule_yes (
 );
 ALTER TABLE core_write_rule_yes ENABLE ROW LEVEL SECURITY;    -- and no policy: no role but the owner reads it
 REVOKE ALL ON core_write_rule_yes FROM PUBLIC, core_app;
--- b2_land calls it under lock 7110, after the kinds. A write rule must be for a kind the same setup declares, and lands only once
+-- core_land calls it under lock 7110, after the kinds. A write rule must be for a kind the same setup declares, and lands only once
 -- core_write_rule_yes names it: a new one widens who may write.
 CREATE FUNCTION b2_land_decls(sc uuid, st uuid, nm text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE d record; k text; ok boolean; bad text; i text; ks text[] := '{}'; vs jsonb[] := '{}'; carried uuid[]; hj jsonb; h uuid;
-        gone text[];
 BEGIN
   IF sc <> '00000000-0000-0000-0000-000000000001' THEN RETURN; END IF;   -- declarations count only on "all"
   SELECT public.b2_json(n.body)->'holds' INTO hj FROM public.node n WHERE n.id = st;
@@ -164,7 +163,7 @@ BEGIN
     SELECT x.name INTO k FROM public.landed_hold x WHERE x.id = h AND x.name <> nm;
     IF FOUND THEN RAISE EXCEPTION 'setup % holds %, which setup % holds: one setup an id', nm, h, k USING ERRCODE = '23514'; END IF;
   END LOOP;
-  FOR d IN SELECT f.b FROM public.b2_filed(st) f LOOP
+  FOR d IN SELECT f.b FROM public.core_land_filed(st) f LOOP
     CONTINUE WHEN d.b->>'kind' IS DISTINCT FROM 'GlobalDeclaration' OR jsonb_typeof(d.b->'key') IS DISTINCT FROM 'string';
     k := d.b->>'key';
     ok := public.b2_decl_key(k);
@@ -173,10 +172,9 @@ BEGIN
     IF NOT d.b ? 'value' THEN RAISE EXCEPTION 'setup % declares % with no value', nm, k USING ERRCODE = '23514'; END IF;
     bad := public.b2_decl_bad(k, d.b->'value');
     IF bad IS NOT NULL THEN RAISE EXCEPTION 'setup %: %', nm, bad USING ERRCODE = '23514'; END IF;
-    IF k LIKE 'web.host:%' AND EXISTS (SELECT 1 FROM public.core_settings() s
-         CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(coalesce(s.value, s.fallback)) = 'array'
-                                                           THEN coalesce(s.value, s.fallback) ELSE '[]' END) o
-         WHERE s.key = 'own_hosts' AND (substr(k, 10) = o OR substr(k, 10) LIKE '%.' || o)) THEN
+    IF k LIKE 'web.host:%' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(public.core_setting_value('own_hosts')) = 'array'
+                                                                               THEN public.core_setting_value('own_hosts') ELSE '[]' END) o
+         WHERE (substr(k, 10) = o OR substr(k, 10) LIKE '%.' || o)) THEN
       RAISE EXCEPTION 'setup % declares %: the brain''s own serving host is never a package''s', nm, k USING ERRCODE = '23514';
     END IF;
     FOREACH i IN ARRAY public.b2_decl_ids(k, d.b->'value') LOOP
@@ -186,7 +184,7 @@ BEGIN
         RAISE EXCEPTION 'setup %: % names %, which the setup does not hold', nm, k, i USING ERRCODE = '23514';
       END IF;
     END LOOP;
-    -- write.rule (access/rules.sql): a package's row names a Kind this same setup declares (landed just before, b2_land_kinds)
+    -- write.rule (access/rules.sql): a package's row names a Kind this same setup declares (landed just before, core_land_kinds)
     IF k LIKE 'write.rule:%' AND NOT EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = sc AND lk.setup = st
                                                AND lk.kname = split_part(k, ':', 6) AND lk.fields IS NOT NULL) THEN
       RAISE EXCEPTION 'setup % declares %: a write rule names only a kind the same setup declares', nm, k USING ERRCODE = '23514';
@@ -203,11 +201,7 @@ BEGIN
   IF FOUND THEN
     RAISE EXCEPTION 'declaration % is landed by setup %: one setup a key', d.key, d.name USING ERRCODE = '23514';
   END IF;
-  -- (6) what the older version held and this one does not: released, with every declaration that named it
-  gone := ARRAY(SELECT x.id::text FROM public.landed_hold x WHERE x.name = nm AND NOT x.id = ANY (carried));
-  IF cardinality(gone) > 0 THEN
-    DELETE FROM public.landed_decl x WHERE public.b2_decl_ids(x.key, x.value) && gone;
-  END IF;
+  -- the ids and keys of the older version go with it (one setup an id, one setup a key), and this version's come
   DELETE FROM public.landed_hold WHERE name = nm;
   INSERT INTO public.landed_hold (id, setup, name) SELECT u, st, nm FROM unnest(carried) u;
   DELETE FROM public.landed_decl WHERE name = nm;                       -- the older version's keys, the dropped ones included
@@ -219,9 +213,9 @@ CREATE FUNCTION b2_decl_end() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER 
 DECLARE n uuid; nm text;
 BEGIN
   IF TG_OP = 'INSERT' THEN n := NEW.node; ELSE n := OLD.node; END IF;
-  IF public.b2_landed_all(n) IS NULL THEN RETURN NULL; END IF;          -- not landed on "all": it declares and holds nothing there
+  IF public.core_landed_all(n) IS NULL THEN RETURN NULL; END IF;          -- not landed on "all": it declares and holds nothing there
   PERFORM pg_advisory_xact_lock(7110);
-  nm := public.b2_landed_all(n);                                        -- read again: a newer version may have landed meanwhile
+  nm := public.core_landed_all(n);                                        -- read again: a newer version may have landed meanwhile
   IF nm IS NOT NULL AND NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'setup % is landed on "all": only the operator ends it or brings it back', nm USING ERRCODE = '42501';
   END IF;
@@ -236,18 +230,16 @@ END$$;
 CREATE TRIGGER b2_decl_end AFTER INSERT OR DELETE ON node_end FOR EACH ROW EXECUTE FUNCTION b2_decl_end();
 
 -- ---- Reading them
--- Every declaration in force, by key: landed on "all" by a setup that has not ended. Anyone may call it: nothing in it is private.
+-- Every declaration in force, by key: landed on "all" by a setup that has not ended (its end takes its rows). Anyone may call it: nothing in it is private.
 CREATE FUNCTION core_declarations() RETURNS TABLE (key text, setup uuid, name text, value jsonb) LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-  SELECT d.key, d.setup, d.name, d.value FROM public.landed_decl d
-   WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
-   ORDER BY d.key $$;
+  SELECT d.key, d.setup, d.name, d.value FROM public.landed_decl d ORDER BY d.key $$;   -- an ended setup's rows went with its end (b2_decl_end)
 
 -- How many rights that a declaration gave on a new account's records still stand though no declaration in force names them any more: the setup
 -- was ended, or a newer version leaves the right out or gives another kind. They stay by design (core_account_rights); this only counts them.
 -- A right that was ended, or was given again by hand, is not counted. It reads core_declared_right once, and for each row the link by its key,
--- the record's maker by its key, and the few account declarations; no history. A declaration names a right's group by id or, in an older brain,
--- by the operator's key, as core_account_rights reads it.
+-- the record's maker by its key, and the few account declarations; no history. A declaration names a right's group by id or by the operator's
+-- key, as core_account_rights reads it.
 CREATE FUNCTION core_declared_left_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH named AS MATERIALIZED (
       SELECT split_part(x.key, ':', 2) AS k, CASE WHEN r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r->>'group'

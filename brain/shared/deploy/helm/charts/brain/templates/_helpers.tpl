@@ -157,7 +157,7 @@ client_tls_cert_file = /etc/pgbouncer/auth/{{ $p.authSecret.tlsCertKey }}
 {{ include "brain.fullname" . }}-yield-{{ .Release.Namespace }}
 {{- end -}}
 
-{{- /* pool-leader B: brain-api through the pooler with its change listener (and so the worker's session lock, core/api/records/listener.py)
+{{- /* pool-leader B: brain-api through the pooler with its change listener (and so the worker's session lock, core/api/stream/listener.py)
        on a direct core_app connection of its own: pooler.listenDirect and brain.viaPooler ("true"/""). It needs the database's CA
        (secrets.dbCa) and the direct egress, so never with apiVia pooler-only. */ -}}
 {{- define "brain.listenDirect" -}}

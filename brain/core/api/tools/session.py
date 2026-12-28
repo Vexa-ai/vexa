@@ -23,51 +23,31 @@ from core.api.request import errors
 from core.api.request import transaction
 from core.api.tools import offer
 
-KNOWN_SESSIONS_MAX = 100000
 LEASES = ("take", "end")                    # lease: "take" leases the record the tool's first step answers; "end" clears it
 SESSION_HEADER = "Mcp-Session-Id"           # the header the protocol (2025-06-18) names for the session id
 
 
 # ── The session: one per agent connection, kept in the database ───────────────────────────────────────────────────────
 
-_known_sessions: dict = {}           # session id -> its caller; a session's caller never moves, so this is safe to keep
-
-
 def new_session(me):
     """Start a session for the caller; its id goes back to the client in the session header."""
     with transaction.tx(me) as c:
         session_id = str(c.execute("SELECT core_tool_session_new()").fetchone()[0])
-    remember(session_id, me)
     return session_id
 
 
 def check_session(me, session_id):
-    """Refuse (404, as a missing one) a session id that is not this caller's.
-    A session's owner is read once per process."""
+    """Refuse (404, as a missing one) a session id that is not this caller's, or one the database ended (idle, or over the cap):
+    asked of the database on every call"""
     try:
         session_id = str(transaction.U(session_id, "session"))
     except errors.Fail as exc:
         raise errors.Fail(404, "no such session: initialize again", reason="not_found") from exc
-    owner = _known_sessions.get(session_id)
-    if owner is None:
-        with transaction.tx(me) as c:
-            found = c.execute("SELECT 1 FROM core_tool_session_of(%s)", (session_id,)).fetchone()
-        if found:
-            remember(session_id, me)
-            owner = str(me)
-    if owner != str(me):
+    with transaction.tx(me) as c:
+        found = c.execute("SELECT 1 FROM core_tool_session_of(%s)", (session_id,)).fetchone()
+    if not found:
         raise errors.Fail(404, "no such session: initialize again", reason="not_found")
     return session_id
-
-
-def remember(session_id, me):
-    if len(_known_sessions) > KNOWN_SESSIONS_MAX:
-        _known_sessions.clear()
-    _known_sessions[session_id] = str(me)
-
-
-def forget(session_id):
-    _known_sessions.pop(session_id, None)
 
 
 def open_node_id(me, session_id):
@@ -91,7 +71,6 @@ def open_node_of(me, session_id, fact_kinds=()):
     with transaction.tx(me) as c:
         found = c.execute(OPEN_NODE_OF_SESSION, (session_id,)).fetchone()
         if not found:
-            forget(session_id)
             raise errors.Fail(404, "no such session: initialize again", reason="not_found")
         node_id, node = found
         if node_id is None or node is None:

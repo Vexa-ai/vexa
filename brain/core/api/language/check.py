@@ -2,17 +2,17 @@
 
 import re
 
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.language import clock as language_clock
 from core.api.language import convert
 from core.api.language import forms
 from core.api.language import mapping
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import reduce
 from core.api.language import repeats
-from core.api.language import steps
-from core.api.language import triggers
+from core.api.language import pipeline
+from core.api.language import when_written
 from core.api.language import values
 from core.api.language import when
 
@@ -20,7 +20,7 @@ SEALED_STEPS = ("snapshot", "put_copies")                       # an automation 
 SEALED_ONLY = SEALED_STEPS + ("verify",)                        # and has only these
 RESERVED = ("kind", "source", "request_id", "mapping", "skipped")
 WRITES = ("facts", "fields")  # what a mapping writes: a mapped fact per item (default), or the node's own fields
-# Policy limits are not here: every count and horizon comes from the operator's Limits record (records/limits.py; within() checks an
+# Policy limits are not here: every count and horizon comes from the operator's Limits record (limits/limits.py; within() checks an
 # automation against it, effective() applies its `needs`). This file checks only shapes.
 
 # write_fact.source: a fact step may set the written fact's source by copying ONE field of the trigger record itself
@@ -28,7 +28,7 @@ WRITES = ("facts", "fields")  # what a mapping writes: a mapped fact per item (d
 # string that starts with one of these fixed prefixes, then 3..200 characters of SOURCE_TAIL, the whole value matched (fullmatch);
 # anything else refuses the step and nothing is written. Every other fact an automation writes keeps automation:<id>. The prefixes are
 # generic provenance markers (a reviewer's verdict, an image's record), not the prefixes the worker itself trusts (the hook writer's,
-# runs/steps.py from_hook; a report's own automation: fact).
+# runs/step_kinds/run.py from_hook; a report's own automation: fact).
 SOURCE_PREFIXES = ("review:", "build:")
 SOURCE_FROM = re.compile(r"^(record|fact)\.[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
 SOURCE_TAIL = re.compile(r"[A-Za-z0-9._/:#-]{3,200}")
@@ -51,7 +51,7 @@ def _copy(x, what):
 
 def _value(x, what):
     if language_clock.is_period(x): raise forms.Bad("%s: {period: true} is a create's key only, under an every() trigger" % what)
-    if shape.is_op(x):  # an op tree: {op, args}, the fixed op set of language/ops; its args are values
+    if shape.is_op(x):  # an op tree: {op, args}, the fixed op set of language; its args are values
         core.check(x, what, _value, forms.PATH)
         return
     if language_clock.is_now(x):  # the time the worker runs the step: {now: "time"}, RFC 3339 UTC to the second
@@ -85,11 +85,11 @@ def _fields(d, what):
 
 def _account(x, what):
     """create's `in` may be {account, of, grant}: the Collection at <account> in the key space of the account group of the Person `of`
-    names, worked out and checked by the worker (runs/steps.py account_in). `of` is a keyed target with via and by, or a copy (only under
+    names, worked out and checked by the worker (runs/step_kinds/grant.py account_in). `of` is a keyed target with via and by, or a copy (only under
     a hook fact trigger, a mapped one copying fact.fields.person, or a for_each.grant schedule over Persons copying the slot's own
-    Person: aut_origin, steps.own_person_slot)"""
+    Person: aut_origin, pipeline.own_person_slot)"""
     forms._keys(x, ("account", "of", "grant"), ("account", "of", "grant"), what)
-    forms._s(x["account"], steps.ACCOUNT_KEY, what + " account")
+    forms._s(x["account"], pipeline.ACCOUNT_KEY, what + " account")
     forms._s(x["grant"], forms.NAME, what + " grant")
     if values.is_copy(x["of"]): return _copy(x["of"], what + " of")
     if not (values.is_keyed(x["of"]) and "via" in x["of"] and "by" in x["of"]): raise forms.Bad("%s: of is a keyed target with via and by, or a copy" % what)
@@ -143,19 +143,21 @@ def _leaf(x, what, ops=forms.OPS):
         raise forms.Bad("%s: %s is whole seconds, 1 to 31622400" % (what, x["op"]))
 
 
-# the check of each action's words
-ACTIONS = {"write_fact": steps.write_fact, "require": steps.require, "set_field": steps.set_field, "create": steps.create,
-           "link": steps.link, "unlink": steps.link, "end": steps.end, "unend": steps.end, "grant": steps.give, "tally": steps.tally,
-           "request": steps.request, "agent": steps.agent, "map": steps.hook, "fetch_url": steps.fetch,
-           "keep_file_from": steps.keep_file_from, "snapshot": steps.snapshot, "put_copies": steps.put_copies,
-           "verify": steps.put_copies, "reduce": reduce.check}
+
+
+# the check of each action's words, looked up when called: steps and reduce import this module back
+ACTIONS = {"write_fact": lambda x, what: pipeline.write_fact(x, what), "require": lambda x, what: pipeline.require(x, what), "set_field": lambda x, what: pipeline.set_field(x, what), "create": lambda x, what: pipeline.create(x, what),
+           "link": lambda x, what: pipeline.link(x, what), "unlink": lambda x, what: pipeline.link(x, what), "end": lambda x, what: pipeline.end(x, what), "unend": lambda x, what: pipeline.end(x, what), "grant": lambda x, what: pipeline.give(x, what), "tally": lambda x, what: pipeline.tally(x, what),
+           "request": lambda x, what: pipeline.request(x, what), "agent": lambda x, what: pipeline.agent(x, what), "map": lambda x, what: pipeline.hook(x, what), "fetch_url": lambda x, what: pipeline.fetch(x, what),
+           "keep_file_from": lambda x, what: pipeline.keep_file_from(x, what), "snapshot": lambda x, what: pipeline.snapshot(x, what), "put_copies": lambda x, what: pipeline.put_copies(x, what),
+           "verify": lambda x, what: pipeline.put_copies(x, what), "reduce": lambda x, what: reduce.check(x, what)}
 
 
 def _step(x, what):
     if not isinstance(x, dict): raise forms.Bad("%s is an object" % what)
     if "each" in x or "save_as" in x: repeats.check_words(x, what); x = repeats.plain(x)
     a = x.get("action")
-    if a == "require" and "fact" in x: steps.require_fact(x, what)
+    if a == "require" and "fact" in x: pipeline.require_fact(x, what)
     elif isinstance(a, str) and a in ACTIONS: ACTIONS[a](x, what)
     else: raise forms.Bad("%s: no such action %r" % (what, a))
 
@@ -176,13 +178,13 @@ GUARDED = ("write_fact", "set_field", "link", "end", "unend")   # the steps an o
 
 def is_sealed(b):
     """the automation has a snapshot or put_copies step: then every step it has (steps and on_fail) is snapshot, put_copies or
-    verify (the contract), and it runs as a self-held identity (runs/steps_sealed.py sealed)"""
+    verify (the contract), and it runs as a self-held identity (runs/step_kinds/sealed.py sealed)"""
     return any(isinstance(st, dict) and st.get("action") in SEALED_STEPS for k in ("steps", "on_fail") for st in (b.get(k) or []))
 
 
 def _trigger(t):
     if not isinstance(t, dict): raise forms.Bad("trigger is an object")
-    if triggers.is_schedule(t): return trigger_schedule(t)
+    if when_written.is_schedule(t): return trigger_schedule(t)
     on = t.get("on")
     allowed = {"create": ("on", "kind"), "change": ("on", "kind", "field"), "fact": ("on", "kind", "fact_kind"),
                "end": ("on", "kind"), "unlink": ("on", "kind", "link")}.get(on)
@@ -206,7 +208,7 @@ def _for_each(f):
     With `space`: per node of `kind` that Group has change on instead, which includes every node keyed in its key space; run_as must be a
     member of that Group.
     With `grant` (a connection name, not with `space`): per node of `kind` among the records of each person whose live Grant on that
-    connection names run_as, found as a grant trigger finds them (runs/triggers.py grant_owner: the Person node itself, or a node `in`
+    connection names run_as, found as a grant trigger finds them (runs/reach.py grant_owner: the Person node itself, or a node `in`
     one of their own collections), so a schedule and a grant trigger reach the same records on the same consent."""
     if not isinstance(f, dict): raise forms.Bad("for_each is an object")
     forms._keys(f, ("kind",), ("kind", "when", "due", "space", "grant"), "for_each")
@@ -300,8 +302,8 @@ def copies(x, root):
 def _automation(b):
     """each rule reads one trigger, so an automation with a list of them is judged once for each"""
     if not isinstance(b.get("trigger"), list): return _automation_one(b)
-    triggers.check_list(b["trigger"])
-    for one in triggers.views(b): _automation_one(one)
+    when_written.check_list(b["trigger"])
+    for one in when_written.views(b): _automation_one(one)
 
 
 def _automation_one(b):
@@ -318,7 +320,7 @@ def _automation_one(b):
     repeats.check_reads(b)
     aut_period(b)
     for k in ("steps", "on_fail"):  # each_linked.items: a step that goes on runs alone, from its cursor
-        for st, el in bounds.fanned(b, k):
+        for st, el in automation_limits.fanned(b, k):
             if el.get("items", 1) != 1: aut_items(b, k, st)
     if is_sealed(b) and not all(st.get("action") in SEALED_ONLY for k in ("steps", "on_fail") for st in (b.get(k) or [])):
         raise forms.Bad("an automation with a snapshot or put_copies step has only snapshot, put_copies and verify steps (a sealed automation does nothing else)")
@@ -374,7 +376,7 @@ def _bargs(a):
     if not isinstance(a, dict) or len(a) > 32: raise forms.Bad("args")
     for k, v in a.items():
         forms._s(k, forms.ARG, "argument")
-        if forms.NOCOOKIE.search(k): raise forms.Bad("no cookie or session argument (P107)")
+        forms.no_cookie(k)
         sc = lambda y: y is None or isinstance(y, (str, int, float, bool))
         if not (sc(v) or (isinstance(v, list) and len(v) <= 64 and all(sc(y) for y in v))): raise forms.Bad("argument %s is a scalar or a list of scalars" % k)
 
@@ -383,7 +385,7 @@ def _request(r):
     forms._keys(r, ("v", "request_id", "connection", "call", "args", "as", "sent_at"),
           ("v", "request_id", "connection", "call", "args", "as", "grant", "run_as", "cause", "relay", "sent_at"), "request")
     if r["v"] != 1: raise forms.Bad("v is 1")
-    forms._s(r["request_id"], forms.UUID, "request_id"); forms._s(r["connection"], forms.NAME, "connection"); forms._s(r["call"], forms.CALL, "call")
+    forms._s(r["request_id"], forms.UUID, "request_id"); forms._s(r["connection"], forms.NAME, "connection"); forms._s(r["call"], forms.NAME, "call")
     if forms.NOSEND.search(r["call"]): raise forms.Bad("no call named send")
     _bargs(r["args"])
     if r["as"] is not None:
@@ -403,7 +405,7 @@ def _stream(s):
     forms._keys(s, ("v", "stream_id", "connection", "call", "args", "as", "grant", "sent_at"),
           ("v", "stream_id", "connection", "call", "args", "as", "grant", "after", "sent_at"), "stream")
     if s["v"] != 1: raise forms.Bad("v is 1")
-    forms._s(s["stream_id"], forms.UUID, "stream_id"); forms._s(s["connection"], forms.NAME, "connection"); forms._s(s["call"], forms.CALL, "call")
+    forms._s(s["stream_id"], forms.UUID, "stream_id"); forms._s(s["connection"], forms.NAME, "connection"); forms._s(s["call"], forms.NAME, "call")
     if forms.NOSEND.search(s["call"]): raise forms.Bad("no call named send")
     _bargs(s["args"]); forms._s(s["as"], forms.UUID, "as"); forms._s(s["grant"], forms.UUID, "grant")
     if "after" in s and not (forms.is_int(s["after"]) and s["after"] >= 0): raise forms.Bad("after is a whole number >= 0")
@@ -416,7 +418,7 @@ def _bytes(s):
     forms._keys(s, ("v", "bytes_id", "connection", "call", "args", "as", "grant", "sent_at"),
           ("v", "bytes_id", "connection", "call", "args", "as", "grant", "range", "sent_at"), "bytes")
     if s["v"] != 1: raise forms.Bad("v is 1")
-    forms._s(s["bytes_id"], forms.UUID, "bytes_id"); forms._s(s["connection"], forms.NAME, "connection"); forms._s(s["call"], forms.CALL, "call")
+    forms._s(s["bytes_id"], forms.UUID, "bytes_id"); forms._s(s["connection"], forms.NAME, "connection"); forms._s(s["call"], forms.NAME, "call")
     if forms.NOSEND.search(s["call"]): raise forms.Bad("no call named send")
     _bargs(s["args"]); forms._s(s["as"], forms.UUID, "as"); forms._s(s["grant"], forms.UUID, "grant")
     if "range" in s: forms._s(s["range"], BYTE_RANGE, "range")
@@ -446,7 +448,7 @@ def _grant(g):
     if "calls" in g:
         if not isinstance(g["calls"], list) or not 1 <= len(g["calls"]) <= 32 or len(set(map(str, g["calls"]))) != len(g["calls"]): raise forms.Bad("calls holds 1 to 32 distinct calls")
         for c in g["calls"]:
-            forms._s(c, forms.CALL, "call")
+            forms._s(c, forms.NAME, "call")
             if forms.NOSEND.search(c): raise forms.Bad("no call named send")
 
 
@@ -487,12 +489,10 @@ def check_chain(c):
 def check_mapping(m): return check("mapping.schema.json#", m)
 def check_request(r): return check("broker.schema.json#/$defs/request", r)
 def check_answer(a): return check("broker.schema.json#/$defs/answer", a)
-def check_stream(s): return check("broker.schema.json#/$defs/stream", s)
-def check_bytes(s): return check("broker.schema.json#/$defs/bytes", s)
 
 
 def trigger_schedule(t):
-    if "daily" in t: triggers.check_daily(t)
+    if "daily" in t: when_written.check_daily(t)
     else:
         forms._keys(t, ("every",), ("every", "for_each", "retry"), "trigger")
         if not forms.is_int(t["every"]) or t["every"] < 1: raise forms.Bad("every is a whole number of seconds (its bounds: the Limits record)")
@@ -517,7 +517,7 @@ def run_tail(x):
 
 
 def aut_scope(b):
-    if steps.is_account_scope(b["scope"]):  # the collection at <key> in any person's own account group's key space
+    if pipeline.is_account_scope(b["scope"]):  # the collection at <key> in any person's own account group's key space
         forms._s(b["scope"]["account"], forms.FIELD, "scope account")
         if not (isinstance(b["trigger"], dict) and "on" in b["trigger"] and "grant" not in b["trigger"]):
             raise forms.Bad("an account scope is for an event trigger (on), not a schedule or a grant trigger")
@@ -565,11 +565,11 @@ def on_fact(b, fk): return b["trigger"].get("on") == "fact" and b["trigger"].get
 
 
 def aut_origin(b):
-    if steps.copied_of(b) and not on_fact(b, "hook") and not (on_fact(b, "mapped") and steps.copied_of(b, steps.MAPPED_PERSON)) and not steps.own_person_slot(b):
+    if pipeline.copied_of(b) and not on_fact(b, "hook") and not (on_fact(b, "mapped") and pipeline.copied_of(b, pipeline.MAPPED_PERSON)) and not pipeline.own_person_slot(b):
         raise forms.Bad("a create filed in an account named by a copied Person runs only on the broker's hook fact, on a mapped fact copying "
                   "fact.fields.person (a per_person mapping's, which the worker writes), or on a for_each {kind: Person, grant} schedule "
-                  "copying the slot's own Person (node) under that same grant (rule 23)")
-    if steps.maps(b) and not on_fact(b, "hook"):
+                  "copying the slot's own Person (node) under that same grant")
+    if pipeline.maps(b) and not on_fact(b, "hook"):
         raise forms.Bad("a map step runs only on the broker's hook fact (a hook body is the only outside data a map reads)")
-    if steps.grants(b) and not on_fact(b, "hook") and not (on_fact(b, "mapped") and steps.grants_to(b) == {steps.MAPPED_PERSON}):
-        raise forms.Bad("a grant step runs only on the broker's hook fact, or on a mapped fact giving see to fact.fields.person (rule 24, cal.2)")
+    if pipeline.grants(b) and not on_fact(b, "hook") and not (on_fact(b, "mapped") and pipeline.grants_to(b) == {pipeline.MAPPED_PERSON}):
+        raise forms.Bad("a grant step runs only on the broker's hook fact, or on a mapped fact giving see to fact.fields.person")

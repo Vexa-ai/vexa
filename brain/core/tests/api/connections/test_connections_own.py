@@ -14,7 +14,7 @@ from core.api.connections import broker
 from core.api.connections import calls
 from core.api.connections import grants
 from core.api.connections import own_services
-from core.api.connections import press
+from core.api.connections import connect_page
 from core.api.records import nodes
 from core.api.runs import worker
 from core.api.signin import session
@@ -121,7 +121,7 @@ def world(me=ME, g="ok", settings=None):
     broker.signed = signed; ports.instead(broker=Opener())
 
 
-def go(h): press.answer(h, h.command, h.path.split("?")[0], {})
+def go(h): connect_page.answer(h, h.command, h.path.split("?")[0], {})
 
 
 session.strict = lambda h: None
@@ -265,11 +265,11 @@ check("nothing written through the real readers either", WRITES == [])
 declared_world(dict(FG, own_calls=OWN)); BROKER_OK[0] = True; ASKED.clear()
 got = grants.first_grant()
 check("one broker_ok: the strict one (core_broker_ok), read as «all» through the server",
-      open(calls.__file__).read().count("\ndef broker_ok(") == 1 and got is not None and got["broker"] == BROKER
+      open(calls.__file__).read().count("\ndef broker_ok") == 1 and got is not None and got["broker"] == BROKER
       and ASKED and all(w == "all" and "core_broker_ok(" in q and args == (BROKER,) for w, q, args in ASKED))
 BROKER_OK[0] = False; ASKED.clear()
 check("a broker identity core_broker_ok refuses is no broker: broker_identity, first_grant and own_settings are None",
-      calls.broker_identity() is None and grants.first_grant() is None and own_services.own_settings() is None and ASKED)
+      calls.broker_identity_now() is None and grants.first_grant() is None and own_services.own_settings() is None and ASKED)
 SENT.clear(); h = H(PC); go(h)
 check("the call door with a refused broker identity: no such door, nothing sent", h.status == 404 and SENT == [])
 BROKER_OK[0] = True

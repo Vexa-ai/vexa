@@ -18,7 +18,7 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), os.path.join(HERE, "..",
 from fresh_brain import BRAIN, FreshBrain, browser, tool                 # noqa: E402
 from pkg import __main__ as command                                      # noqa: E402
 from pkg.install import boundary                                         # noqa: E402
-from pkg.schema.records import Records                                   # noqa: E402
+from pkg.moves.records import Records                                   # noqa: E402
 from pkg.send import HttpBrain, Refused                                           # noqa: E402
 from pkg.send.sign_in import register                                    # noqa: E402
 

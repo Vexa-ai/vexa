@@ -7,7 +7,7 @@ from core.api.language import when
 from core.api.records import keys
 from core.api.records import kinds
 from core.api.request import errors
-from core.api.tools import call
+from core.api.tools import call_inputs
 from core.api.tools import input_keys
 from core.api.tools import offer
 from core.api.tools import reads as tools_reads
@@ -37,9 +37,9 @@ def problems_in_tool(tool):
         problems += edits_off_the_open_node(calls)
     problems += tool_step_problems(calls)
     problems += input_keys.input_key_name_problems(tool)
-    if call.uses_open(calls) and tool.get("on") is None:
+    if call_inputs.uses_open(calls) and tool.get("on") is None:
         problems.append("$open needs on: without it nothing is sure to be open")
-    for name in call.open_names_in(calls):
+    for name in call_inputs.open_names_in(calls):
         if name not in offer.OPEN_FIELDS:
             problems.append("$open names id or rev, not %r" % (name,))
     problems += like_open_inputs(tool)
@@ -74,7 +74,7 @@ def tool_step_problems(calls):
         for field, value in step.items():
             for found in placeholders_in(value):
                 problems += placeholder_problems(number, op, step, field, value is found, found)
-        for x in call.nows_in(step):                      # the clock values fill_now fills when it runs: the same walk
+        for x in call_inputs.nows_in(step):                      # the clock values fill_now fills when it runs: the same walk
             try:
                 clock.check_now(x, "step %d: a now value" % number)
             except forms.Bad as e:
@@ -247,7 +247,7 @@ def find_step_problems(op, step):
     problems = []
     if op == "find" and isinstance(step.get("lim"), int) and not 1 <= step["lim"] <= tools_reads.FIND_LIM_MAX:
         problems.append("a find's lim is 1 to %d" % tools_reads.FIND_LIM_MAX)
-    if op == "find" and isinstance(step.get("where"), dict) and not call.is_placeholder(step["where"]):
+    if op == "find" and isinstance(step.get("where"), dict) and not call_inputs.is_placeholder(step["where"]):
         why = when.check_where(step["where"])
         if why:
             problems.append("a find's where: %s" % why)
@@ -256,7 +256,7 @@ def find_step_problems(op, step):
 
 def connection_step_problems(op, step):
     problems = []
-    if op == "connection" and not ("node" in step and (isinstance(step.get("call"), str) or call.is_placeholder(step.get("call")))):
+    if op == "connection" and not ("node" in step and (isinstance(step.get("call"), str) or call_inputs.is_placeholder(step.get("call")))):
         problems.append("a connection step names a node and a call (a reader call the door's settings name, or a person's own service's)")
     if op == "connection" and isinstance(step.get("lim"), int) and not 1 <= step["lim"] <= 500:
         problems.append("a connection step's lim is 1 to 500")

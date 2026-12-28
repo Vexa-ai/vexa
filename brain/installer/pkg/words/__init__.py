@@ -15,7 +15,7 @@ from .names import (
     Found, collection_key, collection_ref, collection_space, connection_key, dumps, group_key, hyphenated, setup_key, sha256, snake,
 )
 from .page import check_views
-from .part import add, seed
+from .part import SEEN_BY_ALL, add, seed
 from .readers import READERS, read_package
 from .record import add_declarations, add_seeded, public_of
 from .screen import components_contract, sidebar

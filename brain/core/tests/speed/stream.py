@@ -1,113 +1,78 @@
-"""The change stream (core/sql/reading/stream.sql): an open transaction holds back only its own facts, and the stream's cost does not follow
-the history behind it.
-
-Axis: facts committed after the oldest open transaction, 200 and 2,000. One session opens a transaction and writes one fact; others commit
-the facts one by one. Line: the stream has every one of them readable while that transaction is still open (the old window [lo, xmin) of
-reading/changes.sql has none), and the held fact comes after them all once it commits. Then two writers and two sequencers race for 30 s
-with a reader that reads "pos > the last one read": every fact is read once, none lost, none twice. Then the price: pages of the
-sequencer with nothing to do, on a warm connection, at a history of 200 and 2,000 facts (at most one page), and what a write of 1 and of
-500 facts costs, in pages and rows. Before the stream exists every line about it fails: that is the test red."""
-import os, random, threading, time
+"""The change stream, by position (decision 4): an open act holds back only its own facts; a page costs its own rows, not what the reader
+has not read yet; a page holds at most lim facts, also of one act that wrote a thousand; nothing is skipped, nothing is read twice.
+The reader is the person who wrote the records, through the application's login (core_change_read); the sequencer runs as the worker does."""
+import json
+import psycopg
 from lib import *
 
-DB = "core_stream"; C = Checks(); numbers = {}
-w = World(DB); su = w.su
-su.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements"); su.execute("ALTER DATABASE %s SET track_functions = 'all'" % DB)
-w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
-A = w.person(1, "writer"); N = w.run(A, "SELECT core_node_new('{\"kind\": \"Note\"}')::text")[0][0]
-H = w.run(A, "SELECT core_node_new('{\"kind\": \"Note\"}')::text")[0][0]   # the open transaction's own record: a writer of one record waits for another
-HAS = w.one("SELECT to_regprocedure('core_change_seq(integer)') IS NOT NULL"); numbers["stream_present"] = HAS
-FACT = "INSERT INTO fact (node, body, source) SELECT %s, jsonb_build_object('kind', 'note', 'n', g), 'mcp' FROM generate_series(1, %s) g RETURNING id"
 
-def writer():
-    c = w.session(A); return c
-def seq(c=None): return (c or su).execute("SELECT core_change_seq(10000)").fetchone()[0] if HAS else 0
-def top(): return w.one("SELECT coalesce((SELECT pos FROM change_top), 0)") if HAS else 0
-def new_after(p, ids):
-    if not HAS: return 0
-    return w.one("SELECT count(*) FROM change WHERE pos > %s AND id = ANY (%s)", (p, ids))
-def old_window(lo, ids):   # what core_stream can read now: the facts of transactions in [lo, xmin)
-    return w.one("SELECT count(*) FROM fact WHERE tx >= %s::text::xid8 AND tx < pg_snapshot_xmin(pg_current_snapshot()) AND id = ANY (%s)", (lo, ids))
+def pages(w, caller, sql, args=None, before=None):
+    """shared pages (hit + read) of one statement as the caller, through the application's login, jit off, rolled back;
+    before: a statement run first in the same act, as the product would"""
+    with w.app.transaction():
+        w.app.execute("SELECT set_config('core.caller', %s, true)", (str(caller),)); w.app.execute("SET LOCAL jit = off")
+        if before: w.app.execute(*before)
+        plan = w.app.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, args).fetchone()[0][0]["Plan"]
+        raise psycopg.Rollback()
+    return plan.get("Shared Hit Blocks", 0) + plan.get("Shared Read Blocks", 0)
 
-# ---- 1. One open transaction while n facts commit
-for n in (200, 2000):
-    seq(); p0 = top(); lo = w.one("SELECT h::text FROM core_stream_mark()")
-    hold = writer(); hold.execute("SET idle_in_transaction_session_timeout = 0"); hold.execute("BEGIN"); held = hold.execute(FACT, (H, 1)).fetchone()[0]
-    c = writer(); ids = [c.execute(FACT, (N, 1)).fetchone()[0] for _ in range(n)]; c.close()
-    seq(); got, old = new_after(p0, ids), old_window(lo, ids)
-    hold.execute("COMMIT"); hold.close(); seq()
-    last = w.one("SELECT pos FROM change WHERE id = %s", (held,)) if HAS else None
-    top_of_rest = w.one("SELECT max(pos) FROM change WHERE id = ANY (%s)", (ids,)) if HAS else None
-    numbers["open_%d" % n] = {"new_stream": got, "old_window": old, "held_pos": last, "others_top": top_of_rest}
-    C.add("%d facts committed after an open transaction: the stream has all %d readable (the old window: %d)" % (n, n, old), got == n, got)
-    C.add("%d: the held fact, once committed, comes after them all" % n, last is not None and top_of_rest is not None and last > top_of_rest, (last, top_of_rest))
 
-# ---- 2. Two writers and two sequencers for 30 s, one reader by position
-written, read, stop, errs = [], [], threading.Event(), []
-all_numbered = threading.Event()   # the last pass is over: the reader may stop once it finds nothing more
-def write_loop(k):
-    c = writer(); r = random.Random(k)
-    while not stop.is_set():
-        try: written.extend(x[0] for x in c.execute(FACT, (N, r.randint(1, 20))).fetchall())
-        except Exception as e: errs.append(repr(e)); return
-    c.close()
-def seq_loop():
-    c = connect(DB)
-    while not stop.is_set():
-        try: seq(c); time.sleep(0.05)
-        except Exception as e: errs.append(repr(e)); return
-    c.close()
-def read_loop():
-    c = connect(DB); after = top()
+def holds(C, name, small, large, axis):
+    """the line of every growth test: the large size reads no more than 1.25 x the small + 50 pages"""
+    C.add("%s reads no more at %s" % (name, axis), large <= 1.25 * small + 50, "%d -> %d pages" % (small, large))
+
+
+def many(w, caller, n, body):
+    """n records made by the caller in one act, as one import through the application; body is a format() text of i"""
+    with As(w.app, caller) as x:
+        x.execute("SELECT core_node_new(format(%s, i)) FROM generate_series(1, %s) i", (body.replace("%(i)s", "%s"), n))
+    w.su.execute("VACUUM ANALYZE")
+
+
+w = World("core_speed_stream"); C = Checks()
+A, B = w.person(1, "writer"), w.person(2, "other writer")
+
+
+def sequence():
+    """the sequencer's passes until nothing waits, as the worker runs them"""
+    while w.run(None, "SELECT core_change_seq(10000)")[0][0] > 0: pass
+
+
+def top(): return w.run(A, "SELECT core_change_mark()")[0][0]
+
+
+def read_all(caller, after):
+    """every position after `after`, page by page of 100, as a reader goes on from its place -> (fact ids, largest page)"""
+    ids, largest = [], 0
     while True:
-        done = all_numbered.is_set()
-        rows = c.execute("SELECT pos, id FROM change WHERE pos > %s ORDER BY pos LIMIT 5000", (after,)).fetchall() if HAS else []
-        read.extend(r[1] for r in rows); after = rows[-1][0] if rows else after
-        if done and not rows: break
-        time.sleep(0.02)
-    c.close()
-S = int(os.environ.get("STREAM_S", "30"))
-ts = [threading.Thread(target=write_loop, args=(k,)) for k in (1, 2)] + [threading.Thread(target=seq_loop) for _ in (1, 2)]
-rd = threading.Thread(target=read_loop)
-for t in ts: t.start()
-rd.start(); time.sleep(S); stop.set()
-for t in ts: t.join()
-seq(); seq(); all_numbered.set(); rd.join(timeout=30)
-lost, twice = len(set(written) - set(read)), len(read) - len(set(read))
-numbers["race"] = {"seconds": S, "written": len(written), "read": len(read), "lost": lost, "twice": twice, "errors": errs[:3]}
-C.add("two writers and two sequencers for %d s: %d facts written, every one read once" % (S, len(written)),
-      written and not errs and lost == 0 and twice == 0 and len(read) == len(written), numbers["race"])
-if HAS: C.add("the stream agrees with the facts after the race (core_change_check)", w.one("SELECT core_change_check()") == 0, w.one("SELECT core_change_check()"))
+        rows = w.run(caller, "SELECT pos, id, upto FROM core_change_read(%s, NULL, NULL, 100)", (after,))
+        page = [r[1] for r in rows if r[1] is not None]; ids += page; largest = max(largest, rows[-1][0] or 0)
+        if rows[-1][2] is None: return ids, largest
+        after = rows[-1][2]
 
-# ---- 3. The price
-def stat(sql_like):
-    r = su.execute("SELECT coalesce(sum(calls), 0), coalesce(sum(shared_blks_hit + shared_blks_read), 0), coalesce(sum(shared_blks_dirtied), 0) "
-                   "FROM pg_stat_statements WHERE query LIKE %s AND toplevel", (sql_like,)).fetchone()
-    return r
-def idle_pages(c):
-    for _ in range(10): c.execute("SELECT core_change_seq(5000)")          # warm: plans cached, as the leader's own long session
-    su.execute("SELECT pg_stat_statements_reset()")
-    for _ in range(100): c.execute("SELECT core_change_seq(5000)")
-    calls, blks, _ = stat("SELECT core_change_seq%")
-    return round(blks / max(calls, 1), 2)
-for h in (200, 2000):
-    c = writer(); c.execute(FACT, (N, max(h - w.one("SELECT count(*) FROM fact WHERE node = %s", (N,)), 0))); c.close()
-    seq()
-    if HAS: su.execute("VACUUM change_in")
-    c = connect(DB, "core_app", APP_PW)
-    pages = idle_pages(c) if HAS else None; c.close(); numbers["idle_seq_pages_at_%d" % h] = pages
-    C.add("the sequencer with nothing to do reads at most one page on a warm connection (history %d)" % h, pages is not None and pages <= 1, pages)
-c = writer(); c.execute(FACT, (N, 50)); c.close()           # dead rows in change_in, before any vacuum
-c = connect(DB, "core_app", APP_PW); seq(); numbers["idle_seq_pages_unvacuumed"] = idle_pages(c) if HAS else None; c.close()
-for k in (1, 500):
-    c = writer(); su.execute("SELECT pg_stat_statements_reset()")
-    for _ in range(20): c.execute(FACT.replace("generate_series(1, %s)", "generate_series(1, %d)" % k), (N,))
-    calls, blks, dirt = stat("INSERT INTO fact%"); c.close()
-    numbers["write_%d" % k] = {"pages": round(blks / max(calls, 1), 1), "dirtied": round(dirt / max(calls, 1), 1),
-                               "rows_more": (k if HAS else 0), "sequencer_rows_later": (2 * k if HAS else 0)}
-    seq()
-print("numbers", numbers, flush=True)
-su.close()
-finish("stream", C, "stream: after an open transaction %s of 2,000 readable (old window %s); race %s written, %s lost, %s twice; idle sequencer %s page" %
-       (numbers["open_2000"]["new_stream"], numbers["open_2000"]["old_window"], numbers["race"]["written"], lost, twice, numbers.get("idle_seq_pages_at_2000")),
-       numbers, "PostgreSQL, invented facts on one record")
+
+# 1. an open act holds back only itself
+sequence(); start = top()
+held = w.session(B); held.execute("BEGIN"); held.execute("SELECT core_node_new('{\"kind\":\"Note\",\"n\":\"held\"}')")
+many(w, A, 200, '{"kind":"Note","n":%(i)s}'); sequence()
+seen, _ = read_all(A, start)
+C.add("the facts committed after an open act are readable while it stays open", len(seen) >= 200, "%d read" % len(seen))
+held.execute("COMMIT"); held.close(); sequence()
+after_held = w.run(B, "SELECT pos FROM core_change_read(%s, NULL, NULL, 1000) WHERE id IS NOT NULL", (start,))
+C.add("the held fact comes after all of them once its act commits", after_held and min(r[0] for r in after_held) > start + len(seen),
+      "first held position %s" % (after_held and min(r[0] for r in after_held)))
+
+# 2. a page costs its own rows, not the history the reader has not read
+first = lambda after: pages(w, A, "SELECT * FROM core_change_read(%s, NULL, NULL, 100)", (after,))
+mark = top(); many(w, A, 200, '{"kind":"Note","m":%(i)s}'); sequence(); small = first(mark)
+mark = top(); many(w, A, 2000, '{"kind":"Note","m":%(i)s}'); sequence(); large = first(mark)
+holds(C, "the first page of 100", small, large, "2,000 unread than at 200")
+
+# 3. one act of 1,000 records is read in pages of at most 100 facts, each fact once
+mark = top(); many(w, A, 1000, '{"kind":"Note","big":%(i)s}'); sequence()
+ids, largest = read_all(A, mark)
+written = w.one("SELECT count(*) FROM change WHERE pos > %s", (mark,))
+C.add("a page of one large act holds at most lim facts", largest <= 100, "largest page %d" % largest)
+C.add("every fact of it is read, and none twice", len(ids) == len(set(ids)) == written, "%d read of %d" % (len(ids), written))
+
+finish("speed_stream", C, "first page at 200 -> 2,000 unread: %d -> %d pages" % (small, large))

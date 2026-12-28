@@ -23,19 +23,13 @@ server/
   README.md         this page
   app.py            Starts the process: settings, the pool, the listeners and the worker
   caller.py         Who is asking: a token or a session, and what each may reach
-  calls.py          What each route answers
-  confirm_site.py   The confirm page on its own origin
+  doors.py          What each route answers
   counters.py       The logs and counters of this process
-  dev_signin.py     The stand-in sign-in of a development stand; off everywhere else
   handler.py        One HTTP request, from its first line to its answer
   outside.py        The real services behind core/api/ports.py: HTTP to the deployment's own services, the open web, Postgres
-  page_room.py      The empty room a person's page is shown in, at an address of its own
   ready.py          Whether this process may take requests, and what it says about itself
   routes.py         Every route of the API and of each origin, in one table
-  sites.py          The pages: the panel, the installed web pages and the sign-in pages
   waiting.py        Readers that wait for a change hold no thread: one thread keeps them all, and a few read for whoever was woken
-  web_paths.py      Which record answers a web address, and the headers its page is sent with
-  web_site.py       The operator's own web pages on their own origin
   wiring.py         Hands to each folder what it asks of the folders above it, so that no lower folder imports a higher one
   __init__.py       the folder is a package
 ```

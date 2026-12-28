@@ -62,7 +62,7 @@ class Feed:
                         if lag: continue
                         s.cv.wait(min(left, FEED_RECHECK_S))
                     while len(s.lines) > FEED_KEEP: s.kept_from = s.lines.pop(0)[0]
-        except Exception: pass
+        except Exception as e: print("connections feed: the upstream ended (%s)" % type(e).__name__, flush=True)
         finally:
             with s.cv: s.over = True; s.cv.notify_all()
             s.end()

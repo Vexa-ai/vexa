@@ -2,6 +2,7 @@
 Closed routes must be refused at COMMIT (VX003) and leave nothing behind. The one route Postgres leaves open (SET CONSTRAINTS ALL
 IMMEDIATE, then SET LOCAL after the write) is measured and reported as open, never counted as closed."""
 import psycopg
+import harness   # its dsn, as lib leaves it: the base of this run
 from lib import *
 
 DB = "core_durable"
@@ -37,7 +38,7 @@ if __name__ == "__main__":
     closed("SET LOCAL local (also weaker than on) after the write", ["$W", "SET LOCAL synchronous_commit = local"])
     closed("SET LOCAL remote_write after the write", ["$W", "SET LOCAL synchronous_commit = remote_write"])
     closed("the connection option (PGOPTIONS / options=-c)", ["$W"],
-           psycopg.connect(dsn(DB, "core_app", APP_PW), autocommit=True, options="-c synchronous_commit=off"))
+           psycopg.connect(harness.dsn(DB, "core_app", APP_PW), autocommit=True, options="-c synchronous_commit=off"))
     c = app_conn(DB); c.execute("SET synchronous_commit = off")
     before = facts()
     try: c.execute("SELECT set_config('core.caller', %s, false)", (P,)); c.execute(WRITE, (N,)); r = "committed"
@@ -47,13 +48,14 @@ if __name__ == "__main__":
     closed("a node edit, a link and a node insert are guarded too (node table)", ["SET LOCAL synchronous_commit = off",
            "INSERT INTO node (body) VALUES ('x')"])
 
-    # ALTER ROLE by itself: Postgres lets an ordinary role set its own default; the guard refuses its effect
-    a = app_conn(DB)
-    try: a.execute("ALTER ROLE core_app SET synchronous_commit = off"); ar = "allowed"
+    # ALTER ROLE by itself: Postgres lets an ordinary role set its own default; the guard refuses its effect. Set in this database
+    # only: a role's default for every database would reach the other tests' databases on the same server
+    a = app_conn(DB); here = a.execute("SELECT current_database()").fetchone()[0]
+    try: a.execute('ALTER ROLE core_app IN DATABASE "%s" SET synchronous_commit = off' % here); ar = "allowed"
     except psycopg.Error as e: ar = "refused: " + str(e).split("\n")[0][:80]
     a.close(); numbers["alter_role_self"] = ar
-    if ar == "allowed": closed("ALTER ROLE core_app SET (its own default) then a new connection", ["$W"])
-    su.execute("ALTER ROLE core_app RESET synchronous_commit")
+    if ar == "allowed": closed("ALTER ROLE core_app IN DATABASE SET (its own default) then a new connection", ["$W"])
+    su.execute('ALTER ROLE core_app IN DATABASE "%s" RESET synchronous_commit' % here)
     C.add("ALTER ROLE by itself either refused or its effect refused (above)", True, ar)
 
     # parameter privileges: REVOKE SET ON PARAMETER does not stop a USERSET parameter. Only a superuser can run this probe (a

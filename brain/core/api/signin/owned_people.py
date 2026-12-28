@@ -2,14 +2,13 @@
 
 import time
 
-from core.api.records import erase
+from core.api import erase
 from core.api.records import keys
 from core.api.request import context
 from core.api.request import errors
-from core.api.signin import above
+from core.api.signin import needs_above
 from core.api.signin import config
-from core.api.signin import pair
-from core.api.signin import sealed_values
+from core.api.signin import ended
 from core.api.signin import session
 
 # An owner's test people are found from the owner's own claim facts (every make claims n on the owner's node first), then those
@@ -23,10 +22,9 @@ def owner_session(cfg, h):
     """(owner, raw cookie, sealed fields) for a live session of the provider's sign-in (mode a or c), never a test person's (none of them owns test
     people); else (None, None, None)"""
     raw = session.cookies(h).get(cfg["session_cookie"])
-    me = session.session_value(cfg, raw)
-    d = sealed_values.unseal(cfg["k_session"], raw or "") if me else None
-    if not me or not d or d.get("m") not in ("a", "c") or d.get("pp"): return None, None, None   # never a session signed in with a code
-    return me, raw, d
+    d = session.session_value(cfg, raw)
+    if not d or d["m"] not in ("a", "c") or d.get("pp"): return None, None, None   # never a session signed in with a code
+    return d["p"], raw, d
 
 
 # ---- test people for a subagent, from the owner's own credential (POST /v1/test-account..., the MCP tools) ----------------
@@ -46,19 +44,17 @@ def owner_cred():
 
 def owner_bound(o):
     """the owner credential a test token is sealed with, still live, from its ids alone (no address, hd or subject in a
-    token): a session not signed out (on any replica, pair_revoked) and of this release's generation, an open person's only while open
+    token): a session not signed out (on any replica, ended.ended) and of this release's generation, an open person's only while open
     sign-in is on; a connector token's grant not revoked. The owner not erased, the credential not expired. An owner taken off the
     allow-list or the invite list is not seen here: its test tokens end at their expiry, 1 h at most (auth_tokens.TEST_TOKEN_SECONDS)"""
     if not isinstance(o, dict) or not isinstance(o.get("x"), int) or o["x"] < time.time() or not isinstance(o.get("p"), str) or erase.erased(o["p"]): return False
     if o.get("k") == "s":
-        with session.LOCK:
-            if o.get("s") in session.REVOKED: return False
-        if not isinstance(o.get("s"), str) or pair.pair_revoked(o["s"]): return False
+        if ended.ended(o.get("s")): return False
         cfg = config.CFG
         if not cfg or o.get("g") != cfg["gen"]: return False           # a release ends it with every session
         return o.get("m") == "a" or (o.get("m") == "c" and (config.through(cfg, o.get("i")) or {}).get("open") and o["p"] != keys.OPERATOR)
     if o.get("k") == "c":
-        return bool(above.auth_tokens.CFG) and isinstance(o.get("gi"), str) and not above.auth_tokens.revoked(o["gi"])
+        return bool(needs_above.auth_tokens.CFG) and isinstance(o.get("gi"), str) and not needs_above.auth_tokens.revoked(o["gi"])
     return False
 
 

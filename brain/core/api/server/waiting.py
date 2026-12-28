@@ -12,14 +12,13 @@ import os
 import socket
 import threading
 import time
-import traceback
 from collections import deque
 
-from core.api.records import changes
-from core.api.records import listener
+from core.api.stream import changes
+from core.api.stream import listener
 from core.api.request import context
 from core.api.request import errors
-from core.api.request import held
+
 from core.api.request import time_bound
 
 READERS = max(0, int(os.environ.get("BRAIN_STREAM_READERS", "8")))
@@ -85,7 +84,7 @@ class Waiting:
                 while not s.jobs: s.jcv.wait()
                 k = s.jobs.popleft()
             try: s.look(k)
-            except Exception: traceback.print_exc()
+            except Exception as e: errors.log_fault("a look", e)
             finally:
                 context.take_thread_state(None); context.take_timing_state(None)
 
@@ -97,11 +96,12 @@ class Waiting:
             ev = k.reading.look()
             answer = (200, k.reading.answer(ev)) if ev or last else None
         except errors.Fail as f: answer = f.status, dict({"error": f.msg}, **f.extra)
-        except Exception: traceback.print_exc(); answer = 500, {"error": "server error"}
+        except Exception as e: errors.log_fault("a look", e); answer = 500, {"error": "server error"}
         if answer is None:
             with s.cv:
                 k.reading_now = False
-                s.at(k, min(k.reading.read_at + changes.REREAD_S, k.reading.end) if k.again else k.reading.end)
+                # a page of positions it may not see: read on at once; else at most one look per REREAD_S, or at the end of its wait
+                s.at(k, time.monotonic() if k.reading.full else min(k.reading.read_at + changes.REREAD_S, k.reading.end) if k.again else k.reading.end)
             return
         with s.cv: k.done = True; s.kept.discard(k)
         listener.L.unregister(k.waiter)
@@ -129,7 +129,7 @@ def stream(h, me, q):
     try:
         ev = r.look()
         if ev or r.over(): return h.send(200, r.answer(ev))
-        held.keep(sock); kept = True
+        context.keep(sock); kept = True
         h.later = Kept(h, r, w)
         return None
     finally:

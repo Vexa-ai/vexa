@@ -3,16 +3,17 @@
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES
-from pkg.disk import from_disk
-from pkg.compiler import compile_package
-from pkg.load import Refused, load
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
+from pkg.words import read_package as load
 
 fails = []
 def check(name, ok, why=""):
     print(("ok  " if ok else "FAIL"), name, "" if ok else why)
     if not ok: fails.append(name)
 
-from pkg.compiler import plural
+from pkg.words.names import plural
 # the made-up plural keeps a run of capitals as one word (OAuth, URL, API), never "O auth connections"
 for n, want in [("Story", "Stories"), ("AgentSession", "Agent sessions"), ("OAuthConnection", "OAuth connections"),
                 ("APIKey", "APIKeys"), ("KeyConnection", "Key connections"), ("SaveURL", "Save URLs")]:
@@ -110,7 +111,7 @@ for name in ("people", "cards", "documents", "shell"):
 
 
 # ── Colours: the Shell's one declaration, compiled and checked ───────────────────────────────────────────────────────────
-from pkg.compiler import contrast_ratio                                      # noqa: E402
+from pkg.words.colors import contrast_ratio                                      # noqa: E402
 colors = json.loads(shell["contracts/colors.json"])
 css = shell["ui/colors.css"].decode()
 T = colors["tokens"]

@@ -22,17 +22,18 @@ reading/
   README.md               this page
                           what can be asked
   find.sql                which records fit
+  find-sorted.sql         which records fit, in the order of a field
   conditions.sql          how to say which ones, such as "due before Friday"
   one-record.sql          one record, or several, whole
   links.sql               the links of a record, in one order
   neighbours.sql          one step from a record to the next
   rights-on.sql           who may see or change a record
   count.sql               how many, and how much together
-  changes.sql             what is new since last time
+  stream.sql              the stream of changes: positions, pieces by day, the term, the worker's place (api/stream/ reads it)
+  stream-read.sql         what is new since a position, in bounded windows
                           what makes it fast
-  heads.sql               the head of each record: its kind, size and time; the switch of the fill for older records
-  prepared.sql            the tables made from the truth, and the questions all of them answer
-  index-words.sql         words, for search
+  search-doc.sql          words and keys, for search
   index-fields.sql        fields, for sorting
+  order-read.sql          which candidates a condition on a listed field leaves
   index-collections.sql   the rights that sit on a collection
 ```

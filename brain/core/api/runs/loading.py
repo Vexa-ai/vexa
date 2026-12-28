@@ -3,9 +3,9 @@
 import json
 import time
 
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.language import check
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.records import nodes as records_nodes
 from core.api.records import search
 from core.api.records import writers
@@ -14,7 +14,7 @@ from core.api.request import transaction
 from core.api.runs import chain as runs_chain
 from core.api.runs import outcomes
 from core.api.runs import state as runs_state
-from core.api.runs import steps as runs_steps
+from core.api.runs import step_kinds as runs_steps
 
 EVERYONE = transaction.ALL   # "all": the Setups landed on it apply to everyone
 
@@ -73,15 +73,6 @@ def held_by(op, src):
         q["cursor"] = [w["cursor"]]
 
 
-def installed(op, coll, a):
-    """whether load() would list this automation now: a live Setup holds it, and it is filed in one of the sources"""
-    ss = setups(op)
-    if not listed(a, holds(ss)): return False
-    with transaction.tx(op) as c:
-        return bool(c.execute("SELECT EXISTS (SELECT 1 FROM link WHERE src = %s AND kind = 5 AND dst = ANY (%s::uuid[]) AND (until IS NULL OR until > now()))",
-                              (a["id"], sources(coll, ss))).fetchone()[0])
-
-
 def at_groups(wid, one=None):
     """The automations that groups' own packages bring, or the one asked for, as the database holds them in force (core_group_automations):
     nodes like any other, with `place`, the group it holds for, `hand`, the identity that put it there and whose word counts for it in the
@@ -104,7 +95,7 @@ def unfit_at_a_group(n):
     bad = check.check_automation(records_nodes.body_of(n))
     if bad: return "contract refused: %s" % bad
     if n["why"]: return "at a group: %s" % n["why"]
-    over = bounds.within(records_nodes.body_of(n), LIMS, {})
+    over = automation_limits.within(records_nodes.body_of(n), LIMS, {})
     return "limits: %s" % over if over else None
 
 
@@ -117,7 +108,7 @@ def unfit(n):
     if bad: return "contract refused: %s" % bad
     if not by_operator(n): return "not the operator's: its current revision was written by another identity"
     if not listed(n): return UNINSTALLED   # only an automation that a live Setup lists runs
-    over = bounds.within(records_nodes.body_of(n), LIMS, CEILS)
+    over = automation_limits.within(records_nodes.body_of(n), LIMS, CEILS)
     return "limits: %s" % over if over else None
 
 
@@ -131,12 +122,14 @@ def record(op, node, body, cause):
     runs_steps.act(op, [{"op": "fact", "node": node, "body": body, "source": "worker"}], cause)
 
 
+LIVE_SETUPS = "SELECT d.setup FROM landed d WHERE d.scope = %s AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = d.setup)"
+
+
 def live_ids(op):
     """The ids of the live Setups (landed on "all", not ended), one small read. window() compares them, since a landing's notice names the
     Setup and not "all", and one landing may file its automations in the same transaction."""
     with transaction.tx(op) as c:
-        return frozenset(str(x[0]) for x in c.execute(
-            "SELECT d.setup FROM landed d WHERE d.scope = %s AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = d.setup)", (EVERYONE,)).fetchall())
+        return frozenset(str(x[0]) for x in c.execute(LIVE_SETUPS, (EVERYONE,)).fetchall())
 
 
 def setups(op):
@@ -144,8 +137,7 @@ def setups(op):
     landed on "all" (keyed by scope and name, one a name) and those Setup nodes by id (node's key), never a scan of node.
     -> {setup id: body}"""
     with transaction.tx(op) as c:
-        ids = [str(x[0]) for x in c.execute(
-            "SELECT d.setup FROM landed d WHERE d.scope = %s AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = d.setup)", (EVERYONE,)).fetchall()]
+        ids = [str(x[0]) for x in c.execute(LIVE_SETUPS, (EVERYONE,)).fetchall()]
         return {str(i): b for i, b in c.execute("SELECT n.id, n.body FROM node n WHERE n.id = ANY (%s::uuid[])", (ids,)).fetchall()} if ids else {}
 
 
@@ -157,9 +149,6 @@ def load_key(op, ids):
         return {str(r[0]): (int(r[1]), bool(r[2])) for r in c.execute(
             "SELECT n.id, n.rev, EXISTS (SELECT 1 FROM node_end e WHERE e.node = n.id) FROM node n WHERE n.id = ANY (%s::uuid[])",
             (sorted(ids),)).fetchall()}
-
-
-WHOLE_EVERY = 1800.0   # seconds: a whole read now and then, as a check of the partial one; a difference is counted (LOADS differ)
 
 
 def filed(op, srcs):
@@ -185,36 +174,33 @@ def kept(n):
 
 
 def read_whole(op, srcs):
-    """Every source walked and every record filed in it read, one by one, as before there was a memory -> the memory: what each source
-    files ({src: [ids]}), its links' pair (filed), and each record read ({id: node or False})."""
-    mem = {"fp": filed(op, srcs), "ids": {}, "nodes": {}}
+    """Every source walked and every record filed in it read, one by one -> the memory: what each source files ({src: [ids]}), its links'
+    pair (filed), each record read ({id: node or False}) and the (rev, ended) of each as it was read (revs)."""
+    mem = {"fp": filed(op, srcs), "ids": {}, "nodes": {}, "revs": {}}
     for src in srcs:
         mem["ids"][src] = walked(op, src)
         for i in mem["ids"][src]:
             if i not in mem["nodes"]:
                 n = records_nodes.node_or_none(op, i)
-                if n: mem["nodes"][i] = kept(n)
+                if n: mem["nodes"][i], mem["revs"][i] = kept(n), (int(n["rev"]), bool(n.get("ended")))
     return mem
 
 
 def read_part(op, srcs, mem):
-    """The memory brought up to date by reading only what moved: a source whose links' pair moved is walked again, a new record is read,
-    and an automation whose (rev, ended) moved is read again (load_key, one read by id). A record that is not an automation is not
-    looked at again until its source moves or the whole read comes: one that an edit turns into an automation waits for the whole read
-    (WHOLE_EVERY). -> a new memory, marked part"""
+    """The memory brought up to date by reading only what moved: a source whose links' pair moved is walked again, and a record is read
+    again when it is new or its (rev, ended) moved (load_key, one small read by id for all of them), so an edit that turns a record into an
+    automation is found on the next load. -> a new memory, marked part"""
     fp = filed(op, srcs)
     ids = {src: (mem["ids"][src] if src in mem["ids"] and mem["fp"].get(src) == fp.get(src) else walked(op, src)) for src in srcs}
-    nodes = {}
+    nodes, revs = {}, {}
     all_ids = {i for v in ids.values() for i in v}
-    autos = {i for i in all_ids if mem["nodes"].get(i)}
-    now = load_key(op, autos)
+    now = load_key(op, all_ids)
     for i in sorted(all_ids):
-        old = mem["nodes"].get(i)
-        if old is False: nodes[i] = False; continue
-        if old and now.get(i) == (int(old["rev"]), bool(old.get("ended"))): nodes[i] = old; continue
+        if i not in now: continue   # gone, or no longer visible
+        if i in mem["nodes"] and mem.get("revs", {}).get(i) == now[i]: nodes[i], revs[i] = mem["nodes"][i], now[i]; continue
         n = records_nodes.node_or_none(op, i)
-        if n: nodes[i] = kept(n)
-    return {"fp": fp, "ids": ids, "nodes": nodes, "part": True}
+        if n: nodes[i], revs[i] = kept(n), (int(n["rev"]), bool(n.get("ended")))
+    return {"fp": fp, "ids": ids, "nodes": nodes, "revs": revs, "part": True}
 
 
 def listed_of(mem, nodes=False):
@@ -236,7 +222,7 @@ NOT_LISTED = "the schedule could not list its nodes: "   # a for_each slot whose
 class Loading:
 
     def limits(s):
-        """Reads the operator's Limits record (records/limits.py, kept true by the listener). Missing or invalid: False, and the worker
+        """Reads the operator's Limits record (limits/limits.py, kept true by the listener). Missing or invalid: False, and the worker
         starts nothing, so queued work waits; it is said once per reason in the log, and the counter `limits` is 0."""
         global LIMS, CEILS
         try: v, c, why = limits.read()
@@ -256,8 +242,8 @@ class Loading:
 
     # reading the automations
     def load(s, why="other"):
-        """Reads again what moved since the last load (read_part), or everything when nothing is known yet, after a failed read, and every
-        WHOLE_EVERY as a check (read_whole), and keeps the key of what it read. Counted, with its time and its reason, for /readyz. A read
+        """Reads again what moved since the last load (read_part), or everything when nothing is known yet or after a failed read
+        (read_whole), and keeps the key of what it read. Counted, with its time and its reason, for /readyz. A read
         refused for now raises, and the last list is kept: a list without what was not read would lack an automation."""
         t0 = time.monotonic()
         try:
@@ -270,20 +256,17 @@ class Loading:
         except errors.Fail as f:
             errors.raise_busy(f)
             return   # the last list is kept, as after a failed walk
-        srcs, mem = sources(s.coll, live), getattr(s, "mem", None)
-        audit = mem is not None and time.monotonic() - getattr(s, "whole_at", 0.0) >= WHOLE_EVERY
+        srcs, mem = sources(s.coll, live), s.mem
         try:
             if mem is not None: mem = read_part(s.op, srcs, mem)
-            if mem is None or audit: mem, part = read_whole(s.op, srcs), mem
+            if mem is None: mem = read_whole(s.op, srcs)
         except errors.Fail as f:
             s.mem = None   # not known: the next load reads everything
             errors.raise_busy(f)
             return   # the last list is kept; the guard reads each automation again anyway
         with runs_state.CL:
-            for k in ("whole", "partial", "differ"): runs_state.LOADS.setdefault(k, 0)
+            for k in ("whole", "partial"): runs_state.LOADS.setdefault(k, 0)
             runs_state.LOADS["partial" if mem.get("part") else "whole"] += 1
-            if audit and listed_of(part) != listed_of(mem): runs_state.LOADS["differ"] += 1
-        if not mem.get("part"): s.whole_at = time.monotonic()
         s.mem = mem; ns, out = listed_of(mem, nodes=True), {}
         grouped = at_groups(s.wid)
         s.known = {n["id"] for n in ns + grouped} | set(live)   # a link filed into a live Setup names it: read again
@@ -307,12 +290,12 @@ class Loading:
         s.key = key
         # A sealed automation's identity is made when the automation is loaded, so it can be granted what it reads before its first run.
         # It is looked at once a revision, and again at every whole read, so an identity erased under an unchanged revision is made again.
-        made = {i: r for i, r in getattr(s, "sealed_at", {}).items() if i in out} if mem.get("part") else {}
+        made = {i: r for i, r in s.sealed_at.items() if i in out} if mem.get("part") else {}
         for a in list(out.values()):
             ab = records_nodes.body_of(a)
             if made.get(a["id"]) == a["rev"] or not (check.is_sealed(ab) and ab["run_as"] == writers.identity_of(s.op, a["id"])): continue
             try:
-                _there = records_nodes.node_or_none(ab["run_as"], ab["run_as"]) or s.sealed(a["id"], ab["run_as"], runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("load:%s" % a["id"], ab["run_as"])))
+                if not records_nodes.node_or_none(ab["run_as"], ab["run_as"]): s.sealed(a["id"], ab["run_as"], runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("load:%s" % a["id"], ab["run_as"])))
                 made[a["id"]] = a["rev"]
             except errors.Fail: runs_state.bump("errors")
         s.sealed_at = made

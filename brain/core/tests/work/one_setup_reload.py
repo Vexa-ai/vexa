@@ -26,11 +26,10 @@ def release(v, holds):
         {"key": "page:h/p", "body": {"kind": "Page", "name": "p"}, "links": [{"kind": "in", "dst_key": s}], "grants": see}]}]
 
 
-for on in (False, True):
+for on in (True,):   # a package keeps its Setup always (core_release_one_setup); the setting one_setup is gone
     db = "core_one_setup_reload_%s" % ("on" if on else "off")
     su, app = fresh_db(db); w = World(db, su, app)
     w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
-    su.execute("INSERT INTO core_setting (key, value) VALUES ('one_setup', %s) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", (J(on),))
     OP = w.person(9941, J({"kind": "Person", "name": "operator"}))
     su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
     postgres.pool = ConnectionPool(dsn(db, "core_app", APP_PW), min_size=1, max_size=2, open=True, kwargs={"prepare_threshold": 0})

@@ -1,6 +1,6 @@
-"""predicate.v1's cases (shared/contracts/predicate.v1/golden/cases.json) through both evaluators: core_when (core/sql/reading/conditions.sql) and
-when.holds() (core/api/language/when.py). An evaluator case is {ctx, when, clock, expect}; both answer expect on every one. core_when
-gets each case's ctx as written in the file (a number keeps its exponent or fraction, as a stored body does); holds() gets json.loads, as
+"""predicate.v1's cases (shared/contracts/predicate.v1/golden/cases.json) through both evaluators: core_when_rec (core/sql/reading/conditions.sql) and
+when.holds() (core/api/language/when.py). An evaluator case is {ctx, when, clock, expect}; both answer expect on every one. core_when_rec
+gets each case's record as written in the file (a number keeps its exponent or fraction, as a stored body does); holds() gets json.loads, as
 the worker reads a body. Every evaluator case's when also passes when.check_where, find's own check. A check case is {text, expect}:
 a where as the find door gets it (JSON text, so NaN and Infinity can be written), read as the door reads it (json.loads refusing NaN,
 Infinity and -Infinity, then check_where); expect false: refused (400, reason invalid); true: accepted, and its JSON casts to jsonb."""
@@ -46,12 +46,13 @@ for n, (c, r) in enumerate(zip(cases, raw)):
     clock = c["clock"]
     got = when.holds(c["when"], c["ctx"], clock=lambda: clock)
     if got is not c["expect"]: py_bad.append((n, got))
-    got = su.execute("SELECT public.core_when(%s::json, %s::jsonb, to_timestamp(%s))", (dump(r["ctx"]), dump(r["when"]), clock)).fetchone()[0]
+    b = dump(r["ctx"]["record"])
+    got = su.execute("SELECT public.core_when_rec(public.b2_json(%s), %s, %s::jsonb, to_timestamp(%s))", (b, b, dump(r["when"]), clock)).fetchone()[0]
     if got is not c["expect"]: sql_bad.append((n, got))
     why = when.check_where(c["when"])
     if why is not None: chk_bad.append((n, why))
 C.add("holds() answers every case's expect", not py_bad, "%d cases, %d wrong: %s" % (len(cases), len(py_bad), py_bad[:5]))
-C.add("core_when answers every case's expect, on the case as written", not sql_bad, "%d cases, %d wrong: %s" % (len(cases), len(sql_bad), sql_bad[:5]))
+C.add("core_when_rec answers every case's expect, on the case as written", not sql_bad, "%d cases, %d wrong: %s" % (len(cases), len(sql_bad), sql_bad[:5]))
 C.add("every case's when passes find's check (check_where)", not chk_bad, "%d refused: %s" % (len(chk_bad), chk_bad[:5]))
 door_bad, cast_bad = [], []
 for n, c in enumerate(checks):
@@ -70,7 +71,7 @@ C.add("the cases pin a time written with an exponent and one with a fraction (1e
       any("1e3" in dump(r["ctx"]) and c["expect"] is False for c, r in zip(cases, raw))
       and any("1000.0" in dump(r["ctx"]) and c["expect"] is False for c, r in zip(cases, raw)))
 su.close(); app.close()
-finish("conditions", C, "predicate.v1: %d evaluator cases, holds() and core_when each answer every expect; %d check cases as the door reads them" % (len(cases), len(checks)),
+finish("conditions", C, "predicate.v1: %d evaluator cases, holds() and core_when_rec each answer every expect; %d check cases as the door reads them" % (len(cases), len(checks)),
        {"cases": len(cases), "check_cases": len(checks), "holds_wrong": len(py_bad), "core_when_wrong": len(sql_bad), "check_where_refused": len(chk_bad),
         "door_wrong": len(door_bad)},
-       "core/sql with reading/conditions.sql; core_when called as the stand's superuser (no role is granted it); holds() from core/api/language/when.py")
+       "core/sql with reading/conditions.sql; core_when_rec called as the stand's superuser (no role is granted it); holds() from core/api/language/when.py")

@@ -5,9 +5,9 @@ Run from brain/: python3 installer/pkg/tests/view_older_any_test.py"""
 import ast, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
-from pkg.view import projection
+from pkg.words.view import projection
 from doubles.page_reader import read, seconds
-from pkg.load import Refused
+from pkg.read import Refused
 
 failed = 0
 def check(name, good, why=None):

@@ -44,11 +44,19 @@ def folders(*roots):
 
 
 def from_disk(*roots):
-    """files_of(name) for folders of packages: a package's files, or None when it is not there"""
+    """files_of(name) for folders of packages: a package's files, or None when it is not there. The roots are listed once, at the
+    first call; each call reads the package's files anew, so what one caller does with them never reaches another."""
+    listed = {}
+
+    def in_roots():
+        if not listed:
+            listed["folders"] = folders(*roots)
+        return listed["folders"]
+
     def files_of(name):
-        folder = folders(*roots).get(name)
+        folder = in_roots().get(name)
         return files(folder) if folder else None
-    files_of.names = lambda: folders(*roots).keys()   # every package in the roots: what a Type's written_by guards is read across all
+    files_of.names = lambda: in_roots().keys()   # every package in the roots: what a Type's written_by guards is read across all
     return files_of
 
 

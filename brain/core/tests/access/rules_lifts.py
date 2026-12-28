@@ -8,12 +8,11 @@ switched on here.
   6 through link_rights: a lift row never narrows and is not read there (core/sql/access/rules.sql): the core's answer stands and nothing is
     said, on an own key and on a record of another kind alike; asked itself, the rule tells the two apart by the link's target."""
 import json, re
-from lib import *
+from lc import *
 
 C = Checks()
 DB = "core_write_rule_lifts"
-w = World(DB)
-w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
+w, OP = world(DB)                 # a brain as an install makes it: with its operator, whom no broker may be
 heard = []
 w.app.add_notice_handler(lambda d: heard.append(d.message_primary))
 SQL = os.path.join(REPO, "core", "sql")
@@ -40,10 +39,10 @@ def rules(*rows):
     w.su.execute("DELETE FROM core_write_row")
     for r in rows: w.su.execute("INSERT INTO core_write_row (class, kind, op, holder, dst, node_kind) VALUES (%s, %s, %s, %s, %s, %s)", r)
 def says(cls, k, src, d, three=False, who=A):
-    with As(w.app, who) as c:
+    """every rule of the class, asked as the core asks it (core_write_rule_eval, role all), with no record when three"""
+    with As(w.su, who) as c:
         c.execute("SELECT set_config('core.class', %s, true)", ("%s:%s" % (cls, who),))
-        if three: return c.execute("SELECT core_write_rule_says(%s, %s, %s)", (k, src, True)).fetchone()[0]
-        return c.execute("SELECT core_write_rule_says(%s, %s, %s, %s)", (k, src, d, True)).fetchone()[0]
+        return c.execute("SELECT core_write_rule_eval(%s, %s, %s, true, 'all', false)", (k, src, None if three else d)).fetchone()[0]
 
 # 2 · holder connections
 rules(("open", 2, "add", "connections", "any", ""))

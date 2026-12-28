@@ -2,15 +2,11 @@
 
 import datetime
 import time
-import traceback
 
-from core.api.connections import calls
-from core.api.connections import grants
 from core.api.runs import outcomes
-from core.api.runs import schedules
 from core.api.runs import state as runs_state
 
-PHASES = {"triggers": 0, "schedules": 0, "work": 0, "connections": 0, "clock": 0, "lifetime": 0, "stale": 0}   # failures caught in a phase, by phase
+PHASES = {"triggers": 0, "schedules": 0, "work": 0, "connections": 0, "clock": 0, "lifetime": 0, "stale": 0, "terms": 0, "runs_end": 0}   # failures caught in a phase, by phase
 # the last turn of the triggers loop, under CL
 TRIG = {"windows": 0, "events": 0, "outside": 0, "fired": 0, "reads": 0, "ms": {"top": 0, "prep": 0, "read": 0, "fire": 0}}
 
@@ -36,9 +32,9 @@ def phase(name, fn):
     t0 = time.monotonic()
     with runs_state.CL: runs_state.NOW[name] = t0
     try: fn(); return True
-    except Exception:
+    except Exception as x:
         with runs_state.CL: PHASES[name] += 1; runs_state.C["errors"] += 1
-        print("worker: the %s phase failed (counted: %d); the tick goes on" % (name, PHASES[name]), flush=True); traceback.print_exc()
+        print("worker: the %s phase failed: %s (counted: %d); the tick goes on" % (name, type(x).__name__, PHASES[name]), flush=True)
         return False
     finally:
         with runs_state.CL: runs_state.NOW.pop(name, None); runs_state.SEEN["phase_ms"][name] = round((time.monotonic() - t0) * 1000)
@@ -62,10 +58,9 @@ def seen():
                               record, a failed turn. loads_skipped: windows where only facts, such as run facts, named an automation
       runners                 how many there are, and how many claim or run now
       queue                   the queue loop's last look (events_open): whether an event item is open, the oldest one's age, how long ago
-      schedules, triggers     the last schedules pass; the last triggers turn, in counts and ms by part
-      sight                   the last pass of grants.sight_net; None where no broker is configured"""
+      schedules, triggers     the last schedules pass; the last triggers turn, in counts and ms by part"""
     mono = time.monotonic(); w = runs_state.INST[0] if runs_state.INST else None
-    with runs_state.CL: c = dict(runs_state.C); rb = dict(outcomes.REFUSED_BY); sn = dict(runs_state.SEEN, phase_ms=dict(runs_state.SEEN["phase_ms"])); now = dict(runs_state.NOW); ld = dict(runs_state.LOADS); busy = runs_state.RUN["busy"]; qs = dict(QSEEN); sc = dict(schedules.SCHED); tg = dict(TRIG, ms=dict(TRIG["ms"]))
+    with runs_state.CL: c = dict(runs_state.C); rb = dict(outcomes.REFUSED_BY); sn = dict(runs_state.SEEN, phase_ms=dict(runs_state.SEEN["phase_ms"])); now = dict(runs_state.NOW); ld = dict(runs_state.LOADS); busy = runs_state.RUN["busy"]; qs = dict(QSEEN); sc = dict(runs_state.SCHED); tg = dict(TRIG, ms=dict(TRIG["ms"]))
     win = w.win if w else None; age = None
     try:
         if win and win.get("t"):
@@ -82,14 +77,13 @@ def seen():
                                               "phase_s": round(mono - min(now.values()), 1), "ms": {k: round((mono - t) * 1000) for k, t in now.items()}},
             "oldest_unprocessed_event_age_s": age,
             "loads": ld["loads"], "last_load_ms": ld["ms"], "last_load_reason": ld["reason"], "loads_skipped": ld["skipped"],
-            "loads_whole": ld.get("whole", 0), "loads_partial": ld.get("partial", 0), "loads_differ": ld.get("differ", 0),
+            "loads_whole": ld.get("whole", 0), "loads_partial": ld.get("partial", 0),
             "runners": {"n": len(w.runners) if w else 0, "busy": busy, "idle": max(0, (len(w.runners) if w else 0) - busy)},
             "queue": {"event_items_open": qs["event_items_open"],
                       "oldest_open_event_age_s": round(time.time() - qs["oldest_open_event_at"], 1) if qs["oldest_open_event_at"] else None,
                       "checked_s_ago": round(time.time() - qs["at"], 1) if qs["at"] else None},
             "schedules": {"running": sc["running"], "last_ms": sc["ms"], "last_at": sc["at"]},
-            "triggers": tg,
-            "sight": dict(grants.SIGHT_SEEN) if calls.CFG is not None else None}
+            "triggers": tg}
 
 
 def phase_errors():

@@ -5,7 +5,8 @@ steps); an integer is never a bool; a $ref is to the part's own #/$defs only."""
 import json, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
-from pkg import catalog as c
+from pkg.words import catalog
+from pkg.words import contract as c
 
 failed = 0
 
@@ -17,7 +18,7 @@ def check(what, ok, why=""):
 
 
 def refused(raw, where=None):
-    try: c.read(raw if isinstance(raw, (bytes, str)) or raw is None else json.dumps(raw)); return False
+    try: catalog.read(raw if isinstance(raw, (bytes, str)) or raw is None else json.dumps(raw)); return False
     except c.Misfit as e: return where is None or e.pointer == where
 
 
@@ -26,7 +27,7 @@ part = {"type": "object", "additionalProperties": False, "$defs": {"secs": {"typ
                        "m": {"type": "object", "additionalProperties": {"enum": ["x", "y"]}},
                        "k": {"oneOf": [{"type": "string"}, {"type": "array", "minItems": 1}]}},
         "dependentRequired": {"n": ["a"]}}
-cat = c.read(json.dumps({"version": 1, "parts": {"collection": part}}))
+cat = catalog.read(json.dumps({"version": 1, "parts": {"collection": part}}))
 m = lambda v: c.misfit(cat, "collection", v, "/view")
 check("a value that fits", m({"a": "ab", "n": 3}) is None)
 check("a key it may not hold, as a pointer", m({"z": 1}) == ("/view/z", "is not a key it may hold"), m({"z": 1}))
@@ -35,7 +36,7 @@ check("a $ref's minimum", m({"a": "x", "n": 0}) == ("/view/n", "is at least 1"))
 check("dependentRequired", m({"n": 2}) == ("/view", "has n, so it needs a"))
 check("enum under additionalProperties, ~ and / escaped", m({"m": {"a/b~": "z"}}) == ("/view/m/a~1b~0", 'is one of "x", "y"'), m({"m": {"a/b~": "z"}}))
 check("oneOf", m({"k": []}) == ("/view/k", "must fit exactly one of its 2 forms"))
-check("a part the catalog does not hold checks nothing", c.misfit(cat, "record", {"z": 1}) is None)
+check("a part the catalog does not hold fits nothing", c.misfit(cat, "record", {"z": 1}) == ("/", "the catalog has no part record"))
 check("version is a whole number from 1", refused({"version": True, "parts": {}}, "/version") and refused({"version": 0, "parts": {}}, "/version"))
 check("only version, parts and $comment", refused({"version": 1, "parts": {}, "x": 1}, "/"))
 check("a keyword it does not check", refused({"version": 1, "parts": {"p": {"format": "date"}}}, "/parts/p"))
@@ -51,21 +52,21 @@ check("deep enum values are a refusal, never a RecursionError", refused({"versio
 nest = {}
 x = nest
 for _ in range(c.DEPTH + 2): x["a"] = {}; x = x["a"]
-loose = c.read(json.dumps({"version": 1, "parts": {"p": {"$defs": {"o": {"type": "object", "additionalProperties": {"$ref": "#/$defs/o"}}}, "$ref": "#/$defs/o"}}}))
+loose = catalog.read(json.dumps({"version": 1, "parts": {"p": {"$defs": {"o": {"type": "object", "additionalProperties": {"$ref": "#/$defs/o"}}}, "$ref": "#/$defs/o"}}}))
 check("a value deeper than DEPTH", "nested deeper" in (c.misfit(loose, "p", nest) or ("", ""))[1], c.misfit(loose, "p", nest))
 blow = {"anyOf": [{"anyOf": [{"anyOf": [{"type": "string"}] * 8}] * 8}] * 8}
-many = c.read(json.dumps({"version": 1, "parts": {"p": {"type": "array", "items": blow}}}))
+many = catalog.read(json.dumps({"version": 1, "parts": {"p": {"type": "array", "items": blow}}}))
 check("at most STEPS schema steps per value", "schema steps" in (c.misfit(many, "p", ["x"] * 60) or ("", ""))[1], c.misfit(many, "p", ["x"] * 60))
 
 check("a keyword value of the wrong type is a refusal", refused({"version": 1, "parts": {"p": {"minLength": "x"}}}, "/parts/p/minLength")
       and refused({"version": 1, "parts": {"p": {"required": "a"}}}, "/parts/p/required") and refused({"version": 1, "parts": {"p": {"anyOf": []}}}, "/parts/p/anyOf"))
-pat = c.read(json.dumps({"version": 1, "parts": {"p": {"type": "string", "pattern": "^(a|aa)+$"}}}))
+pat = catalog.read(json.dumps({"version": 1, "parts": {"p": {"type": "string", "pattern": "^(a|aa)+$"}}}))
 check("a pattern never runs on a string over TEXT_CHARS", (c.misfit(pat, "p", "a" * (c.TEXT_CHARS + 1)) or ("", ""))[1].startswith("is over"))
 check("a pattern runs on a string within TEXT_CHARS", c.misfit(pat, "p", "aaaa") is None)
 
 print("catalog_test:", "FAILED %d" % failed if failed else "all passed")
 # data only: no raw HTML, no script link, no link to another origin, in a value (keys too) or the catalog's own const and enum
-loose = c.read(json.dumps({"version": 1, "parts": {"collection": {"type": "object"}}}))
+loose = catalog.read(json.dumps({"version": 1, "parts": {"collection": {"type": "object"}}}))
 d = lambda v: c.misfit(loose, "collection", v, "/view")
 for s in ["<script>x</script>", "<img src=x onerror=1>", "</div>", "<!-- x", "<b>bold", "<x a=1>", "<svg/onload=1>",
           "javascript:alert(1)", " Java\tScript:x", "vbscript:x", "data:text/html,x", "http://evil.example", "//evil.example",

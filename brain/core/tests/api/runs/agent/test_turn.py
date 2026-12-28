@@ -7,7 +7,7 @@ sys.path.insert(0, BRAIN)
 
 import unittest
 
-from core.api.runs.agent.turn import run_harness_turn
+from core.api.agent.model_loop import run_harness_turn
 
 
 class Harness:

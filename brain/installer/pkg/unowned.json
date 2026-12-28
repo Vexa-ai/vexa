@@ -1,21 +1,21 @@
 {
- "billing": [
-  "kind Carryover",
-  "kind Charge",
-  "kind Credit",
-  "kind Invoice",
-  "kind WelcomeTaken"
- ],
- "calendar": [
-  "connection google-calendar",
-  "kind CalendarRow",
-  "kind EventRow",
-  "kind PlannedJoin",
-  "kind Watch",
-  "kind WatchChannel",
-  "link code 120"
- ],
- "meetings": [
-  "kind PlannedJoin"
- ]
+ "billing": {
+  "kind Carryover": "written outside the packages, by the billing cut-off (carryover:<user>); charge_from_hook waits on its field connected",
+  "kind Charge": "written by billing's own automation charge_from_hook with no Type of its own, and waited on there",
+  "kind Credit": "written by billing's tools/backfill.py and by each credit grant with no Type; billing's automations read it",
+  "kind Invoice": "written by billing's own Stripe automations (invoice:<in_…>) with no Type of its own",
+  "kind WelcomeTaken": "written by billing's own automation stripe_credit with no Type of its own"
+ },
+ "calendar": {
+  "connection google-calendar": "the Connection lives in the connectors group, not in a package; calendar's grant and conditions name it",
+  "kind CalendarRow": "the record of a mapped calendar row, with no Type; calendar_changed waits on its mapped facts",
+  "kind EventRow": "written by calendar's own mapping events_mapping with no Type of its own; its automations wait on it",
+  "kind PlannedJoin": "written by calendar's own meeting_from_event automations with no Type of its own",
+  "kind Watch": "a watch of the connectors group, with no Type; watch_sync_first waits on its pings and its state",
+  "kind WatchChannel": "written by calendar's own automation calendar_changed with no Type of its own",
+  "link code 120": "named by calendar's watch_sync_first and calendar_changed; no LinkKind of a package takes 120"
+ },
+ "meetings": {
+  "kind PlannedJoin": "written by calendar with no Type (above); meetings' automation calendar.py reads it"
+ }
 }

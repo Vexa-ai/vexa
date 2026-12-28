@@ -12,7 +12,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import at_a_group_real_core_test as g                                   # noqa: E402
-from pkg.schema.records import Records                                   # noqa: E402
+from pkg.moves.records import Records                                   # noqa: E402
 from pkg.send import HttpBrain                                           # noqa: E402
 
 sys.path.insert(0, g.BRAIN)
@@ -94,7 +94,7 @@ class SameName(g.AtAGroup):
         no words of the core"""
         operator, tom, priya = self.records("operator"), self.records("tom"), self.records("priya")
         setup = operator.write([{"op": "node", "body": {"kind": "Setup", "name": "by hand", "version": 1}}])[0]["id"]
-        operator.write([{"op": "install"}, {"op": "link", "src": tool_names.EVERYONE, "dst": setup, "kind": 110}])
+        operator.write([{"op": "install"}, {"op": "link", "src": EVERY, "dst": setup, "kind": 110}])
         operator.write([{"op": "link", "src": tom.answer("whoami", {})["caller"], "dst": setup, "kind": "change"}])
         ask = {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
         made = tom.write([{"op": "node", "as": "t", "body": {"kind": "Tool", "name": "note_by_hand", "description": "Keep a note.", "input_schema": ask,

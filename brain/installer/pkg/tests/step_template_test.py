@@ -3,8 +3,8 @@ imports a Type and writes do.use(T, <param>=<value>), and the load puts T's step
 Refused: an unknown parameter, a missing one, a template that uses itself. python3 installer/pkg/tests/step_template_test.py"""
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import load as L
-from pkg.load import Refused
+from pkg.words.readers import read_package
+from pkg.read import Refused
 from where import FULL as ROOT
 
 failed = 0
@@ -31,7 +31,7 @@ package = Package("Lib", "1.0.0")
 
 def pkg(name, src, libs=None):
     resolve = (lambda folder, cls: libs[folder].templates.get(cls)) if libs is not None else None
-    return L.load(name, {"package.py": src.encode()}, templates=resolve)
+    return read_package(name, {"package.py": src.encode()}, templates=resolve)
 
 def app(steps, more="", imports="from lib import MakeJob"):
     return '''"""app"""
@@ -103,8 +103,8 @@ check("12 a load with no resolver (one that needs only the Package line) leaves 
       plain.unexpanded == ["Go"] and "Go" not in plain.tools and plain.line["name"] == "App")
 
 # The real packages: Jobs' MakeAgentJob in Calls' recap_again compiles to the job it wrote by hand, role any.
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
+from pkg.release import compile_package
+from pkg.read import from_disk
 parts = compile_package(from_disk(ROOT), "calls")
 tool = json.loads(next(v for k, v in parts.items() if k.endswith("recap_again.json") and not k.endswith(".seed.json")))
 calls = tool.get("calls") or tool.get("body", {}).get("calls")
@@ -116,7 +116,7 @@ check("13 Calls' recap_again: MakeAgentJob's create, its role meetings passed th
       create)
 check("13a then its About link", [c["op"] for c in calls] == ["node", "link"], calls)
 # Jobs' own MakeAgentJob: role is a Param, "any" when left out, the value given when given
-jobs = L.load("jobs", from_disk(ROOT)("jobs"))
+jobs = read_package("jobs", from_disk(ROOT)("jobs"))
 def made(extra):
     a = pkg("app", app('[do.use(MakeAgentJob, title="T", about=arg.x, practice="M", handle="job", link=About%s)]' % extra,
                        imports="from jobs import MakeAgentJob\nfrom base import About"), {"jobs": jobs})
@@ -126,7 +126,7 @@ check("14a a role given flows through", made(', role="meetings"') == "meetings")
 # An automation's shape : handle and link left out leave out the create's as and the link step; in_, key, a **fields
 # spread before the how, and about left out (neither in the body nor linked)
 import ast
-from pkg import templates as T
+from pkg.read import templates as T
 host = pkg("app", app('[do.create(as_="x", body={"kind": "X"})]', imports="from jobs import MakeAgentJob"), {"jobs": jobs})
 def automation_use(extra):
     use = ast.parse('do.use(MakeAgentJob, title="T", practice="M", role="r", in_=C, key=K%s)' % extra).body[0].value
@@ -153,7 +153,7 @@ for name in ("recap-from-hook",):
           and list(create["body"]) == ["kind", "title", "role", "stage", "call_id", "how"] and create["body"]["how"] == how
           and link["action"] == "link" and link["kind"] == 103 and link["src"] == create["key"], steps[-2:])
 check("18 a load with no resolver leaves an automation that uses another package's template unread",
-      "RecapFromHook" in L.load("recorder", from_disk(ROOT)("recorder")).unexpanded)
+      "RecapFromHook" in read_package("recorder", from_disk(ROOT)("recorder")).unexpanded)
 
 # None leaves out only a Param(default=None). A step whose positional argument is a parameter left out is
 # dropped only when that parameter defaults to None; a required one missing, or None given where None is not the default, is refused.

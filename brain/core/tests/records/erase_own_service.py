@@ -1,6 +1,6 @@
 """A person's own service record (a KeyConnection) is read by the broker through a `see` link the person gives it,
 and goes with the person's erase. That is what lets the broker's follower destroy the key: the record gone is the key gone.
-core_erase_self (core/sql/records/erase.sql) takes what is the person's alone. The broker is the identity the core setting
+core_erase_self (core/sql/erase/erase.sql) takes what is the person's alone. The broker is the identity the core setting
 broker_identity names: a machine, so its `see`, or the `change` a Grant gives it, does not keep the record. A record the person also
 shared with a team is someone else's to see as well: it stays, with no link to the person left on it.
 Both erase doors run core_erase_self as the person (the person's own erase, and the deletion of a test account), so this one
@@ -20,12 +20,12 @@ w.join(A, P, G)
 
 body = {"kind": "KeyConnection", "service": "Example", "host": "api.example.com", "why": "a test", "key_hint": "a read key",
         "key_in": "bearer", "calls": {"list": {"path": "/v1/items", "reads": "items"}}, "check": {"call": "list"}}
-SEES = "SELECT EXISTS (SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = 2 AND (until IS NULL OR until > now()))"   # own_keys.broker_sees
+SEES = "SELECT EXISTS (SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = 2 AND (until IS NULL OR until > now()))"   # own_keys.broker_sight
 R = new(w, P, body)
-C.add("own_keys.broker_sees, as P: not yet", w.run(P, SEES, (B, R))[0][0] is False)
+C.add("own_keys.broker_sight, as P: not yet", w.run(P, SEES, (B, R))[0][0] is False)
 C.add("before the yes, the broker cannot see the record", w.run(B, "SELECT core_may_see(%s)", (R,))[0][0] is False)
 w.link(P, B, R, SEE)                                                  # the yes, as the core's page writes it as P
-C.add("own_keys.broker_sees, as P: yes, so a failed re-connect leaves it", w.run(P, SEES, (B, R))[0][0] is True)
+C.add("own_keys.broker_sight, as P: yes, so a failed re-connect leaves it", w.run(P, SEES, (B, R))[0][0] is True)
 C.add("after the yes, the broker sees the record", w.run(B, "SELECT core_may_see(%s)", (R,))[0][0] is True)
 C.add("and may not change it", w.run(B, "SELECT core_may_change(%s)", (R,))[0][0] is False)
 w.run(P, "INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)", (R, J({"kind": "grant", "state": "revoked"}), "test"))

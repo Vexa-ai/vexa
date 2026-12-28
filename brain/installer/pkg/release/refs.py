@@ -24,7 +24,7 @@ import functools
 import json
 import re
 
-from pkg.corepath import core_kinds, core_path
+from pkg import core_kinds, core_path
 from pkg.words import collection_key, connection_key, group_key, snake
 
 
@@ -45,8 +45,6 @@ ACCOUNT = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 LINK_FROM = 100                                                # core/api: a link kind below this is the core's own
 CONNECTS = {"connection", "grant"}
 KIND_OF = {"kind", "create", "write", "calls", "places_kind", "of"}   # in a page or a list: the value is a Type's name when it looks like one
-# records no package makes: the operator's group (brain/shared/checks/gates/pkgkeys lets the core read it), and operator:connections, the collection the broker reads
-CORE_RECORDS = {"operator:group", "operator:connections"}
 
 
 def docs(parts):
@@ -90,7 +88,7 @@ def names(parts):
     return out | {("link", code) for code in link_codes(parts.get("package.py", b""))}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=64)                   # a run compiles a few versions; a long one keeps no more
 def link_codes(source):
     """the codes a package.py's LinkKinds take (linkkinds.json leaves out "in", a word of the core's)"""
     tree = ast.parse(source)
@@ -181,7 +179,7 @@ def references(parts):
 
 
 def declared(spec):
-    """{(sort, name)}: what a package's source declares (pkg.load), without compiling it: enough to say a name has an owner"""
+    """{(sort, name)}: what a package's source declares, without compiling it: enough to say a name has an owner"""
     out = {("kind", name) for name in spec.classes} | {("tool", snake(name)) for name in spec.tools}
     out |= {("link", code) for code in link_codes(spec.source)}
     out |= {("account", d["key"][len("account.new:"):]) for d in spec.declarations.values() if d["key"].startswith("account.new:")}

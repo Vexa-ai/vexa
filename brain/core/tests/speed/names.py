@@ -34,7 +34,7 @@ def reads(made, late, size):
         "keep the name once (made at it)": pages("SELECT core_key_learn(%s, NULL)", (m,)),
         "keep the name once (proven later)": pages("SELECT core_key_learn(%s, NULL)", (l,)),
         "find by name (proven later)": pages("SELECT core_key_find(%s, NULL)", (l,)),
-        "the name of a record (proven later)": pages("SELECT * FROM core_node_key_of(%s)", (late,), owner=True),
+        "the name of a record (proven later)": pages("SELECT * FROM core_key_name_of(%s)", (late,), owner=True),
     }
 
 got = {}

@@ -6,9 +6,10 @@ python3 installer/pkg/tests/map_mapping_test.py"""
 import os, sys
 from ast import parse
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import automations as A
-from pkg import load as L
-from pkg.load import Refused
+from pkg.words import automation as A
+from pkg.words.mapping import mapping_body
+from pkg.words.readers import read_package
+from pkg.read import Refused
 
 failed = 0
 def check(name, ok, *why):
@@ -49,11 +50,11 @@ def names(word):
 
 
 def load(extra=""):
-    return L.load("t", {"package.py": (SRC % extra).encode()})
+    return read_package("t", {"package.py": (SRC % extra).encode()})
 
 
 p = load()
-m = A.mapping_body(p.mappings["EventFields"], names, "EventFields", RUN_AS)
+m = mapping_body(p.mappings["EventFields"], names, "EventFields", RUN_AS)
 check("1 a Mapping's write, rules and node key compile as written", m["write"] == "fields"
       and m["rules"] == {"status": {"newer": "status_at", "at": "created_at"}, "lang": {"once": True}}
       and m["node"]["key"] == {"space": "@seed:t:group", "prefix": "item"}, m)
@@ -65,13 +66,13 @@ b, _ = A.automation_body(p.automations["MapIt"], names, RUN_AS)
 check("4 do.map(mapping=, from_=) compiles to the core's map step", b["steps"] == [{"action": "map", "mapping": "@seed:mapping:t/event-fields",
                                                                                   "from": {"copy": "fact.body"}}], b["steps"])
 try:
-    A.mapping_body(p.mappings["EventFields"], names, "EventFields"); no_run_as = False
+    mapping_body(p.mappings["EventFields"], names, "EventFields"); no_run_as = False
 except Refused:
     no_run_as = True
 check("5 own_identity() in a Mapping with no identity to name: refused", no_run_as)
 BAD = '\n\nclass Bad(Mapping):\n    """x"""\n    key = "id"\n    node = {"in": seed("x"), "kind": "Item", "match": "uid"}\n    fields = {"a": "a"}\n    rules = {"a": {"once": True}}\n'
 try:
-    A.mapping_body(load(BAD).mappings["Bad"], names, "Bad", RUN_AS); refused = False
+    mapping_body(load(BAD).mappings["Bad"], names, "Bad", RUN_AS); refused = False
 except Refused:
     refused = True
 check("6 rules without write fields: the core's checker refuses it at build", refused)

@@ -1,11 +1,12 @@
 """The files a package serves: icons, styles, scripts, each with its version."""
+import ast
 import fnmatch
 import hashlib
 import json
 import re
 
 from pkg.read import Refused
-from pkg.words import add, seed
+from pkg.words import SEEN_BY_ALL, add, seed
 
 
 def add_files(package, parts):
@@ -68,21 +69,39 @@ SERVED_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; char
 
 def served_at(parts):
     """the address the Shell declares in its package.py (serves=...), else SERVED"""
-    import ast
-    src = parts.get("package.py") or parts.get("_shell_serves")
+    at = parts.get("_shell_serves")                                 # set by add_served before package.py joins the parts
+    return (at.decode() if isinstance(at, bytes) else at) if at else shell_word(parts, "serves", SERVED)
+
+
+def shell_word(parts, word, otherwise):
+    """what the Shell's package.py says for one word of its Package line"""
+    src = parts.get("package.py")
     if src is None:
-        return SERVED
-    if isinstance(src, bytes):
-        src = src.decode()
-    if src.startswith("/"):
-        return src                                                  # set by add_served before package.py joins the parts
-    tree = ast.parse(src)
-    for node in tree.body:
+        return otherwise
+    for node in ast.parse(src.decode() if isinstance(src, bytes) else src).body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "package":
             for k in node.value.keywords:
-                if k.arg == "serves":
+                if k.arg == word:
                     return ast.literal_eval(k.value)
-    return SERVED
+    return otherwise
+
+
+def joined(parts, files, base):
+    """files with each joined file the Shell names (joined = {"ui/<file>": [its sources, in order]}) made from its sources, each after
+    a comment line with its name, and served alone: its sources are not served by themselves. A source that is not there is refused."""
+    for at, sources in shell_word(parts, "joined", {}).items():
+        missing = [one for one in sources if one not in parts]
+        if missing:
+            raise Refused("Shell: joined %s names %s, which the package does not have" % (at, ", ".join(missing)))
+        text = "".join("/* %s */\n%s\n" % (one, text_of(parts[one])) for one in sources)
+        for one in sources:
+            files.pop(base + "/" + one[len("ui/"):], None)
+        files[base + "/" + at[len("ui/"):]] = at_written(text, base)
+    return files
+
+
+def text_of(content):
+    return content.decode() if isinstance(content, bytes) else content
 
 
 def served_files(parts):
@@ -98,6 +117,7 @@ def served_files(parts):
             files[base + "/" + path[len("ui/"):]] = content
         elif path.startswith("contracts/") and path.endswith(".json"):
             files[base + "/" + path.rsplit("/", 1)[-1]] = content
+    joined(parts, files, base)
     files[at] = files["/panel"] = versioned(at_written(parts[HOST_PAGE], base), files, base)
     return files
 
@@ -139,14 +159,14 @@ def add_served(parts, at=None):
         add(parts, "served" + path + ".json", {"kind": "ShellFile", "name": "panel shell " + path,
             "content_type": SERVED_TYPES.get("." + path.rsplit(".", 1)[-1] if "." in path.rsplit("/", 1)[-1] else ".html",
                                              "application/octet-stream"),
-            "content": content.decode() if isinstance(content, bytes) else content}, seed(keys[path], 40))
+            "content": content.decode() if isinstance(content, bytes) else content}, seed(keys[path], 40, see=SEEN_BY_ALL))
     paths = {path: "@seed:" + keys[path] for path in sorted(files)}
     add(parts, "served/paths.json", {"kind": "PathMap", "name": "panel shell paths", "content_type": "application/json",
-                                     "content": json.dumps(paths, ensure_ascii=False)}, seed("shell:paths", 41))
+                                     "content": json.dumps(paths, ensure_ascii=False)}, seed("shell:paths", 41, see=SEEN_BY_ALL))
     return paths
 
 
 # the parts compile_package writes itself from a declaration (Colors, Icons, Words, components): never sent, so a release's
-# files are compiled again (install/kept.py written_files) only without them
+# files are compiled again (install/in_force.py written_files) only without them
 GENERATED = frozenset({"ui/colors.css", "contracts/colors.json", "contracts/icons.json", "contracts/words.json",
                        "contracts/composition.v1/components.json"})

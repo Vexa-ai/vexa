@@ -4,8 +4,8 @@ template's default; refused: a field the body does not hold, a field that is no 
 python3 installer/pkg/tests/seeded_read_test.py"""
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import load as L
-from pkg.load import Refused
+from pkg.words.readers import read_package
+from pkg.read import Refused
 from where import FULL as ROOT
 
 failed = 0
@@ -68,7 +68,7 @@ package = Package("App", "1.0.0", uses={"Lib": "^1.0"})
 def pkg(name, src, libs=None):
     t = (lambda folder, cls: libs[folder].templates.get(cls)) if libs is not None else None
     s = (lambda folder, cls: libs[folder].seeded_bodies.get(cls)) if libs is not None else None
-    return L.load(name, {"package.py": src.encode()}, templates=t, seeded=s)
+    return read_package(name, {"package.py": src.encode()}, templates=t, seeded=s)
 
 lib = pkg("lib", LIB)
 own = lib.tools["Own"].steps + lib.tools["Find"].steps
@@ -102,8 +102,8 @@ plain = pkg("app", app('[do.find(kind="Practice", where={"all": [{"path": "recor
 check("7 a load with no resolver leaves a tool reading another package's Seeded unread", plain.unexpanded == ["Go"] and "Go" not in plain.tools)
 
 # The example packages: every practiced job of Calls and Recorder is named by its practice
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
+from pkg.release import compile_package
+from pkg.read import from_disk
 calls = compile_package(from_disk(ROOT), "calls")
 recorder = compile_package(from_disk(ROOT), "recorder")
 def part(parts, end):

@@ -15,3 +15,6 @@ folder's own `tests/`.
 | `full/`, `contrib/` | larger sets, for what packages do to one another |
 
 A check of what one package says belongs beside that package, in its own `tests/` folder.
+
+The tests read the installed releases from git: run them in a git work tree. In a bare copy (an export, an archive)
+`seeded_public_test.py`, `used_range_test.py` and `verbs_test.py` stop with «is no git work tree and has no release.json».

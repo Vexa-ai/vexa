@@ -34,8 +34,9 @@ n0 = facts(a[0])
 C.add("2 another worker with the RIGHT lease id cannot give it back (false, nothing written)", w.run(W2, REL, a)[0][0] is False and facts(a[0]) == n0)
 C.add("2 a forged lease answers false, nothing written", w.run(W, REL, (a[0], fid(999)))[0][0] is False and facts(a[0]) == n0)
 C.refused("2 a caller who may not change the item: no such item", lambda: w.run(V, REL, a), "no such item")
-C.add("1 its claimer gives it back: true, one lease fact", w.run(W, REL, a)[0][0] is True and facts(a[0]) == n0 + 1)
-C.add("3 given back twice: false, nothing written", w.run(W, REL, a)[0][0] is False and facts(a[0]) == n0 + 1)
+C.add("1 its claimer gives it back: true, its lease gone, nothing written (a lease is no fact)", w.run(W, REL, a)[0][0] is True and facts(a[0]) == n0
+      and w.one("SELECT count(*) FROM queue_open WHERE item = %s AND lease IS NOT NULL", (a[0],)) == 0)
+C.add("3 given back twice: false, nothing written", w.run(W, REL, a)[0][0] is False and facts(a[0]) == n0)
 C.refused("1 the given-back lease cannot finish the item", lambda: w.run(W, DONE, a), "not the item's live lease")
 b = w.run(W2, CLAIM, (Q, 3600))[0]
 C.add("1+4 claimable at once, by another worker, and first in the queue's order again", b[0] == its[0], (b, its[0]))

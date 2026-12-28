@@ -12,7 +12,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.language import check as language_check
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.records import nodes
 from core.api.runs import fan_out
 from core.api.runs import loading

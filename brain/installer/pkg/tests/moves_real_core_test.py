@@ -20,9 +20,9 @@ from to_link_real_core_test import Person as SignedIn                    # noqa:
 from fresh_brain import FreshBrain, tool                                 # noqa: E402
 from pkg.send import NoAnswer                                            # noqa: E402
 from moving import plan_file                                             # noqa: E402
-from pkg.schema import ledger, moves, to_link, to_record                 # noqa: E402
-from pkg.schema.records import Late, Records                             # noqa: E402
-from pkg.schema.to_link import body_of                                   # noqa: E402
+from pkg.moves import sent as ledger, moves, to_link, to_record                 # noqa: E402
+from pkg.moves.records import Late, Records                             # noqa: E402
+from pkg.moves.to_link import body_of                                   # noqa: E402
 
 MANY = int(os.environ.get("MOVES_RECORDS") or "150")
 AT_ONCE = 50

@@ -10,8 +10,8 @@ the other rules check."""
 
 from core.api.language import check
 from core.api.language import forms
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import values
 
 EACH = ("write_fact", "set_field", "create", "link", "unlink", "end", "unend", "tally", "reduce", "request", "fetch_url", "keep_file_from")

@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Every `module.name` that code or a test of brain/core and brain/installer reads names something that module has.
+
+    python3 brain/shared/checks/gates/attrs [brain folder]      exit 1 and one line a name when a name is gone
+
+It reads the files and runs nothing: a module's names are what its top level defines, assigns or imports, and its submodules.
+A module with a __getattr__ of its own, or one outside core and installer, is not judged.
+"""
+import ast
+import os
+import sys
+
+BRAIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+ROOTS = [(os.path.join(BRAIN, "core"), BRAIN), (os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "installer"))]
+
+
+def modules():
+    """import name → file, for every .py under core/ and installer/"""
+    out = {}
+    for top, root in ROOTS:
+        for d, _, fs in os.walk(top):
+            if "__pycache__" in d:
+                continue
+            for f in fs:
+                if f.endswith(".py"):
+                    p = os.path.join(d, f)
+                    m = os.path.relpath(p, root)[:-3].replace(os.sep, ".")
+                    out[m[: -len(".__init__")] if m.endswith(".__init__") else m] = p
+    return out
+
+
+def parse(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return ast.parse(fh.read(), path)
+    except (SyntaxError, UnicodeDecodeError):
+        return None
+
+
+def bound(body, into):
+    """the names a block binds at its own level, its if/try/with/for blocks included"""
+    for n in body:
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            into.add(n.name)
+        elif isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]):
+                for x in ast.walk(t):
+                    if isinstance(x, ast.Name):
+                        into.add(x.id)
+        elif isinstance(n, ast.Import):
+            for a in n.names:
+                into.add(a.asname or a.name.split(".")[0])
+        elif isinstance(n, ast.ImportFrom):
+            for a in n.names:
+                into.add(a.asname or a.name)
+                if a.name == "*":
+                    into.add("*")
+        elif isinstance(n, (ast.If, ast.Try, ast.With, ast.For, ast.While)):
+            for part in ("body", "orelse", "finalbody"):
+                bound(getattr(n, part, []) or [], into)
+            for h in getattr(n, "handlers", []):
+                bound(h.body, into)
+            if isinstance(n, ast.For):
+                for x in ast.walk(n.target):
+                    if isinstance(x, ast.Name):
+                        into.add(x.id)
+            if isinstance(n, ast.With):
+                for i in n.items:
+                    if i.optional_vars is not None:
+                        for x in ast.walk(i.optional_vars):
+                            if isinstance(x, ast.Name):
+                                into.add(x.id)
+    return into
+
+
+def absolute(level, base, mod, is_pkg):
+    if not level:
+        return base or ""
+    parts = mod.split(".")
+    if not is_pkg:
+        parts = parts[:-1]
+    parts = parts[: len(parts) - (level - 1)] if level > 1 else parts
+    return ".".join(parts + ([base] if base else []))
+
+
+def main():
+    mods = modules()
+    names = {}
+
+    def has(m, attr):
+        if m + "." + attr in mods:
+            return True
+        if m not in names:
+            tree = parse(mods[m])
+            names[m] = None if tree is None else bound(tree.body, set())
+        got = names[m]
+        return got is None or attr.startswith("__") or "*" in got or "__getattr__" in got or attr in got
+
+    gone = 0
+    for m, path in sorted(mods.items()):
+        tree = parse(path)
+        if tree is None:
+            print(f"NOT READ {os.path.relpath(path, BRAIN)}: this Python cannot parse it")
+            gone += 1
+            continue
+        is_pkg = path.endswith("__init__.py")
+        alias = {}          # a name in this file → the module it is bound to
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                for a in n.names:
+                    if a.asname and a.name in mods:
+                        alias[a.asname] = a.name
+                    elif not a.asname:
+                        top = a.name.split(".")[0]
+                        alias.setdefault(top, top)
+            elif isinstance(n, ast.ImportFrom):
+                base = absolute(n.level, n.module, m, is_pkg)
+                for a in n.names:
+                    if base + "." + a.name in mods:
+                        alias[a.asname or a.name] = base + "." + a.name
+                    elif base in mods and a.name != "*" and not has(base, a.name):
+                        print(f"GONE {base}.{a.name} imported in {os.path.relpath(path, BRAIN)}:{n.lineno}")
+                        gone += 1
+        for n in ast.walk(tree):
+            if not isinstance(n, ast.Attribute) or not isinstance(n.ctx, ast.Load):
+                continue
+            chain, x = [], n
+            while isinstance(x, ast.Attribute):
+                chain.append(x.attr)
+                x = x.value
+            if not isinstance(x, ast.Name) or x.id not in alias:
+                continue
+            target = alias[x.id]
+            for attr in reversed(chain):
+                if target not in mods:
+                    if target + "." + attr in mods or any(k.startswith(target + "." + attr + ".") for k in mods):
+                        target = target + "." + attr
+                        continue
+                    break
+                if target + "." + attr in mods:
+                    target = target + "." + attr
+                    continue
+                if not has(target, attr):
+                    print(f"GONE {target}.{attr} read in {os.path.relpath(path, BRAIN)}:{n.lineno}")
+                    gone += 1
+                break
+    print(f"attrs: names read that a module does not have: {gone}")
+    return 1 if gone else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

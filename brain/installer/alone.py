@@ -6,13 +6,14 @@
 No brain, no key and no network: the brain and every outside service are the stand-ins of doubles/. The packages a package uses
 are installed with it. Packages are looked for in brain/packages, or in the folder PKG_PACKAGES names.
 """
+import copy
 import datetime
 import json
 import os
 import sys
 
 from doubles.brain import NOT_CHECKED
-from doubles.outside import NotAnswered, Outside
+from doubles.brain import NotAnswered, Outside
 from doubles.page_reader import read as read_page
 from doubles.page_server import serve
 from doubles.releases import StandInBrain
@@ -22,7 +23,7 @@ from pkg.read import folders, from_disk
 
 # The plain page that --page serves: ui/ of the small Shell the installer is tested with.
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pkg", "tests", "small", "shell", "ui")
-NO_CASE = {"records": {}, "links": [], "outside": {}, "tools": [], "pages": {}}
+NO_CASE = {"records": {}, "links": [], "outside": {}, "tools": [], "pages": {}, "as": "priya"}      # "as": who acts when no tool names anyone
 
 
 def compiled(name, root):
@@ -66,7 +67,7 @@ def installed(names, root):
 def case_of(name, root):
     path = os.path.join(folders(root)[name], "tests", "alone.json")
     if not os.path.isfile(path):
-        return NO_CASE
+        return copy.deepcopy(NO_CASE)
     with open(path, encoding="utf-8") as f:
         return dict(NO_CASE, **json.load(f))
 
@@ -124,7 +125,7 @@ def try_package(name, root):
     brain, wrong = installed(list(parts), root)
     if wrong:
         return wrong
-    person = min({tool["as"] for tool in case["tools"]} or {"priya"})
+    person = min({tool["as"] for tool in case["tools"]} or {NO_CASE["as"]})
     brain.put(case["records"], case["links"], person)
     tools = {body["name"]: body for held in parts.values() for body in held.values() if body.get("kind") == "Tool"}
     return differs_in_pages(parts, case) + differs_in_tools(brain, tools, Outside(case["outside"]), case["tools"])

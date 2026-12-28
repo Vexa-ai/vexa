@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 from pkg import __main__ as command, send                                       # noqa: E402
 from pkg.release import EVERYONE, OPERATORS, ids                        # noqa: E402
-from pkg.send.plain import plain                                        # noqa: E402
+from pkg.send.request import plain                                        # noqa: E402
 from pkg.send.say import NEXT                                           # noqa: E402
 
 

@@ -13,24 +13,27 @@ BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, BRAIN)
 
 from core.api.connections import broker
-from core.api.connections import grants
+from core.api.connections import declared_accounts
 from core.api.language import check as language_check
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.language import clock as language_clock
 from core.api.language import convert
 from core.api.language import forms
 from core.api.language import mapping as language_mapping
-from core.api.language import steps as language_steps
+from core.api.language import pipeline as language_steps
 from core.api.language import values
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.request import context
 from core.api.runs import loading
 from core.api.runs import outcomes
-from core.api.runs import step_values
+from core.api.runs.step_kinds import step_values
 from core.api.runs import worker
+from core.api.request import errors
 from core.tests.api.stand_in import stand_in, library
-import copy, json, os, sys, types
+import copy, json, os, sys, types, uuid
+from core.api.records import nodes as records_nodes
+from core.api.runs import step_kinds as runs_steps
 
 ROOT = BRAIN
 
@@ -43,8 +46,7 @@ def check(name, c, got=None):
 def u(i): return "%08x-0000-4000-8000-%012x" % (i, i)
 
 
-class Fail(Exception):
-    def __init__(s, status, msg=""): super().__init__(msg); s.status = status
+Fail = errors.Fail   # the core's own refusal, with its extra (reason, id): the worker reads them
 
 
 class Store:
@@ -53,11 +55,11 @@ class Store:
         s.n[nid] = {"id": nid, "body": json.dumps(body), "rev": 1, "by": by, "facts": []}
         if scope: s.scope.append(nid)
     def get_node(s, caller, nid, q=None):
-        if nid not in s.n or (caller == ME and nid in s.hidden): raise Fail(404)
+        if nid not in s.n or (caller == ME and nid in s.hidden): raise Fail(404, "")
         return copy.deepcopy(s.n[nid])
     def find(s, caller, q):   # find as the core answers it: the kind, as caller sees it, oldest first, lim, a cursor bound to its query
         s.walks.append((caller, q))
-        if s.walk_fail: raise Fail(403)
+        if s.walk_fail: raise Fail(403, "")
         key = repr([caller] + [q.get(k) for k in ("kind", "in", "held_by", "held", "where")])
         c = (q.get("cursor") or [None])[0]
         if c and not c.startswith(key + "@"): raise Fail(400, "cursor belongs to another find or caller")
@@ -98,7 +100,7 @@ check("for_each: a space (a Group's id or a @seed: key) fits", language_check.ch
 # {now: time, plus_days}: a bounded window end for a request argument (a calendar read's timeMax)
 def CHK(b):
     """the shape check, then the seeded Limits record (the numbers live in the record)"""
-    return language_check.check_automation(b) or bounds.within(b, loading.LIMS, loading.CEILS)
+    return language_check.check_automation(b) or automation_limits.within(b, loading.LIMS, loading.CEILS)
 import datetime as _dt
 RQ = lambda args: auto({"every": 60}, [{"action": "request", "connection": "c", "call": "x.list", "args": args}])
 check("now: plain now fits a request argument", language_check.check_automation(RQ({"timeMin": {"now": "time"}})) is None, language_check.check_automation(RQ({"timeMin": {"now": "time"}})))
@@ -124,7 +126,7 @@ _old["values"] = {k: x for k, x in _old["values"].items() if k != "now_plus_minu
 _ol, _oc, _ow = limits.check(_old)
 check("limits: a record without now_plus_minutes passes check as before, and reads 60", _ow is None and _ol["now_plus_minutes"] == 60, _ow)
 check("now: under such a record plus_minutes 60 fits and 61 is refused",
-      bounds.within(RQ({"until": {"now": "time", "plus_minutes": 60}}), _ol, _oc) is None and "now_plus_minutes" in (bounds.within(RQ({"until": {"now": "time", "plus_minutes": 61}}), _ol, _oc) or ""))
+      automation_limits.within(RQ({"until": {"now": "time", "plus_minutes": 60}}), _ol, _oc) is None and "now_plus_minutes" in (automation_limits.within(RQ({"until": {"now": "time", "plus_minutes": 61}}), _ol, _oc) or ""))
 check("limits: now_plus_minutes 0, when present, is refused", limits.check(dict(_old, values=dict(_old["values"], now_plus_minutes=0)))[2] is not None)
 check("now: both, slipped past the check, are never evaluated", values.value({"now": "time", "plus_days": 1, "plus_minutes": 5}, {}) == (False, None))
 check("for_each: a space that is not an id or a @seed: key is refused", language_check.check_automation(auto({"every": 60, "for_each": {"kind": "Watch", "space": "group"}}, [STEP])) is not None
@@ -179,8 +181,8 @@ for name, ld in [("a lead object without default", {"on": "record", "field": "le
 LIM2 = dict(loading.LIMS, due_lead_seconds=600); CEIL2 = dict(loading.CEILS, due_lead_seconds=1200)
 NB = lambda lead, needs=None: dict(auto({"every": 60, "for_each": {"kind": "W", "due": {"field": "at", "lead": lead}}}, [STEP]), **({"needs": needs} if needs else {}))
 check("within() checks a lead against the automation's own due_lead_seconds (needs applied), the top the worker caps a read lead at",
-      bounds.within(NB(900, {"due_lead_seconds": 900}), LIM2, CEIL2) is None and bounds.within(NB({"on": "record", "field": "lead", "default": 900}, {"due_lead_seconds": 900}), LIM2, CEIL2) is None
-      and bounds.within(NB(900), LIM2, CEIL2) is not None and bounds.within(NB(1000, {"due_lead_seconds": 900}), LIM2, CEIL2) is not None)
+      automation_limits.within(NB(900, {"due_lead_seconds": 900}), LIM2, CEIL2) is None and automation_limits.within(NB({"on": "record", "field": "lead", "default": 900}, {"due_lead_seconds": 900}), LIM2, CEIL2) is None
+      and automation_limits.within(NB(900), LIM2, CEIL2) is not None and automation_limits.within(NB(1000, {"due_lead_seconds": 900}), LIM2, CEIL2) is not None)
 check("an id with a trailing newline is no id", forms.UUID.match(ME + "\n") is None and forms.UUID.match(ME) is not None)
 dl = {"due": {"field": "at", "lead": {"on": "record", "field": "lead", "default": 120}}}
 check("A.due: a {on, field, default} lead with nothing read uses the default", language_check.due(dl, {"at": 1_800_000_120}, clock) is True and language_check.due(dl, {"at": 1_800_000_121}, clock) is False)
@@ -224,7 +226,7 @@ S.reads.find = st.find; S.get_node = st.get_node
 GRP = u(60); SP = Store(); S.get_node = SP.get_node
 MEMBER_OF = [GRP]
 def sp_find(caller, q):
-    if q.get("held_by") == [caller] or q.get("in") == [caller]: raise Fail(404)   # as live: an Identity's own node is the operator's alone
+    if q.get("held_by") == [caller] or q.get("in") == [caller]: raise Fail(404, "")   # as live: an Identity's own node is the operator's alone
     return SP.find(caller, q)
 S.reads.find = sp_find
 GROUPS_READ = []
@@ -236,6 +238,7 @@ class _Groups:                                  # core_groups() as run_as: run_a
         GROUPS_READ.append((s.me, sql))
         return types.SimpleNamespace(fetchall=lambda: [(s.me,)] + [(g,) for g in MEMBER_OF] + [(S.ALL,)])
 S.tx = _Groups
+from core.api.request import transaction as _transaction; _transaction.tx = _Groups   # stand_in(S) put the empty tx there, S having none then
 VA, VB, VC = u(61), u(62), u(63)
 SP.add(VA, {"kind": "Thing", "person": PERSON}); SP.add(VB, {"kind": "Thing", "person": OTHER}); SP.add(VC, {"kind": "Other"}); SP.hidden.add(VB)
 SP.add(AID, auto({"every": 60, "for_each": {"kind": "Thing", "space": GRP}}, [STEP]), scope=False)
@@ -394,6 +397,29 @@ check("per_person: a person that is no uuid is refused", r and ("per_person" in 
 mp_plain = {k: v for k, v in MP.items() if k not in ("per_person", "carry")}
 piece(mp_plain); rs = rows()
 check("not per_person: the key has no person and the fact carries only the mapped fields", rs[0][0] == "google-calendar:event_id:e1" and rs[0][2]["fields"] == {"event_id": "e1", "title": "Sync"}, rs)
+
+# ---- a poll that brings nothing new writes no fact ----
+class Kept:   # the nodes a poll finds again, each with its facts newest first, as get_node gives them
+    def __init__(s): s.facts = {}; s.n = 0
+    def write(s, caller, ops, *a, **k):
+        o = ops[0]
+        if o.get("op") == "node": s.old = o["key"] in s.facts; s.facts.setdefault(o["key"], [])
+        elif o.get("op") == "fact" and o["body"].get("kind") == "mapped": s.n += 1; s.facts[o["node"]].insert(0, {"id": s.n, "body": o["body"], "source": o["source"]})
+        return [{"id": o["key"], "existing": s.old}] if o.get("op") == "node" else [{"id": s.n}]
+kept, was_act, was_read = Kept(), runs_steps.act, records_nodes.node_or_none
+def poll(value, mapping=mp_plain, mid=MID, conn="google-calendar"):
+    before, f = kept.n, {}; wk.write_mapping({"run_as": ME}, ME, mapping, mid, str(uuid.uuid4()), conn, {"items": [{"id": "e1", "summary": value}]}, f, {}, u(74))
+    return kept.n - before, f["written"], f.get("status")
+runs_steps.act = kept.write; records_nodes.node_or_none = lambda me, nid, kinds=None: {"facts": kept.facts[nid]}
+try:
+    check("repeat: the first poll writes its fact", poll("Sync")[:2] == (1, 1), kept.facts)
+    check("repeat: a poll with the same values writes no fact and says written 0", [poll("Sync")[:2] for _ in range(5)] == [(0, 0)] * 5, kept.n)
+    check("repeat: a changed value is written", poll("Plan")[:2] == (1, 1))
+    check("repeat: a value that comes back is a change, and is written", poll("Sync")[:2] == (1, 1))
+    check("repeat: true is not 1", poll(1)[0] == 1 and poll(True)[0] == 1 and poll(True)[0] == 0)
+    check("repeat: another mapping's fact stands for itself", poll(True, mid=u(75))[0] == 1 and poll(True, mid=u(75))[0] == 0)
+    check("repeat: another connection's fact is no answer for this one", poll(True)[0] == 0 and len(kept.facts) == 1)
+finally: runs_steps.act, records_nodes.node_or_none = was_act, was_read
 ans = piece(MP)
 check("a piece returns the answer (what answer.* copies from)", ans == {"items": [{"id": "e1", "summary": "Sync"}, {"id": "e2", "summary": "Plan"}]})
 
@@ -418,13 +444,14 @@ NMAP = {"kind": "Mapping", "name": "y", "each": "items[*]", "key": "id", "node":
 def run_check(ctx_over=None, mapping=PM, mby=OP, fact_over=None, fact_by=ME):
     st3 = Store(); st3.add(MID, mapping, by=mby, scope=False); S.get_node = st3.get_node
     fact = {"kind": "mapped", "mapping": MID, "fields": {"person": PERSON, "event_id": "e1"}}; fact.update(fact_over or {})
-    ctx = {"run_as": ME, "fact": fact, "fact_by": fact_by}; ctx.update(ctx_over or {})
+    ctx = {"run_as": ME, "fact": fact, "fact_by": fact_by, "fact_source": "broker:google-calendar"}; ctx.update(ctx_over or {})   # a mapped fact is the broker's
     try: out = wk.account_in(ACC, ctx, ME); return out
     except outcomes.Refused as e: return str(e)
     finally: S.get_node = st.get_node
+check("rule 23 run: a mapped fact under any source but the broker's names no Person", "per_person mapping of run_as wrote" in str(run_check({"fact_source": "mcp"})), run_check({"fact_source": "mcp"}))
 r = run_check()
 check("rule 23 run: a mapped fact of run_as's own per_person mapping names the Person; the Collection is at that Person's group's key space",
-      isinstance(r, tuple) and r[0] == keys.space_key_id(keys.key_id(PERSON, grants.ACCOUNT_GROUP + PERSON), "meetings") and callable(r[1]), r)
+      isinstance(r, tuple) and r[0] == keys.space_key_id(keys.key_id(PERSON, declared_accounts.ACCOUNT_GROUP + PERSON), "meetings") and callable(r[1]), r)
 REFUSAL = "account target: the Person is not one a per_person mapping of run_as wrote"
 for name, kw in (("the fact was not written by run_as", dict(fact_by=OTHER)), ("the fact was written by nobody known", dict(fact_by=None)), ("the fact is no mapped fact", dict(fact_over={"kind": "hook"})),
                  ("the mapping is not per_person", dict(mapping=NMAP)), ("the mapping was not written by the operator", dict(mby=OTHER)),
@@ -438,7 +465,7 @@ check("rule 23 run: the hook path is untouched: a copy of the hook fact's Person
 
 # ---- trigger_fact returns who wrote the fact ------------------------------------------------------------------------------------------
 FN = u(80); st4 = Store(); st4.n[FN] = {"id": FN, "body": "{}", "rev": 1, "by": OP, "facts": [{"id": 1050, "by": OTHER, "source": "worker", "body": {"kind": "mapped"}}]}
-S.get_node = lambda caller, nid, q=None: dict(st4.n[nid], facts=[f for f in st4.n[nid]["facts"] if f["id"] < int(q["facts_before"][0])][-1:]) if nid in st4.n else (_ for _ in ()).throw(Fail(404))
+S.get_node = lambda caller, nid, q=None: dict(st4.n[nid], facts=[f for f in st4.n[nid]["facts"] if f["id"] < int(q["facts_before"][0])][-1:]) if nid in st4.n else (_ for _ in ()).throw(Fail(404, ""))
 check("trigger_fact: the body and who wrote it", wk.trigger_fact(ME, FN, 1050) == ({"kind": "mapped"}, OTHER), wk.trigger_fact(ME, FN, 1050))
 check("trigger_fact: nothing found is (None, None), never a bare None", wk.trigger_fact(ME, FN, 9999) == (None, None) and wk.trigger_fact(ME, u(81), 1050) == (None, None)
       and wk.trigger_fact(ME, FN, 0) == (None, None) and wk.trigger_fact(ME, FN, "x") == (None, None))
@@ -497,8 +524,8 @@ broker.broker_call = broker_bad
 piece(MP); rs = rows()
 check("a 400 on one item: the items after it are written", [r[1]["event_id"] for r in rs] == ["e1", "e3"] and all(r[2] for r in rs), rs)
 ansf = [ops[0]["body"] for c, ops in WR if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "answer" and ops[0]["node"] == u(74)]   # on the item piece() passes
-check("...and the answer fact names it in its reason, within its sealed keys (status ok, written 2)",
-      ansf and ansf[-1]["status"] == "ok" and ansf[-1]["written"] == 2 and "refused 1 of 3 items (400)" in ansf[-1].get("reason", "") and "bad: a field the type refuses" in ansf[-1].get("reason", "")
+check("...and the answer fact counts it in its reason and names nothing of it, within its sealed keys (status ok, written 2)",
+      ansf and ansf[-1]["status"] == "ok" and ansf[-1]["written"] == 2 and ansf[-1].get("reason", "") == "the core refused 1 of 3 items (400)"
       , ansf[-1:] )
 context.LOCAL.run_as, context.LOCAL.applied = ME, 5; piece(MP); context.LOCAL.run_as = None   # the run fact's wrote (a run already at 5)
 ansf = [ops[0]["body"] for c, ops in WR if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "answer"]
@@ -510,7 +537,9 @@ def broker_allbad(req):
 broker.broker_call = broker_allbad; r = None
 try: piece(MP)
 except outcomes.Failed as e: r = str(e)
-check("every item refused (400): the piece fails, naming the core's reason (never a quiet success)", r is not None and "refused all 1 items" in r and "a field the type refuses" in r, r)
+# a refused item is counted and named by nothing of its own: no key, no value, no text of the record (438a1bab)
+check("every item refused (400): the piece fails, saying how many the core refused and nothing of them (never a quiet success)",
+      r == "mapping: the core refused all 1 items (400)", r)
 broker.broker_call = broker_call; S.write = real_write
 # ---- again(): items refused for the rights reason are queued once more after a declared pass ----------
 check("again: the reason it re-queues is rule 23's one fixed word", outcomes.RIGHTS_WORD == "account refused" and ("account target:", outcomes.RIGHTS_WORD) in outcomes.REASONS, outcomes.RIGHTS_WORD)
@@ -535,6 +564,10 @@ st.add("n9", {"kind": "EventRow"}, scope=False); st.n["n9"]["facts"] = [{"id": 5
 st.add("n1", {"kind": "EventRow"}, scope=False); st.n["n1"]["facts"] = [{"id": 11, "body": {"kind": "mapped"}}]
 st.n[GA]["facts"].append(run(I[11]))
 st.n[GB]["facts"] = [run(I[10])]
+# runs live in the runs' own table (decision 9): an automation's newest runs, as rows.newest_of answers, are the run facts above
+from core.api.runs import rows as _rows
+_rows.newest_of = lambda wid, a, lim=50: [{"id": "", "body": {}, "said": f["body"]} for f in st.n[a]["facts"] if f["body"].get("kind") == "run"][:lim]
+_rows.newer = lambda op, node, ev, kinds=None: any(f.get("id", 0) > ev and (not kinds or f["body"].get("kind") in kinds) for f in (st.n.get(node) or {}).get("facts", []))
 wa = worker.Worker(OP); wa.autos = {GA: dict(st.n[GA], id=GA), GB: dict(st.n[GB], id=GB)}; wa.vals = {}
 QA = []; wa.enqueue = lambda a, key, inp, depth, chain=None: QA.append((a["id"], key, inp, depth))
 n1 = wa.again(outcomes.RIGHTS_WORD); g1 = sorted(QA, key=lambda x: x[1])
@@ -546,21 +579,6 @@ check("again: a second pass queues under new keys (a new generation), never a ke
       n2 == 3 and not ({k for _, k, _, _ in QA} & {k for _, k, _, _ in g1}), (g1, QA))
 QA.clear()
 check("again: another reason word queues only its own", wa.again("hop refused") == 1 and [(a_, k.rsplit("/again-", 1)[0]) for a_, k, _, _ in QA] == [(GA, "fact/12")], QA)
-# declared_pass (connections.py): a pass with a refused Person tries that Person alone again once its wait is over
-_na, _ra = grants.new_account, grants.rights_all
-try:
-    grants.DECLARED[0] = None; grants.REFUSED.clear()
-    grants.new_account = lambda **_k: ({"key": "items", "body": {"kind": "Collection"}, "rights": [{"group": "g", "kind": "change"}]},)
-    R_ = [{"people": 2, "added": 1, "failed": 1, "refused": ["p1"]}, {"people": 1, "added": 1, "failed": 0, "refused": []}]; calls = []
-    grants.rights_all = lambda es, only=None: calls.append(only) or R_[len(calls) - 1]
-    grants.declared_pass(); r2 = grants.declared_pass()
-    grants.REFUSED["p1"] = (1, 0)                                # its wait is over
-    grants.declared_pass(); r4 = grants.declared_pass()
-    check("declared pass: a refused Person waits, then is tried again alone; once all applied, the same declaration is not run again",
-          calls == [None, {"p1"}] and r2 is None and r4 is None and not grants.REFUSED, calls)
-finally:
-    grants.new_account, grants.rights_all = _na, _ra; grants.DECLARED[0] = None; grants.REFUSED.clear()
-
 print("worker calendar: %d passed, %d failed" % (OK[0], len(BAD)))
 for b in BAD: print("  BAD", b)
 sys.exit(1 if BAD else 0)

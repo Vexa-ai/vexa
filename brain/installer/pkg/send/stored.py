@@ -8,7 +8,7 @@ import stat
 import threading
 import urllib.parse
 
-from .address import origin_of
+from .request import origin_of
 
 ENV = "VEXA_BRAIN"
 UNSET = ("which brain? none is set: export %s=https://<your brain> (or pass --brain <origin>), or sign in once with "
@@ -78,9 +78,13 @@ def save_store(origin, store):
     os.makedirs(home(), mode=0o700, exist_ok=True)
     path = store_path(origin)
     tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump(store, f)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(store, f)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)                              # a copy of the token never stays behind a failed write
 
 
 def token_in(path):

@@ -13,7 +13,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.connections import assertion
 from core.api.connections import calls
-from core.api.connections import server_press
+from core.api.connections import connect_checks
 from core.api.records import keys
 from core.api.signin import config
 from core.api.signin import sealed_values
@@ -21,6 +21,9 @@ from core.tests import client
 from core.tests.api.stand_in import stand_in
 import email.message, hashlib, http.server, io, json, os, sys, tempfile, threading, time
 import re as _re
+from core.api.signin import ended as signin_ended
+SIGNED_OUT = set()
+signin_ended.ended = lambda s: not s or s in SIGNED_OUT   # sign-outs as the database would answer them, kept here
 
 C = client.Checks()
 A, B, MALLORY, GROUP, BILLER = keys.fid(9101), keys.fid(9102), keys.fid(9103), keys.fid(9104), keys.fid(9105)
@@ -202,7 +205,7 @@ def go(m, path, cookie_=None, origin=ORIGIN, site="same-origin", accept="applica
     h = H(m, path, hs, body)
     p, _, qs = path.partition("?")
     FakeServer.AGENT.v = FakeServer.AGENT.limited = None
-    server_press.press(h, m, p, __import__("urllib.parse").parse.parse_qs(qs))
+    connect_checks.press(h, m, p, __import__("urllib.parse").parse.parse_qs(qs))
     return h
 
 
@@ -215,12 +218,12 @@ def token(c):
 
 
 # ---- 3. declared or not ------------------------------------------------------------------------------------------------------------
-d = server_press.server_presses()
+d = connect_checks.server_presses()
 C.add("declaration read: three presses, the malformed call left out", d and sorted(d["presses"]) == ["individual", "portal", "topup"])
 for bad in ({"role": "human"}, {"role": "sensors"}, {"role": "nobody"}, {"link": 3}, {"group": "x"}, {"hosts": []}, {"hosts": ["https://x.example"]},
             {"target": "request"}, {"window": 5}):
     FakeServer.SETTINGS = {"values": {"server_presses": dict(DECL, **bad)}}
-    C.add("declaration refused whole: %s" % json.dumps(bad), server_press.server_presses() is None)
+    C.add("declaration refused whole: %s" % json.dumps(bad), connect_checks.server_presses() is None)
 FakeServer.SETTINGS = {"values": {}}
 C.add("not declared: /press/topup answers as before (the path map)", go("GET", "/press/topup", CA).rooted and go("POST", "/press/topup", CA, form={}).rooted)
 FakeServer.SETTINGS = {"values": {"server_presses": DECL}}
@@ -234,7 +237,7 @@ calls.CFG = sv
 h = go("GET", "/press/topup?number=2500", CA, origin=None, accept="text/html")
 pg = (h.raw or b"").decode()
 C.add("GET: the press form (200, a form posting here, the token, the number), and nothing written", h.status == 200 and "method=post action='/press/topup'" in pg
-      and server_press.press_token(cfg, "sess-a") in pg and "value=2500" in pg and not FakeServer.WRITES and not SEEN, h.status)
+      and connect_checks.press_token(cfg, "sess-a") in pg and "value=2500" in pg and not FakeServer.WRITES and not SEEN, h.status)
 csp = h.hdr("Content-Security-Policy") or ""
 C.add("the form runs no script, is never framed, and its form may go here or to a declared host only",
       "default-src 'none'" in csp and "frame-ancestors 'none'" in csp and "form-action 'self' https://checkout.example.com https://portal.example.com" in csp
@@ -243,7 +246,7 @@ h = go("GET", "/press/topup", None, origin=None, accept="text/html")
 C.add("GET signed out: a sign-in link back to the press, no token", h.status == 401 and "callbackUrl=%2Fpress%2Ftopup" in h.raw.decode() and "token" not in h.raw.decode())
 hj = go("GET", "/press/topup", CA, origin=None).obj or {}
 C.add("token for this site's script (same-origin fetch), with a fresh nonce and nothing else", sorted(hj) == ["nonce", "token"]
-      and hj["token"] == server_press.press_token(cfg, "sess-a") and _re.fullmatch(server_press.NONCE, hj["nonce"]) is not None)
+      and hj["token"] == connect_checks.press_token(cfg, "sess-a") and _re.fullmatch(connect_checks.NONCE, hj["nonce"]) is not None)
 nn = [_re.search(r"<input type=hidden name=nonce value='([0-9a-f]{32})'>", go("GET", "/press/topup", CA, origin=None, accept="text/html").raw.decode()) for _ in range(2)]
 C.add("the form carries a nonce, another one on each load (and the script's fetch another again)", all(nn) and len({nn[0].group(1), nn[1].group(1), hj["nonce"]}) == 3)
 C.add("no token for a cross-site fetch", go("GET", "/press/topup", CA, origin=None, site="cross-site").status == 403)
@@ -275,7 +278,7 @@ for what, f in (("an account field (a target named by the request)", dict(ok_for
                 ("number not a whole number", dict(ok_form, number="20.5")), ("no number", {"token": TA})):
     if f is None:
         h = H("POST", "/press/topup", {"Cookie": CA, "Origin": ORIGIN, "Sec-Fetch-Site": "same-origin", "Accept": "application/json"},
-              ("token=%s&nonce=%s&number=2000&number=3000" % (TA, N0)).encode()); server_press.press(h, "POST", "/press/topup", {})
+              ("token=%s&nonce=%s&number=2000&number=3000" % (TA, N0)).encode()); connect_checks.press(h, "POST", "/press/topup", {})
     else: h = go("POST", "/press/topup", CA, form=f)
     C.add("form refused: %s -> 400, nothing called" % what, h.status == 400 and not SEEN, (h.status, h.obj))
 for what, f in (("no nonce", dict(ok_form, nonce=None)), ("a nonce that is not 32 hex", dict(ok_form, nonce="abc")), ("an empty nonce", dict(ok_form, nonce="")),
@@ -309,8 +312,8 @@ C.add("each intent stays idempotent: redelivering either finds its own node and 
 FakeServer.WRITES.pop()          # the checks below count from the first intent's node alone
 h3 = go("POST", "/press/topup", CA, form=dict(ok_form, number="3000"))
 C.add("another amount is another request", len(FakeServer.WRITES) == 2 and SEEN[-1]["body"]["request"] != s1["body"]["request"] and h3.obj != h.obj)
-d = server_press.server_presses()
-C.add("the window: the same press in the next window is a new node", server_press.request_of(A, d, "topup", ACC_A, 2000, N0, now=time.time() + 600)
+d = connect_checks.server_presses()
+C.add("the window: the same press in the next window is a new node", connect_checks.request_of(A, d, "topup", ACC_A, 2000, N0, now=time.time() + 600)
       != s1["body"]["request"])
 h = go("POST", "/press/topup", CB, form={"token": token(CB), "number": "2000"})
 C.add("B's press names B's account", h.status == 200 and SEEN[-1]["body"]["account"] == ACC_B and SEEN[-1]["actor"] == B)

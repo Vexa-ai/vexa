@@ -12,7 +12,7 @@ from core.api.request import transaction
 DOORS = {"pinned": "SELECT core_pin(%(n)s, %(v)s)", "checked": "SELECT core_checked(%(n)s)",
          "holds_until": "SELECT core_holds_until(%(n)s, %(v)s::timestamptz)", "replaced_by": "SELECT core_replaced_by(%(n)s, %(v)s::uuid)"}
 FIELDS = tuple(f + "?" for f in DOORS)
-STATES = {1: "live", 2: "stale", 3: "archived", 4: "ended"}
+STATES = {1: "live", 4: "ended"}
 NOW_OF = "SELECT node, state, checked_at, holds_until, replaced_by, pinned FROM core_now_of(%s::uuid[])"
 
 

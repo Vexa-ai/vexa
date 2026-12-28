@@ -26,30 +26,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
   moved AS (SELECT coalesce(l.who, b.who) AS who, coalesce(l.id, b.id) AS id, b.may AS was, l.may AS now
               FROM later l FULL JOIN before b ON b.id = l.id AND b.who = l.who WHERE l.may IS DISTINCT FROM b.may)
   SELECT m.who, m.id, CASE m.was WHEN 2 THEN 'see' WHEN 3 THEN 'change' ELSE 'nothing' END, CASE m.now WHEN 2 THEN 'see' WHEN 3 THEN 'change' ELSE 'nothing' END,
-         (SELECT count(*) FROM public.closure c WHERE c.anc = m.id AND c.kind = 5 AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = c.node))
+         (SELECT count(*) FROM (SELECT 1 FROM public.closure c WHERE c.anc = m.id AND c.kind = 5
+                                   AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = c.node) LIMIT 1001) c)   -- 1001: more than 1000
     FROM moved m
   UNION ALL SELECT a.src, a.dst, 'nothing', 'member', 0 FROM a WHERE a.kind = 1
-     AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = a.src AND l.dst = a.dst AND l.kind = 1)
-  UNION ALL SELECT e.src, e.dst, 'member', 'nothing', 0 FROM e WHERE e.kind = 1 AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = e.src AND l.dst = e.dst AND l.kind = 1)
+     AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = a.src AND l.dst = a.dst AND l.kind = 1 AND (l.until IS NULL OR l.until > now()))
+  UNION ALL SELECT e.src, e.dst, 'member', 'nothing', 0 FROM e WHERE e.kind = 1
+     AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = e.src AND l.dst = e.dst AND l.kind = 1 AND (l.until IS NULL OR l.until > now()))
 $$;
-
--- For one release, the setup first and then its records (as core_apply_diff takes them): whose access it would move, for the operator only.
--- Not said, because every package brings them and they say nothing about anybody's records: that all see and the operators change its setup
--- and each kind, type and tool that is new in it, filed nowhere but in the release's own records. The API does not call it: it is the owner's.
-CREATE FUNCTION core_apply_access(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE d jsonb := public.core_apply_diff(mgr, items); adds jsonb; plain uuid[]; everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
-BEGIN
-  SELECT coalesce(jsonb_agg(x.l), '[]') INTO adds FROM (
-    SELECT jsonb_build_object('src', i->>'id', 'dst', l->>'dst', 'kind', l->'kind') AS l FROM jsonb_array_elements(d->'items') i, jsonb_array_elements(i->'links') l
-    UNION ALL SELECT jsonb_build_object('src', g->>'holder', 'dst', i->>'id', 'kind', g->'kind') FROM jsonb_array_elements(d->'items') i, jsonb_array_elements(i->'grants') g) x;
-  plain := ARRAY(SELECT (i->>'id')::uuid FROM jsonb_array_elements(d->'items') i
-                  WHERE i->>'state' = 'create' AND i->>'kind' IN ('Setup', 'Kind', 'Type', 'Tool')
-                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(i->'links') l WHERE l->>'kind' = '5'
-                                      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(d->'items') o WHERE o->>'id' = l->>'dst')));
-  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('who', m.who, 'record', m.record, 'key', k.key, 'was', m.was, 'now', m.now, 'beneath', m.beneath)
-                                    ORDER BY k.o, m.record, m.who, m.now), '[]')
-            FROM public.core_access_moves(adds, '[]') m
-            LEFT JOIN LATERAL (SELECT items->((i.o - 1)::int)->>'key' AS key, i.o FROM jsonb_array_elements(d->'items') WITH ORDINALITY i(e, o) WHERE i.e->>'id' = m.record::text LIMIT 1) k ON true
-           WHERE NOT (m.record = ANY (plain) AND ((m.who = everyone AND m.now = 'see') OR (m.who = public.core_operator_group() AND m.now = 'change'))));
-END$$;

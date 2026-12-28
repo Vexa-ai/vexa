@@ -13,9 +13,10 @@ from lib import *
 BRAIN = os.path.join(REPO)
 sys.path[:0] = [BRAIN, os.path.join(BRAIN, "shared", "stand")]
 from psycopg_pool import ConnectionPool
-from core.api.records import batch, keys, limits, nodes
+from core.api.records import batch, keys, nodes
+from core.api.limits import limits
 from core.api.request import errors, postgres
-from core.api.runs import loading, outcomes, rows, schedules, state, triggers, worker
+from core.api.runs import loading, outcomes, queue, rows, schedules, state, triggers, worker
 from core.tests.api import stand_in   # noqa: F401
 from fixtures.limits import limits_record
 
@@ -54,15 +55,18 @@ def process():
 said = io.StringIO()
 CLOCK = [None]   # the schedules' clock, when a test sets it: Unix seconds
 schedules.time = types.SimpleNamespace(time=lambda: CLOCK[0] or time.time(), monotonic=time.monotonic)
+def numbered():
+    """the stream numbered, as the leader does on every tick (core_change_seq): the listener is replaced here, so no leader runs"""
+    with postgres.pool.connection() as cn: cn.execute("SELECT core_change_seq(10000)")
 def turn(x, _=True):
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-        for _ in range(3): x.changed = True; x.triggers()
+        for _ in range(3): numbered(); x.changed = True; x.triggers()
         x.schedules(); n = 0
         while (r := x.claim_one()): x.run_held(r[0], r[1]); n += 1
     return n
 def two_and_a_dead(a, b, dead):
     """a and b claim at once, after dead took one run and never ended it -> the run dead held, or None"""
-    state.EVERYWHERE, state.LEASE_S, state.RENEW_S = True, 2, 0.5
+    lease, queue.lease, margin, queue.LEASE_MARGIN_S = queue.lease, lambda: {"seconds": 2}, queue.LEASE_MARGIN_S, 0   # dead's lease runs out within the test, with no margin before its end
     try:
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             held = dead.claim_one()
@@ -74,7 +78,7 @@ def two_and_a_dead(a, b, dead):
                     else: time.sleep(0.1)
             ts = [threading.Thread(target=go, args=(x,)) for x in (a, b)]; [t.start() for t in ts]; [t.join() for t in ts]
         return held
-    finally: state.EVERYWHERE = False
+    finally: queue.lease, queue.LEASE_MARGIN_S = lease, margin
 card = lambda name: write([{"op": "node", "as": "c", "body": {"kind": "Card", "name": name}}, {"op": "link", "src": "c", "dst": BOX, "kind": "in"}])[0]["id"]
 seen = lambda n, k="seen": w.one("SELECT count(*) FROM fact WHERE node = %s AND body->>'kind' = %s", (n, k))
 ran = lambda a: w.rows("SELECT body->>'trigger', body->'input', said->>'state' FROM run WHERE automation = %s AND body IS NOT NULL ORDER BY seq", (a,))
@@ -153,7 +157,7 @@ p = process(); turn(p)
 c = write([{"op": "node", "as": "c", "body": {"kind": "Card", "name": "with a note"}}, {"op": "link", "src": "c", "dst": BOX, "kind": "in"},
            {"op": "fact", "node": "c", "body": {"kind": "note"}, "source": "mcp"}])[0]["id"]
 with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-    for _ in range(3): p.changed = True; p.triggers()
+    for _ in range(3): numbered(); p.changed = True; p.triggers()
 r = None
 while (x := p.claim_one()):
     if (x[0].get("body") or {}).get("automation") == ASK: r = x[0]
@@ -169,20 +173,10 @@ C.add("6 and it then writes once: two processes, and one that died", seen(c, "an
 GONE, SETUP = automation("gone", {"on": "fact", "kind": "Card", "fact_kind": "gone"}, [{"action": "write_fact", "on": "record", "body": {"kind": "x"}}])
 p = process(); turn(p); write([{"op": "fact", "node": NOTED, "body": {"kind": "gone"}, "source": "mcp"}])
 with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-    for _ in range(3): p.changed = True; p.triggers()
+    for _ in range(3): numbered(); p.changed = True; p.triggers()
 s = nodes.get_node(OP, SETUP); write([{"op": "install"}, {"op": "edit", "id": SETUP, "rev": s["rev"], "body": dict(nodes.body_of(s), holds=[])}])   # no longer installed
 turn(process(), False)
 told = (nodes.node_or_none(OP, GONE, ["run"]) or {}).get("facts") or []
 C.add("7 a run of an automation no longer installed says so, and why, on the automation", bool(told) and told[0]["body"].get("state") == "refused", (told[:1], ran(GONE)))
 
-# ---- 8: the fill of schedules' rows goes past a page of automations that have no schedule
-if HAS_DUE:
-    plain = J({"kind": "Automation", "name": "plain", "trigger": {"on": "create", "kind": "Card"}})
-    for i in range(600): w.mk(OP, "INSERT INTO node (id, body) VALUES (%s, %s)", ("00000000-0000-4000-8000-%012d" % i, plain))
-    su.execute("DELETE FROM run_due WHERE automation = %s", (DAILY,))   # as on a database from before the table: its fill begins
-    su.execute("DELETE FROM core_setting WHERE key IN ('run_due_fill', 'run_due_filled')")
-    for _ in range(5):
-        if rows.due_fill(WK, 500) is None: break
-    C.add("8 the fill gives a schedule its row though the first 500 automations by id have none",
-          w.one("SELECT count(*) FROM run_due WHERE automation = %s", (DAILY,)) == 1)
 finish("nothing_lost", C,"no work that was due is lost without a word", {}, "core/api/runs, core/sql/work/due.sql; invented cards")

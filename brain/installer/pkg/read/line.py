@@ -147,8 +147,8 @@ def read_package_line(call, where):
         raise Refused(where + ': package = Package("<Name>", "<version>", ...)')
     line = {"name": literal(call.args[0], where), "version": literal(call.args[1], where)}
     for keyword in call.keywords:
-        if keyword.arg not in ("uses", "files", "audience", "audiences", "rules", "serves", "identity", "provides", "catalog"):
-            raise Refused("%s: Package takes uses, files, audience, audiences, rules, serves, identity, provides and catalog" % where)
+        if keyword.arg not in ("uses", "files", "audience", "audiences", "rules", "serves", "joined", "identity", "provides", "catalog"):
+            raise Refused("%s: Package takes uses, files, audience, audiences, rules, serves, joined, identity, provides and catalog" % where)
         line[keyword.arg] = literal(keyword.value, where)
     # read here first so a package or the Shell may declare them before
     # anything checks them (add, keep, remove): provides names a contract this package is the one source of, by role, never by
@@ -163,6 +163,10 @@ def read_package_line(call, where):
             raise Refused("%s: serves (the address the panel is served at) is the Shell's alone" % where)
         if not (isinstance(line["serves"], str) and re.fullmatch(r"/([a-z0-9-]+(/[a-z0-9-]+)*)?", line["serves"])):
             raise Refused('%s: serves is a path: "/" or "/<word>[/<word>...]"' % where)
+    if "joined" in line and not (line["name"] == "Shell" and isinstance(line["joined"], dict) and all(
+            isinstance(at, str) and at.startswith("ui/") and isinstance(sources, list) and sources
+            and all(isinstance(one, str) and one.startswith("ui/") for one in sources) for at, sources in line["joined"].items())):
+        raise Refused('%s: joined = {"ui/<file>": ["ui/<source>", ...]}, the Shell\'s alone: each file served joined from its sources' % where)
     if "identity" in line and not (isinstance(line["identity"], str)
                                    and re.fullmatch(r"automation-identity:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", line["identity"])):
         # identity: the running brain's automation identity this package's automations run as, adopted in place (its key

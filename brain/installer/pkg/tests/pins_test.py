@@ -1,4 +1,4 @@
-"""The broker's pin file against the packages (pkg/outside_list.py): python3 installer/pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
+"""The broker's pin file against the packages (pkg/release/outside_list.py): python3 installer/pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
 from open/. Small fixtures first: what --write may refresh (hashes), and what it names and leaves to a reviewer (a call or caller no
 package declares, another host, key header or identity, a call nobody pinned asks for). Then the list the broker's image ships."""
 import copy
@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from pkg import outside_list as pins
+from pkg.release import outside_list as pins
 
 bad = []
 
@@ -83,15 +83,15 @@ except ValueError:
 
 with tempfile.TemporaryDirectory() as top:
     repo = os.path.join(top, "brain")
-    os.makedirs(os.path.join(repo, os.path.dirname(pins.PINS)))
+    os.makedirs(os.path.join(repo, os.path.dirname(pins.PINS[0])))
     both = {"installer": ME, "connections": {"example": PIN, "gone": dict(PIN, host="api.gone.test")}}
-    with open(os.path.join(repo, pins.PINS), "w") as f:
+    with open(os.path.join(repo, pins.PINS[0]), "w") as f:
         json.dump(both, f)
     real, pins.declared = pins.declared, lambda root, installer: ({"example": CONNECTION}, {AUTO: changed, MAPPING: ITEMS})
     said = []
     code = pins.main(["--write"], repo=repo, out=said.append)
     pins.declared = real
-    with open(os.path.join(repo, pins.PINS)) as f:
+    with open(os.path.join(repo, pins.PINS[0])) as f:
         after = json.load(f)["connections"]
 check("--write refreshes one Connection and leaves the one a reviewer must settle, with exit 1",
       code == 1 and after["gone"] == both["connections"]["gone"]

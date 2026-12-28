@@ -7,13 +7,19 @@
 -- set to when it was written.
 SET ROLE core_owner;
 
+-- The time a text says, in seconds: RFC 3339 with a zone and at most 6 fraction digits, no leap second; else NULL. The one rule of what
+-- is a time, for conditions, sorted finds and the field index alike.
+CREATE FUNCTION core_time_epoch(t text) RETURNS numeric LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT CASE WHEN t ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+               AND substr(t, 18, 2) <> '60' AND pg_input_is_valid(t, 'timestamptz')
+              THEN extract(epoch FROM t::timestamptz) END
+$$;
+
+-- The time a JSON value says: a string by core_time_epoch, or an integer epoch as written (1e3 and 1000.0 are no times).
 CREATE FUNCTION core_epoch(x json) RETURNS numeric LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT CASE
-    WHEN json_typeof(x) = 'number' AND (x #>> '{}') !~ '[.eE]' THEN (x #>> '{}')::numeric             -- an integer epoch, as written
-    WHEN json_typeof(x) = 'string'
-         AND (x #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$'
-         AND substr(x #>> '{}', 18, 2) <> '60' AND pg_input_is_valid(x #>> '{}', 'timestamptz')
-      THEN extract(epoch FROM (x #>> '{}')::timestamptz) END                                          -- RFC 3339 with a zone
+    WHEN json_typeof(x) = 'number' AND (x #>> '{}') !~ '[.eE]' THEN (x #>> '{}')::numeric
+    WHEN json_typeof(x) = 'string' THEN public.core_time_epoch(x #>> '{}') END
 $$;
 
 -- One comparison, each kind on a line of its own: written as one CASE, the database set up the lists of `in` and `contains` for every record,
@@ -40,36 +46,10 @@ BEGIN
   RETURN false;
 END$$;
 
-CREATE FUNCTION core_when(ctx json, w jsonb, t timestamptz) RETURNS boolean LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE j text; i jsonb; r boolean; x json; o text; e numeric; now_s numeric := extract(epoch FROM t);
-BEGIN
-  IF w IS NULL OR w = '{}'::jsonb THEN RETURN true; END IF;
-  j := CASE WHEN w ? 'all' THEN 'all' ELSE 'any' END;
-  FOR i IN SELECT jsonb_array_elements(w -> j) LOOP
-    IF i ? 'all' OR i ? 'any' THEN r := public.core_when(ctx, i, t);
-    ELSE
-      x := ctx #> string_to_array(i ->> 'path', '.'); o := i ->> 'op';
-      e := CASE WHEN o IN ('past', 'future', 'past_within', 'future_within') AND x IS NOT NULL THEN public.core_epoch(x) END;
-      r := CASE
-        WHEN o = 'exists' THEN x IS NOT NULL
-        WHEN o = 'missing' THEN x IS NULL
-        WHEN x IS NULL THEN false
-        WHEN o = 'past' THEN coalesce(e <= now_s, false)
-        WHEN o = 'future' THEN coalesce(e > now_s, false)
-        WHEN o = 'past_within' THEN coalesce(e <= now_s AND e >= now_s - (i ->> 'value')::numeric, false)
-        WHEN o = 'future_within' THEN coalesce(e > now_s AND e <= now_s + (i ->> 'value')::numeric, false)
-        ELSE public.core_cmp(o, x::jsonb, i -> 'value') END;
-    END IF;
-    IF j = 'all' AND NOT r THEN RETURN false; END IF;
-    IF j = 'any' AND r THEN RETURN true; END IF;
-  END LOOP;
-  RETURN j = 'all';
-END$$;
-
--- core_when with the record already parsed. b is its body as text, r is b2_json(b). core_when reads the whole text again for every condition;
--- here each condition is one lookup in r. A number under a time test is still read from the text, because core_epoch needs it as written
--- (jsonb writes 1e3 as 1000). `in` for a string, a number, true, false or null is jsonb's own @>, the same equality. A record with one key
+-- Whether the record holds the condition w (predicate.v1) at time t; the worker's when.holds() answers the same, held to it by
+-- predicate.v1's golden cases. b is the record's body as text, r is b2_json(b), parsed once: each condition is one lookup in r. A number of the record's own under a time test is still read from the text, because core_epoch
+-- needs it as written (jsonb writes 1e3 as 1000); a number of a fact (record.facts.<kind>.<field>) is read from the fact, which is
+-- stored as jsonb, so it has no other form. `in` for a string, a number, true, false or null is jsonb's own @>, the same equality. A record with one key
 -- twice is read as jsonb and the worker read it: the last one counts.
 CREATE FUNCTION core_when_rec(r jsonb, b text, w jsonb, t timestamptz) RETURNS boolean LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE
 SET search_path = pg_catalog, pg_temp AS $$
@@ -89,10 +69,8 @@ BEGIN
       ELSIF x IS NULL THEN y := false;
       ELSIF o IN ('past', 'future', 'past_within', 'future_within') THEN
         v := x #>> '{}';
-        e := CASE jsonb_typeof(x) WHEN 'string' THEN                          -- core_epoch's own check, written out: keep the two the same
-               CASE WHEN v ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$'
-                     AND substr(v, 18, 2) <> '60' AND pg_input_is_valid(v, 'timestamptz') THEN extract(epoch FROM v::timestamptz) END
-             WHEN 'number' THEN public.core_epoch(b::json #> k[2:]) END;
+        e := CASE jsonb_typeof(x) WHEN 'string' THEN public.core_time_epoch(v)
+             WHEN 'number' THEN public.core_epoch(CASE WHEN k[2] = 'facts' THEN x::json ELSE b::json #> k[2:] END) END;
         y := coalesce(CASE o WHEN 'past' THEN e <= now_s WHEN 'future' THEN e > now_s
                              WHEN 'past_within' THEN e <= now_s AND e >= now_s - (i ->> 'value')::numeric
                              ELSE e > now_s AND e <= now_s + (i ->> 'value')::numeric END, false);
@@ -116,16 +94,6 @@ SET search_path = pg_catalog, pg_temp AS $$
      WHERE jsonb_typeof(e) = 'object')
   SELECT coalesce(array_agg(DISTINCT split_part(t.x ->> 'path', '.', 3)), '{}'::text[]) FROM t
    WHERE t.x ->> 'path' LIKE 'record.facts.%' AND split_part(t.x ->> 'path', '.', 3) <> ''
-$$;
-
--- The fact kind a condition needs on every record it matches: an "exists" on record.facts.<kind>[.<field>] among the parts of its top "all".
--- A record without any fact of that kind cannot match, so it need not be judged. NULL when there is none.
-CREATE FUNCTION core_where_needs_fact(w jsonb) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE
-SET search_path = pg_catalog, pg_temp AS $$
-  SELECT min(split_part(e ->> 'path', '.', 3))
-    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(w) = 'object' AND jsonb_typeof(w -> 'all') = 'array' THEN w -> 'all' ELSE '[]'::jsonb END) e
-   WHERE jsonb_typeof(e) = 'object' AND NOT (e ? 'all' OR e ? 'any') AND e ->> 'op' = 'exists' AND e ->> 'path' LIKE 'record.facts.%'
-     AND split_part(e ->> 'path', '.', 3) <> ''
 $$;
 
 -- Sorting is off: the newest fact comes first in fact_kind_newest, and a record may have thousands of a kind.

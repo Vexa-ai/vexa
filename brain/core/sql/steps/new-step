@@ -30,7 +30,7 @@ copy_of() {
 
 header() {
     printf -- '-- What         %s\n-- Access       \n-- Way back     \n-- from_sql: %s\n-- compat_min: %s\nSET ROLE core_owner;\n\n' \
-        "$1" "$(last | cut -d' ' -f2)" "$(sed -n 's/^-- compat_min: //p' "$(last | cut -d' ' -f1).sql")"
+        "$1" "$(last | cut -d' ' -f2)" "$(last | cut -d' ' -f1)"
 }
 
 what="${1:?what the step does}"; shift

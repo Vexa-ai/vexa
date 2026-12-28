@@ -44,7 +44,7 @@ def closed(me, tool, ids, pointed=()):
 def own_kinds(me, tool):
     """the kinds that the tool's own package owns: those its Setup lists, but the ones in DECIDES and the ones of another package that landed on
     "all". A Setup lists what its author wrote, and a landing by hand checks no name, so a list alone would open another package's records. A name
-    that landed on "all" is never given up to a place below (sql/packages/release-checks.sql), so one listed there once counts too. A package is
+    that landed on "all" is never given up to a place below (sql/packages/release/checks.sql), so one listed there once counts too. A package is
     known by its name, as there: one that is on "all" and at a group too keeps its kinds at both. None for a tool in no Setup"""
     try: tool = str(uuid.UUID(tool))
     except (ValueError, TypeError, AttributeError): return set()
@@ -61,12 +61,11 @@ def own_kinds(me, tool):
 
 def by_a_person(by, nodes):
     """{id: kind} of those of nodes, all last written by `by`, that a person wrote for themself: `by` is a Person, the record has a kind, and no
-    Setup holds it, as it holds what a release brought. Read as the writer, who sees where a record of theirs is filed; a record or a place
-    that the writer does not see is left out"""
+    Setup holds it, as it holds what a release brought (core_setup_holds, asked of the database whoever may see the Setup). A record the
+    writer does not see is left out"""
     with transaction.tx(by) as c:
         who = c.execute("SELECT body FROM node WHERE id = %s", (by,)).fetchone()
         if who is None or kind_in(who[0]) != "Person": return {}
         kinds = {r[0]: kind_in(r[1]) for r in c.execute("SELECT id::text, body FROM node WHERE id = ANY (%s::uuid[])", (nodes,)).fetchall()}
-        filed = c.execute("SELECT l.src::text, n.body FROM link l LEFT JOIN node n ON n.id = l.dst WHERE l.src = ANY (%s::uuid[])" + FILED, (nodes,)).fetchall()
-    held = {src for src, body in filed if kind_in(body) in (None, "Setup")}
+        held = {r[0] for r in c.execute("SELECT x::text FROM core_setup_holds(%s::uuid[]) x", (nodes,)).fetchall()}
     return {n: k for n, k in kinds.items() if k is not None and n not in held}

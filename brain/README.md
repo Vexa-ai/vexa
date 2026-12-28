@@ -118,4 +118,4 @@ the diff. A change to `core/sql` is a schema step: a file in `core/sql/steps` an
 - Losing your right in a group does not revoke the webhooks you made for it. Revoke them then, or they go when you erase yourself.
 - An upgrade that drops a usage limit leaves the old one. A right withdrawn from the account declaration stays on the accounts that
   have it: remove it there.
-- `core/tests` has a test for most of these; `shared/checks/settings/red.json` lists the tests expected to fail.
+- `core/tests` has a test for most of these; `core/tests/run` runs them all.

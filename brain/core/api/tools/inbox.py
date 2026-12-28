@@ -15,14 +15,15 @@ each like `sales`). The header only narrows what is listed: every record still p
 role named wrongly lists nothing the caller could not find.
 
 The block is in the reply's _meta under INBOX_META and as one more text item. It does not fail a reply: a declaration that
-cannot be read is skipped, and a caller with nothing due gets no block. Each (caller, roles, bound) is read at most once per
-TTL_S, so a busy agent costs one find per declaration every few seconds, not one per call.
+cannot be read is skipped, and a caller with nothing due gets no block. Each (caller, roles, bound) is read again only when the
+listener has seen a change since its last read (and then at most once per TTL_S), or once its block is MAX_AGE_S old: a right that
+ends by its until changes no record, so a block never outlives MAX_AGE_S. With no listener running, a block lives TTL_S.
 
 Off the reply path: a reply does not wait for the finds.
 A fresh block is served as is; a stale one is served and refreshed by one background thread per key; a caller with no block yet
 waits at most FIRST_WAIT_S for its first read, then gets none on this reply and the block on a later one. The cache key carries the
-request's task bound (context.AGENT.bound), and the background read runs under that same bound, so a request inside a task bound does
-not see a block read for the same person outside that bound.
+request's task bound, agent claim and limits (_key), and the background read runs as that request (context.thread_state), so a request
+inside a task bound, or as an agent, does not see a block read for the same person outside it.
 
 The caller's roles may also name its tool session, `session:local_<id>` (SESSION), so records meant for one session reach it; like
 every role it comes only from the Caller-Roles header and only narrows.
@@ -42,8 +43,9 @@ import threading
 import time
 
 from core.api.language import when
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import find
+from core.api.stream import listener
 from core.api.records import settings
 from core.api.request import context
 from core.api.request import errors
@@ -62,8 +64,10 @@ PER = re.compile(r"^record(\.[A-Za-z_][A-Za-z0-9_]{0,63}){1,6}$")   # per: a rec
 FOLD_SCAN = 1000                             # per: items read, in all, for one fold (as few find calls as list_nodes allows: 1 or 2)
 TTL_S = 5.0
 FIRST_WAIT_S = 0.04                         # how long a caller with no block yet waits for its first read
-MAX_AGE_S = 10 * TTL_S                      # past this a block is not served (refreshes failing: a revoked grant shows nothing old)
-_CACHE: dict = {}                                 # (caller, roles, bound) -> (read at, block)
+MAX_AGE_S = 10 * TTL_S                      # past this a block is read again, and not served (a right ended by its until shows nothing old)
+_CACHE: dict = {}                                 # (caller, roles, bound) -> (read at, block, the change count it was read at)
+_MOVED = [0]                                      # ticks of the listener that named changed records, since the process started
+_HEARD: list = []                                 # the listener _moved is subscribed to
 _FLIGHT: dict = {}                                # key -> the Event of the read in flight for it
 _LK = threading.Lock()
 CACHE_MAX = 10000
@@ -235,17 +239,54 @@ def read(me, roles):
     return out
 
 
-def _refresh(key, me, roles, bound, done):
-    """one background read for key, under the request's bound; stores the block, then wakes whoever waits on done"""
+_SAID: set = set()
+
+
+def _failed(e, where):
+    """an inbox read failed: the reply goes out without it. Said once per place, error class and SQLSTATE on stderr (the pod log): those
+    only, as an error's own words may carry a value"""
+    k = (where, type(e).__name__, getattr(e, "sqlstate", None))
+    if k in _SAID: return
+    _SAID.add(k)
+    import sys
+    print("inbox: %s failed (%s, sqlstate %s)" % k, file=sys.stderr, flush=True)
+
+
+def _moved(_nodes):
+    _MOVED[0] += 1
+
+
+def _changes():
+    """the change count the listener has seen, or None while none runs (the tool list starts it: listener.ensure)"""
+    heard = listener.L
+    if heard is None:
+        return None
+    if heard not in _HEARD:
+        heard.subscribe_nodes(_moved)
+        _HEARD.append(heard)
+    return _MOVED[0]
+
+
+def _key(me, roles):
+    """the cache key: the caller, its roles, and what of the request narrows a read (the task bound, the agent claim, the limits)"""
+    a = context.AGENT
+    return (str(me), tuple(roles), getattr(a, "bound", None), getattr(a, "v", None), repr(getattr(a, "limited", None)),
+            repr(getattr(a, "elevated", None)))
+
+
+def _refresh(key, me, roles, state, done):
+    """one background read for key, as the request whose context.thread_state() is state (no tool session); stores the block, then
+    wakes whoever waits on done. The change count is read FIRST, so a change landing during the read moves it again"""
     try:
-        context.AGENT.bound = bound; context.AGENT.session = None
+        context.take_thread_state(state[:5] + (None,) + state[6:])
+        seen = _changes()
         out = read(me, roles)
         with _LK:
             if len(_CACHE) > CACHE_MAX:
                 _CACHE.clear()
-            _CACHE[key] = (time.monotonic(), out)
-    except Exception:                        # noqa: BLE001 the inbox is extra: a failed read keeps the last block
-        pass
+            _CACHE[key] = (time.monotonic(), out, seen)
+    except Exception as e:                   # noqa: BLE001 the inbox is extra: a failed read keeps the last block, and is said
+        _failed(e, "read")
     finally:
         with _LK:
             _FLIGHT.pop(key, None)
@@ -254,20 +295,19 @@ def _refresh(key, me, roles, bound, done):
 
 def block(me, roles):
     """the caller's block with no reply delayed by the finds: fresh as is, stale as is plus a refresh, none yet: up to FIRST_WAIT_S"""
-    bound = getattr(context.AGENT, "bound", None)
-    key = (str(me), tuple(roles), bound)
-    now = time.monotonic()
+    key, state = _key(me, roles), context.thread_state()
+    now, seen = time.monotonic(), _changes()
     with _LK:
         hit = _CACHE.get(key)
-        if hit and now - hit[0] < TTL_S:
-            return hit[1]
+        if hit and now - hit[0] < MAX_AGE_S and (now - hit[0] < TTL_S or (seen is not None and hit[2] == seen)):
+            return hit[1]                    # nothing changed since it was read
         if hit and now - hit[0] >= MAX_AGE_S:
             hit = None                       # too old to serve: only a fresh read lists anything
         done = _FLIGHT.get(key)
         if done is None:
             done = _FLIGHT[key] = threading.Event()
             try:
-                threading.Thread(target=_refresh, args=(key, me, roles, bound, done), daemon=True, name="inbox-read").start()
+                threading.Thread(target=_refresh, args=(key, me, roles, state, done), daemon=True, name="inbox-read").start()
             except Exception:                # noqa: BLE001 no thread: no flight left behind, the next call tries again
                 _FLIGHT.pop(key, None); done.set()
                 return hit[1] if hit else []
@@ -329,7 +369,7 @@ def attach(me, roles, reply):
     if me is None or not roles or not isinstance(reply, dict) or not isinstance(reply.get("result"), dict):
         return reply
     try:
-        key = (str(me), tuple(roles), getattr(context.AGENT, "bound", None))
+        key = _key(me, roles)
         blk = block(me, roles)
         if blk:
             blk, cursor = marked(key, blk)
@@ -338,7 +378,8 @@ def attach(me, roles, reply):
                 hit = _CACHE.get(key)
                 if hit and hit[1] == []:
                     _SHOWN.pop(key, None)         # a read that found nothing due: what comes back later is new again
-    except Exception:                        # noqa: BLE001 the inbox is extra: no reply is refused for it
+    except Exception as e:                   # noqa: BLE001 the inbox is extra: no reply is refused for it, and the failure is said
+        _failed(e, "fold")
         return reply
     if blk:
         result = reply["result"]

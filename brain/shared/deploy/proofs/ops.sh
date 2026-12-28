@@ -132,12 +132,11 @@ INSERT INTO closure (node, kind, anc, paths) SELECT a.id, 1, b.id, 1 FROM node a
   WHERE a.id <> b.id AND NOT EXISTS (SELECT 1 FROM closure c WHERE c.node=a.id AND c.kind=1 AND c.anc=b.id) LIMIT 1;
 INSERT INTO cgrant (src, kind, dst) SELECT a.id, 2, b.id FROM node a, node b
   WHERE a.id <> b.id AND NOT EXISTS (SELECT 1 FROM cgrant g WHERE g.src=a.id AND g.kind=2 AND g.dst=b.id) LIMIT 1;
-INSERT INTO search_idx (key, term, seq, node) SELECT id, 'zzplantedfault', seq, id FROM node LIMIT 1;
 SQL
   verify_run planted; rc1=$?; V1=$(tr '\n' ' ' <$OUT/ops-verify-planted.log)
-  RP=$(PSQL brain-pg -d state -c "SELECT 'closure '||core_closure_repair()||', cgrant '||core_cgrant_repair()||', search '||core_search_repair()")
+  RP=$(PSQL brain-pg -d state -c "SET ROLE core_owner; SELECT 'closure '||core_closure_rebuild()||', cgrant '||core_cgrant_rebuild()")
   verify_run repaired; rc2=$?; V2=$(tr '\n' ' ' <$OUT/ops-verify-repaired.log)
-  ok=false; [ $rc1 != 0 ] && [ $rc2 = 0 ] && [ $(grep -c FAULT $OUT/ops-verify-planted.log) -ge 3 ] && ok=true
+  ok=false; [ $rc1 != 0 ] && [ $rc2 = 0 ] && [ $(grep -c FAULT $OUT/ops-verify-planted.log) -ge 2 ] && ok=true
   rec fault $ok "planted: verify exit non-zero=$([ $rc1 != 0 ] && echo yes || echo NO): $V1| repair changed: $RP | after: $V2"
 }
 

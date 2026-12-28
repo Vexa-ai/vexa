@@ -7,7 +7,7 @@ import threading
 import time
 
 from core.api.records import batch
-from core.api.records import listener
+from core.api.stream import listener
 from core.api.records import settings
 from core.api.request import errors
 from core.api.request import transaction
@@ -18,11 +18,10 @@ from core.api.request import transaction
 # answered but not kept, so nothing older than the listener's tick is ever kept.
 _PUB, _PUB_LK, _PUB_FLIGHT, _PUB_SIZE, PUB_MAX_BYTES = {}, threading.Lock(), {}, [0], 64 << 20  # type: ignore[var-annotated]
 PUB_TTL_S = 60.0  # a grant's until passes with no write, so an entry lives at most this long
-PUB_COUNTS = {"hits": 0, "reads": 0, "drops": 0}
 
 
 def _pub_drop(nodes):
-    if nodes is None or transaction.ALL in nodes: settings._DECL[1] = 0.0               # a landing on "all" names "all": the declarations are read again
+    if nodes is None or transaction.ALL in nodes: settings.drop_declared()               # a landing on "all" names "all": the declarations are read again
     with _PUB_LK:
         if nodes is None or transaction.ALL in nodes:
             _PUB.clear(); _PUB_SIZE[0] = 0; fl = [f for v in _PUB_FLIGHT.values() for f in v]
@@ -33,7 +32,6 @@ def _pub_drop(nodes):
                 if v: _PUB_SIZE[0] -= len(v[0][2] or "")
                 fl += _PUB_FLIGHT.get(n, [])
         for f in fl: f[0] = False
-        PUB_COUNTS["drops"] += 1
 
 
 def pub_node(nid):
@@ -44,7 +42,7 @@ def pub_node(nid):
     f = [live]
     with _PUB_LK:
         hit = _PUB.get(nid) if live else None
-        if hit and time.monotonic() - hit[1] < PUB_TTL_S: PUB_COUNTS["hits"] += 1; return hit[0]
+        if hit and time.monotonic() - hit[1] < PUB_TTL_S: return hit[0]
         if live: _PUB_FLIGHT.setdefault(nid, []).append(f)
     try:
         with transaction.tx(transaction.ALL) as c:
@@ -56,12 +54,16 @@ def pub_node(nid):
                 if f in fs: fs.remove(f)
                 if not fs: _PUB_FLIGHT.pop(nid, None)
     v = (bool(r and r[0]), r[1] if r else None, r[2] if r and r[0] else None)
-    PUB_COUNTS["reads"] += 1
     with _PUB_LK:
         old = _PUB.pop(nid, None)
         if old: _PUB_SIZE[0] -= len(old[0][2] or "")
-        if f[0] and L.up and _PUB_SIZE[0] + len(v[2] or "") <= PUB_MAX_BYTES:
-            _PUB[nid] = (v, time.monotonic()); _PUB_SIZE[0] += len(v[2] or "")
+        need = len(v[2] or "")
+        if f[0] and L.up and need <= PUB_MAX_BYTES:
+            # the oldest entries make room: one is kept again only after it was dropped, so the first in the dict is the oldest
+            while _PUB_SIZE[0] + need > PUB_MAX_BYTES:
+                gone, _ = _PUB.pop(next(iter(_PUB)))
+                _PUB_SIZE[0] -= len(gone[2] or "")
+            _PUB[nid] = (v, time.monotonic()); _PUB_SIZE[0] += need
     return v
 
 
@@ -78,14 +80,20 @@ def get_bytes(caller, nid):
     try:
         d = json.loads(r[0])
         if isinstance(d, dict) and isinstance(d.get("content"), str):
-            csp = d.get("csp") if isinstance(d.get("csp"), str) and "\n" not in d["csp"] and "\r" not in d["csp"] else None
+            csp = d.get("csp") if _header_safe(d.get("csp")) else None
+            ct = d.get("content_type") if _header_safe(d.get("content_type")) else None
             raw = base64.b64decode(d["content"]) if d.get("encoding") == "base64" else d["content"].encode()
-            return d.get("content_type") or "text/plain; charset=utf-8", raw, csp
+            return ct or "text/plain; charset=utf-8", raw, csp
     except ValueError: pass
     return "text/plain; charset=utf-8", r[0].encode(), None
 
 
-BYTES_INLINE = ("image/png", "image/jpeg", "image/webp", "image/gif")  # a session read shows only these inline (server/calls.py v_get_bytes)
+def _header_safe(v):
+    """a body's value may stand in a response header: text of printable characters, no line break (any body may be written by a plain edit)"""
+    return isinstance(v, str) and 0 < len(v) <= 1024 and all(" " <= ch <= "~" for ch in v)
+
+
+BYTES_INLINE = ("image/png", "image/jpeg", "image/webp", "image/gif")  # a session read shows only these inline (server/doors.py v_get_bytes)
 MAX_BYTES = 1 << 20
 
 

@@ -6,12 +6,12 @@ import time
 import urllib.parse
 
 from core.api.records import batch
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import keys
 from core.api.records import operations
 from core.api.request import errors
 from core.api.request import transaction
-from core.api.signin import above
+from core.api.signin import needs_above
 from core.api.signin import admit
 from core.api.signin import config
 from core.api.signin import credentials
@@ -22,7 +22,7 @@ from core.api.signin import step_up
 def provider_person(cfg, code, verifier, nonce):
     """the provider's code -> (person, address, hd, k, mode, subject) for an admitted account, as round_trip.callback admits: the
     allow-list ("a"), or an open person ("c") while open sign-in is on (and, "invited", on the invite list); its own nodes made once; else
-    (None, why or None, the address or None, None, None, None), as provider_admit. The MCP connector's sign-in (mcp/auth.py, callback) seals mode and subject, so
+    (None, why or None, the address or None, None, None, None), as provider_admit. The MCP connector's sign-in (oauth/auth.py, callback) seals mode and subject, so
     auth_tokens.person_ok re-checks the person the way session_caller re-checks a cookie."""
     r = provider_admit(cfg, code, verifier, nonce, open_signin=True)
     return r[:3] + r[5:] + r[3:5]
@@ -99,7 +99,8 @@ def profile(person, c, fill=None):
         if not isinstance(b, dict) or b.get("kind") != "Person": return
         st = {k: v for k, v in want.items() if (not b.get(k) if fill else b.get(k) != v)}
         if st: batch.write(person, [{"op": "edit", "id": person, "rev": r[1], "set": st}])
-    except Exception: pass
+    except Exception as e:
+        print("signin: profile failed (%s)" % type(e).__name__, flush=True)
 
 
 def own_nodes(person):
@@ -120,53 +121,43 @@ def group_id(person):
     return keys.key_id(person, "account-group:" + person)
 
 
-def operator_keyed(key):
-    """the record the operator keyed `key` (its id; it may not be there). Keys are made here, so the connections folder and binding.py
-    name no key maker"""
-    return keys.sid(key)
-
-
-def grant_id(person, d):
-    """the Person's Grant on the Connection the settings name, in the Person's namespace: the key connections/grants.py (grant_of) reads"""
-    return keys.key_id(person, "grant:%s:%s" % (d["connection"], d["automation"]))
-
-
 def account_nodes(person, grant=True):
     """what a new account gets, at every sign-in, written as the Person, each write only when its key is missing (a key that is there
     applies nothing of its write: operations.Existing). First, one write for each account.new declaration landed on "all"
-    (grants.new_account, new_entries): the node at the entry's key in the Person's own account group's key space, the rights the entry
-    names, and its `in` links. Then the Person's Grant on the Connection account.first_grant names (grants.first_grant): `change` on it
+    (declared_accounts.entries, new_entries): the node at the entry's key in the Person's own account group's key space, the rights the entry
+    names, and its `in` links. Then the Person's Grant on the Connection account.first_grant names (grants.first_grant), written by grants.write_grant: `change` on it
     for the broker's identity (it writes `active`), `see` on it and on the account group for the operator, and `see` on the Person node
     for the identity the Grant names (a declared Automation links the account record `about` the Person). Nothing declared, nothing
     written. A fault never refuses the sign-in: the next sign-in writes what is missing. grant=False: no Grant (a test person). The
     account's nodes are written on every brain; the Grant only where a credential broker is configured (calls.CFG)."""
-    group = group_id(person)
-    try: entries = above.grants.new_account()
-    except Exception: entries = ()
-    new_entries(person, entries)
-    if not grant or not above.calls.CFG: return
+    try: entries = needs_above.declared_accounts.entries()
+    except Exception as e:
+        print("signin: the declared entries could not be read (%s)" % type(e).__name__, flush=True)
+        entries = ()
+    todo = missing_entries(person, entries) if entries else ()
+    if todo: new_entries(person, entries if todo is None else todo)   # one read; a write only for a node that is missing
+    if not grant or not needs_above.calls.CFG: return
     try:
-        d = above.grants.first_grant()
+        d = needs_above.grants.first_grant()
         if not d:   # never silent; the sign-in itself still goes on
             print("signin: no Grant written for %s: first_grant unavailable (account.first_grant, broker_identity or core_broker_ok)" % person, flush=True)
             return
-        exp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + d["days"] * 86400))
-        written = batch.write(person, [{"op": "node", "key": "grant:%s:%s" % (d["connection"], d["automation"]), "as": "t",
-                          "body": above.grants.grant_body(d, person, exp)},
-                         {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
-                         {"op": "link", "src": keys.OPERATOR, "dst": "t", "kind": "see"},
-                         {"op": "link", "src": keys.OPERATOR, "dst": group, "kind": "see"},
-                         {"op": "link", "src": d["automation"], "dst": person, "kind": "see"}])   # the account record's `about` link needs sight of the Person
-        above.grants.grant_sight(person, d["connection"], d["automation"])   # its holder sees what it is a Grant on, while live
-        above.grants.calls_as_declared(person, written, d)           # a Grant there already is narrowed to what the declaration names now, not widened
+        needs_above.grants.write_grant(person, d, needs_above.grants.expiry(d["days"] * 86400), also=account_links(person, d))
     except Exception as e:   # a database busy now included: the next sign-in writes it
         print("signin: no Grant written for %s now (%s); the next sign-in writes it" % (person, type(e).__name__), flush=True)
 
 
+def account_links(person, d):
+    """sign-in's own links in the Grant's write: the operator sees the account group, and the identity the Grant names sees the Person
+    (the account record's `about` link needs sight of it)"""
+    return [{"op": "link", "src": keys.OPERATOR, "dst": group_id(person), "kind": "see"},
+            {"op": "link", "src": d["automation"], "dst": person, "kind": "see"}]
+
+
 def missing_entries(person, entries):
-    """the entries whose node is missing for this Person, in one read as the Person: () unless its own node is a Person and its own
-    group (key account-group:<person>, which sign-in writes) is there, and then only the entries whose keyed id is not a node yet
-    (one `= ANY`). The worker's pass over the declarations writes only these (new_entries). A fault reads as ()."""
+    """the entries whose node is missing for this Person, in one read as the Person (one `= ANY`): None while its own node is not a
+    Person or its own group (key account-group:<person>) is not there yet, so all of them are; else only the entries whose keyed id is
+    not a node yet. Sign-in and the worker's pass write only these (new_entries). A fault reads as (): the next pass writes them."""
     try:
         g = group_id(person)
         ids = {keys.space_key_id(g, e["key"]): e for e in entries}
@@ -174,33 +165,39 @@ def missing_entries(person, entries):
             r = c.execute("SELECT body FROM node WHERE id = %s", (person,)).fetchone()
             there = {str(x[0]) for x in c.execute("SELECT id FROM node WHERE id = ANY(%s::uuid[])", ([g] + list(ids),)).fetchall()}
         b = json.loads(r[0]) if r else None
-        if not (isinstance(b, dict) and b.get("kind") == "Person" and g in there): return ()
+        if not (isinstance(b, dict) and b.get("kind") == "Person" and g in there): return None
         return [e for i, e in ids.items() if i not in there]
-    except Exception: return ()
+    except Exception as e:
+        print("signin: missing_entries failed (%s)" % type(e).__name__, flush=True)
+        return ()
 
 
 def new_entries(person, entries):
     """the account.new entries for one Person, as that Person: each entry's node at its key in the Person's own group's key space, the
-    rights it names, its mark as the declaration's and its `in` links (grants.filer), one write each, create-only (a key that is there applies nothing:
-    operations.Existing). Sign-in and the worker's pass (grants.rights_all) both go through this. A refused write is skipped; the next
+    rights it names, its mark as the declaration's and its `in` links (declared_accounts.filer), one write each, create-only (a key that is there applies nothing:
+    operations.Existing). Sign-in and the worker's pass (declared_accounts.rights_all) both go through this. A refused write is skipped; the next
     entry is still written. -> (made, failed): how many nodes were made, how many writes were refused"""
     group, made, failed = group_id(person), 0, 0
     for e in entries:
         try:
             r = batch.write(person, [{"op": "node", "space": group, "key": e["key"], "body": e["body"], "as": "c"}] +   # a group id
-                                [{"op": "link", "src": r["group"], "dst": "c", "kind": r["kind"]} for r in e["rights"]], post=above.grants.filer(person, e))
+                                [{"op": "link", "src": r["group"], "dst": "c", "kind": r["kind"]} for r in e["rights"]], post=needs_above.declared_accounts.filer(person, e))
             made += not (r and isinstance(r[0], dict) and r[0].get("existing"))
-        except Exception: failed += 1
+        except Exception as exc:
+            failed += 1
+            print("signin: a declared entry was not written (%s)" % type(exc).__name__, flush=True)
     return made, failed
 
 
 def connect_next(person, sid, addr, hd, mode, sub):
     """(the provider's address, the binding cookie) when the Person's Grant waits for its connect, else None (any fault)"""
     try:
-        d = above.grants.first_grant() if above.calls.CFG else None       # the operator's Person connects like any account
+        d = needs_above.grants.first_grant() if needs_above.calls.CFG else None       # the operator's Person connects like any account
         if not d: return None
-        return above.grants.sign_in_next((person, sid, addr, hd), grant_id(person, d), (sub,) if mode == "c" else None)
-    except Exception: return None
+        return needs_above.grants.sign_in_next((person, sid, addr, hd), needs_above.grants.grant_of(person, d["connection"], d["automation"]), (sub,) if mode == "c" else None)
+    except Exception as e:
+        print("signin: connect_next failed (%s)" % type(e).__name__, flush=True)
+        return None
 
 
 def open_nodes(cfg, person, addr, hd):
@@ -284,12 +281,14 @@ def verified_email(person, c):
         at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         batch.write(op, [{"op": "fact", "node": nid, "body": {"kind": "verified_email", "email": addr, "iss": c["iss"], "k": k, "at": at}, "source": "signin"}])
         return addr
-    except Exception: return None
+    except Exception as e:
+        print("signin: verified_email failed (%s)" % type(e).__name__, flush=True)
+        return None
 
 
 def budget_nodes(cfg, person):
     """the open person's node budget, written by the operator (the database lets only the operator write a limit): a node keyed
-    node-budget:<person> in the operator's namespace, its "nodes" limit (records/budget.py lifts it in count mode), and `see` on it for
+    node-budget:<person> in the operator's namespace, its "nodes" limit (limits/budget.py lifts it in count mode), and `see` on it for
     the person (never change, which would let the person end the operator's change). Made once: a repeat finds the key and writes nothing.
     -> True when it exists."""
     try:
@@ -299,5 +298,3 @@ def budget_nodes(cfg, person):
         return True
     except errors.Fail: return False
 
-
-google_admit, google_person = provider_admit, provider_person   # other names of the two functions above

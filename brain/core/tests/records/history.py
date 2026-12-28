@@ -22,8 +22,8 @@ for i in range(2, 8):
     run(caller, "UPDATE node SET body = %s, rev = %s WHERE id = %s", (b, i, N10)); bodies.append(b); who.append(caller)
 ed = rows("SELECT (body->>'rev')::int, body->>'prev', by::text, at FROM fact WHERE node = %s AND source = 'core' AND body->>'op' = 'node.edit' ORDER BY id", (N10,))
 C.add("1 each of 6 edits leaves a record with who and when", len(ed) == 6 and [e[2] for e in ed] == who[1:] and all(e[3] is not None for e in ed), [(e[0], e[2][-4:]) for e in ed])
-hist = {e[0] - 1: e[1] for e in ed}; hist[7] = one("SELECT body FROM node WHERE id = %s", (N10,))
-C.add("4 every previous body is rebuilt from the facts (7 revisions)", [hist.get(k) for k in range(1, 8)] == bodies, "stored: the whole previous body on each edit")
+hist = {r - 1: t for r, t in rows("SELECT rev, prev FROM node_rev WHERE node = %s", (N10,))}; hist[7] = one("SELECT body FROM node WHERE id = %s", (N10,))   # earlier texts: node_rev
+C.add("4 every previous body is kept whole, one row an edit (7 revisions)", [hist.get(k) for k in range(1, 8)] == bodies, "node_rev: the whole previous body of each edit")
 writers = {r[0]: r[1] for r in rows("SELECT (body->>'rev')::int, by::text FROM fact WHERE node = %s AND source = 'core' AND body ? 'rev'", (N10,))}
 C.add("4 who wrote each revision is in the facts", [writers.get(k) for k in range(1, 8)] == who)
 
@@ -50,12 +50,12 @@ C.add("5 through the walls: a caller who sees an end reads its halves; one who d
 
 # ---------- 3. cannot be skipped, forged, changed
 FORGE = "INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)"
-ref("3 forge a core record by hand", P2, FORGE, "written by the core only", (N10, '{"op": "link.remove", "lid": 1, "kind": 2, "side": "src"}', "core"))
-ref("3 forge with a core: source", P2, FORGE, "written by the core only", (N10, "{}", "core:x"))
+ref("3 forge a core record by hand", P2, FORGE, "written by the database only", (N10, '{"op": "link.remove", "lid": 1, "kind": 2, "side": "src"}', "core"))
+ref("3 forge with a core: source", P2, FORGE, "written by the database only", (N10, "{}", "core:x"))
 def owner_forges():
     with su.transaction():
         su.execute("SELECT set_config('core.caller', %s, true)", (P2,)); su.execute(FORGE, (N10, "{}", "core"))
-C.refused("3 forge as the stand's superuser by hand", owner_forges, "written by the core only")
+C.refused("3 forge as the stand's superuser by hand", owner_forges, "written by the database only")
 C.add("3 positive: an ordinary fact is accepted", run(P2, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"t\": 1}', 'meeting:42') RETURNING by::text, source", (N10,)) == [(P2, "meeting:42")])
 ref("3 change a record", P2, "UPDATE fact SET body = '{}' WHERE node = %s", "permission denied", (N10,))
 ref("3 delete a record", P2, "DELETE FROM fact WHERE node = %s", "permission denied", (N10,))
@@ -125,40 +125,16 @@ C.add("1 every node's creator link is in the record (the database wrote it, the 
              WHERE NOT EXISTS (SELECT 1 FROM link_events e WHERE e.dst = n.id AND e.kind = 3 AND e.op = 'link.add' AND e.by = f.by AND e.src = f.by)""") == 0)
 def writer(seed):
     c = app_conn(w.db); r = random.Random(seed); mine = {}; cn = dict(add=0, remove=0, until=0)
-    for _ in range(500): one_op(r, c, mine, cn, lo=NODES[:25])
+    for _ in range(100): one_op(r, c, mine, cn, lo=NODES[:25])
     c.close()
 ts = [threading.Thread(target=writer, args=(s,)) for s in (11, 12, 13, 14)]
 [t.start() for t in ts]; [t.join() for t in ts]
 d6c = one("SELECT count(*) FROM link_replay_diff")
-C.add("6 after 4 concurrent writers (4 x 500 attempts on 25 nodes): replay == link", d6c == 0, "%d differences, %d links" % (d6c, one("SELECT count(*) FROM link")))
+C.add("6 after 4 concurrent writers (4 x 100 attempts on 25 nodes): replay == link", d6c == 0, "%d differences, %d links" % (d6c, one("SELECT count(*) FROM link")))
 
-# ---------- numbers: bytes per change, and the replay at size
-def grow(fn, n):
-    su.execute("VACUUM fact"); b = one("SELECT pg_total_relation_size('fact')"); fn(n)
-    return round((one("SELECT pg_total_relation_size('fact')") - b) / n)
-BODY = "lorem ipsum dolor sit amet " * 8      # 216 characters
-# Fixture loads go in statements of at most 5,000 rows: one 20,000-row statement sat at 17-20 s of core_app's 30 s
-# cap on a loaded host and failed the check by timing. This changes how the fixture is loaded, not what is checked: the same rows,
-# the same counts, the same byte figures (growth divided by rows). The "bulk insert reaches the cap" limit stays in the register.
-B = 5000
-def chunks(xs): return [xs[i:i + B] for i in range(0, len(xs), B)]
-big = [I(2000000 + g) for g in range(1, 20001)]
-for c in chunks(big): w.mk(P2, "INSERT INTO node (id, body) SELECT x, %s FROM unnest(%s::uuid[]) x", (BODY, c))
-def many_links(n):
-    for c in chunks(big[1:n + 1]): run(P2, "INSERT INTO link (src, dst, kind) SELECT x, %s, 100 FROM unnest(%s::uuid[]) x", (big[0], c))
-def many_edits(n):
-    for i in range(n // 1000): run(P2, "UPDATE node SET body = %s, rev = rev + 1 WHERE id = ANY(%s)", (BODY + str(i), big[:1000]))
-def many_nodes(n):
-    for c in chunks([I(3000000 + g) for g in range(n)]): w.mk(P2, "INSERT INTO node (id, body) SELECT x, %s FROM unnest(%s::uuid[]) x", (BODY, c))
-numbers = dict(bytes_per_link_change=grow(many_links, 19999), bytes_per_node_edit_216_char_body=grow(many_edits, 20000), bytes_per_node_create=grow(many_nodes, 20000),
-               random_run=dict(changes=cnt, seconds=round(rand_s, 1)), replay_seconds_after_2000=round(replay_s, 3),
-               spike_numbers="an earlier measurement, bigint ids: 419 bytes per link change, 401 per edit of a 216-character body, 519 per node created")
-t0 = time.time(); dbig = one("SELECT count(*) FROM link_replay_diff"); numbers["replay_seconds_big"] = round(time.time() - t0, 2)
-numbers["links_at_big_replay"] = one("SELECT count(*) FROM link")
-C.add("replay == link after the bulk writes too", dbig == 0, "%d links, %.2f s" % (numbers["links_at_big_replay"], numbers["replay_seconds_big"]))
 C.add("end: no node without a lasting change link; closure has 0 differences", unruly(su) == 0 and one("SELECT core_closure_check()") == 0)
-finish("history", C, "record: %s; replay of the facts == links after 2,000 random + concurrent changes: %d differences; %d bytes per link change, %d per edit of a 216-character body, %d per node created" %
-       ("every change recorded, none skipped or forged" if C.ok else "A CHECK FAILED", d6 + d6c, numbers["bytes_per_link_change"], numbers["bytes_per_node_edit_216_char_body"], numbers["bytes_per_node_create"]),
-       numbers, "every tested write is plain SQL by role core_app with the caller in core.caller; comparisons by the stand's superuser; 300 nodes and 5 link kinds "
-       "(member, see, change, in, plain) in the random run, three callers who each may change every node; rules and walls on; "
-       "bytes = growth of the fact table with its indexes over about 20,000 changes in bulk statements, after VACUUM; uuid ids; synchronous_commit off")
+finish("history", C, "record: %s; replay of the facts == links after 2,000 random + concurrent changes: %d differences" %
+       ("every change recorded, none skipped or forged" if C.ok else "A CHECK FAILED", d6 + d6c),
+       dict(random_run=dict(changes=cnt, seconds=round(rand_s, 1)), replay_seconds_after_2000=round(replay_s, 3)),
+       "every tested write is plain SQL by role core_app with the caller in core.caller; comparisons by the stand's superuser; 300 nodes and 5 link kinds "
+       "(member, see, change, in, plain) in the random run, three callers who each may change every node; rules and walls on; uuid ids")

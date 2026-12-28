@@ -15,8 +15,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from . import stored, transport
-from .address import posts_only_to, same_origin
-from .plain import brief, tell
+from .request import posts_only_to, same_origin
+from .request import brief, tell
 
 LONGEST = 300              # seconds a person has to sign in
 

@@ -6,9 +6,10 @@ import time
 import urllib.parse
 
 from pkg.release import ids
+from pkg import core_body_max
 from . import stored, transport
 from .copies import Copies, revision
-from .plain import brief
+from .request import brief
 from .ports import NAMING, Answer, NoAnswer, Refused
 from .sign_in import SignedIn
 
@@ -26,21 +27,29 @@ BESIDE_IT = ("do_not_run", "used_below")     # what an answer may also say, no p
 OPERATOR = "operator"      # whose the records are that hold for everyone
 
 
+class Reads:
+    """What is known of the brain's records until something is written; a write replaces it whole"""
+    def __init__(self):
+        self.held = {}             # {(whose, key): the text of its live or last record}
+        self.absent = set()        # (whose, key) at which there is no record, live or ended
+        self.none_live = set()     # (whose, key) at which there is no live record
+        self.lists = {}            # {kind: what find() was asked for ahead}
+        self.brought = None        # what every() worked out of the Installed records
+
+
 class HttpBrain:
-    def __init__(self, address=None, token_file=None, token=None, at=None):
+    def __init__(self, address=None, token_file=None, token=None, at=None, seconds=None):
         """`address`: --brain, else the environment's, else the one brain signed in to; with none, or several, it stops and says so.
         `token_file` or `token`: a token to use instead of the stored sign-in. Either is read once, and all that is asked here is asked
-        by that one person. `at`: the id of a group; packages then come into force there."""
+        by that one person. `at`: the id of a group; packages then come into force there. `seconds`: how long all its requests together
+        may take, waits and asks again included; past it, NoAnswer. None: as long as each answer takes."""
         self.at, self.owners = at, None if at else [OPERATOR]
         self.address = stored.brain_origin(address)
         self.fixed = stored.token_in(token_file) if token_file else token
         self.signed_in = SignedIn(self.address)
-        self.brought = self.person = None
+        self.seconds, self.ends = seconds, time.monotonic() + seconds if seconds else None
+        self.person, self.reads = None, Reads()
         self.once_known = threading.Lock()
-        self.held = {}             # {(whose, key): the text of its live or last record}, until something is written
-        self.absent = set()        # (whose, key) at which there is no record, live or ended, until something is written
-        self.none_live = set()     # (whose, key) at which there is no live record, until something is written
-        self.lists = {}            # {kind: what find() was asked for ahead}, until something is written
         self.copies = None         # those on this machine, once it is known who asks; False when the brain does not say who that is
 
     def apply(self, request):
@@ -48,24 +57,37 @@ class HttpBrain:
         written. One that ran past a time bound of the brain is not: it would run as long again and hold the same locks. An answer
         that never came whole is NoAnswer, and request.py settles it. While the brain takes another release it is asked again until
         that one is done, for FREE_FOR seconds, and none of these asks counts among the others."""
-        until = time.monotonic() + FREE_FOR
+        until = time.monotonic() + self.left(FREE_FOR)
         if self.at:
             request = {**request, "at": self.at}
         if not request.get("dry_run"):
-            self.held, self.absent, self.none_live, self.lists, self.brought = {}, set(), set(), {}, None
+            self.reads = Reads()
+        size, most = len(json.dumps(request).encode()), core_body_max()
+        if size > most:                                 # the core closes such a request unread, which would look like no answer
+            raise Refused("too_large", "these releases are %.1f MB in one request, over the %.1f MB the brain takes: install fewer "
+                          "packages at once, givers first" % (size / 2**20, most / 2**20))
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
             while status == 503 and refused(status, body).reason == BESIDE and time.monotonic() < until:
-                time.sleep(FREE)
+                time.sleep(self.left(FREE))
                 status, body = self.ask("POST", "/v1/apply", request)
             if status != 503 or wait is None or refused(status, body).reason in (BESIDE, *TOO_LONG):
                 break
-            time.sleep(wait)
+            time.sleep(self.left(wait))
         if status != 200:
             raise refused(status, body, self.at)
         if not isinstance(body, dict) or not isinstance(body.get("digest"), str) or any(not isinstance(body.get(p), list) for p in PARTS):
             raise NoAnswer("the answer lacks a part")
         return Answer(body["digest"], **{part: tuple(body[part]) for part in PARTS}, **{part: tuple(body.get(part) or ()) for part in BESIDE_IT})
+
+    def left(self, most):
+        """Seconds to wait at most: `most`, or what is left of `seconds` when that is less. NoAnswer when nothing is left."""
+        if self.ends is None:
+            return most
+        left = self.ends - time.monotonic()
+        if left <= 0:
+            raise NoAnswer("no answer within the %d s it has" % self.seconds)
+        return min(most, left)
 
     def whose(self):
         """Whose records are read, the nearest first: the group's where packages come into force, those of each group above it that this
@@ -79,7 +101,13 @@ class HttpBrain:
                     left += above[group]
 
             def all_above(group):
-                return set(above[group]).union(*map(all_above, above[group]))
+                seen, left = set(), list(above[group])
+                while left:
+                    one = left.pop()
+                    if one not in seen:
+                        seen.add(one)
+                        left += above[one]
+                return seen
             order = sorted(set(above) - {self.at}, key=lambda group: (-len(all_above(group)), group))
             self.owners = [ids.keeper_id(group) for group in (self.at, *order)] + [OPERATOR]
         return self.owners
@@ -106,16 +134,16 @@ class HttpBrain:
         over = None
         for whose in self.whose()[:1 if here else None]:
             body = self.read_of(whose, key, ended)
-            if body is not None and not self.held[whose, key][0]:
+            if body is not None and not self.reads.held[whose, key][0]:
                 return body
             over = over or body
         return over
 
     def read_of(self, whose, key, ended):
-        ends, text = self.held.get((whose, key), (True, None))
+        ends, text = self.reads.held.get((whose, key), (True, None))
         if text is not None and (ended or not ends):
             return json.loads(text)
-        if (whose, key) in self.absent or (not ended and (whose, key) in self.none_live):
+        if (whose, key) in self.reads.absent or (not ended and (whose, key) in self.reads.none_live):
             return None
         status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode({"of": whose, "key": key, "include": "body", **({"ended": 1} if ended else {})}))
         if status == 404:
@@ -124,6 +152,8 @@ class HttpBrain:
             raise refused(status, body, self.at)
         if not body.get("nodes"):
             return None
+        if len(body["nodes"]) != 1:
+            raise Refused("not_asked", "asked for one record at %s, the brain answered %d" % (key, len(body["nodes"])))
         (node,) = body["nodes"]
         if "left_out" in node:
             raise Refused("cut", "%s came back in part" % key)
@@ -134,7 +164,7 @@ class HttpBrain:
 
     def keep(self, whose, key, node, copied=True):
         text = node["body"] if isinstance(node["body"], str) else json.dumps(node["body"])
-        self.held[whose, key] = (bool(node.get("ended")), text)
+        self.reads.held[whose, key] = (bool(node.get("ended")), text)
         at = revision(node)
         if copied and self.copies and at:
             self.copies.put(copy_name(whose, key), at, text)
@@ -144,7 +174,7 @@ class HttpBrain:
         """Several records in one answer, and several answers at a time. At which revision each stands is asked first; one of which there
         is a copy at that revision is not brought. What the brain left unread or cut is asked for by read(), one at a time, when it is
         needed. Each request waits for the way to the brain and back, so what does not need another's answer is asked beside it."""
-        left = [(whose, [key for key in dict.fromkeys(keys) if (whose, key) not in self.held and (whose, key) not in self.absent]) for whose in self.whose()]
+        left = [(whose, [key for key in dict.fromkeys(keys) if (whose, key) not in self.reads.held and (whose, key) not in self.reads.absent]) for whose in self.whose()]
         if not any(some for _, some in left):
             return
         with concurrent.futures.ThreadPoolExecutor(transport.AT_ONCE) as pool:
@@ -153,13 +183,13 @@ class HttpBrain:
             asked = [(whose, some) for whose, all_of_it in left for some in parts(all_of_it, AT_ONCE)]
             for (whose, _), (nodes, missing) in zip(asked, pool.map(lambda part: self.standing(*part), asked)):
                 stand.update(((whose, node["key"]), node) for node in nodes)
-                self.absent.update((whose, key) for key in missing)
+                self.reads.absent.update((whose, key) for key in missing)
             copies = known.result()
             texts = pool.map(lambda at: copies.get(copy_name(*at), revision(stand[at])), stand) if copies else ()
             for at, text in zip(stand, texts):
                 if text is not None:
-                    self.held[at] = (bool(stand[at].get("ended")), text)
-            asked = [(whose, some) for whose, _ in left for some in parts([key for of, key in stand if of == whose and (of, key) not in self.held], TOGETHER)]
+                    self.reads.held[at] = (bool(stand[at].get("ended")), text)
+            asked = [(whose, some) for whose, _ in left for some in parts([key for of, key in stand if of == whose and (of, key) not in self.reads.held], TOGETHER)]
             for (whose, _), (nodes, _) in zip(asked, pool.map(lambda part: self.some(*part), asked)):
                 for node in nodes:
                     if "left_out" not in node:
@@ -194,7 +224,7 @@ class HttpBrain:
         """The bodies of the records of a kind that packages brought. Anyone may write a record that says it is one: an Installed record
         counts when it is the one at the key for that package in the names of a place that is read, another record when the same hands
         wrote it. Of a package in force at several places the nearest counts, and what it brought."""
-        if self.brought is None:
+        if self.reads.brought is None:
             places, installed, hands, nearest = self.whose(), [], {}, {}      # [(how far, body)], {who wrote: how far}, {package: how far}
             with concurrent.futures.ThreadPoolExecutor(transport.AT_ONCE) as pool:
                 known, lists = pool.submit(self.known) if leads else None, {other: pool.submit(self.find, other) for other in beside}
@@ -206,9 +236,9 @@ class HttpBrain:
                 for one in (known, more):
                     if one:
                         one.result()
-                self.lists.update((other, found.result()) for other, found in lists.items() if not found.exception())     # asked again, and refused, where it is needed
+                self.reads.lists.update((other, found.result()) for other, found in lists.items() if not found.exception())     # asked again, and refused, where it is needed
             live = {(whose, node["key"]) for _, whose, node in found if not node.get("ended")}
-            self.none_live.update((whose, key) for whose in places for key in keys if (whose, key) not in live)
+            self.reads.none_live.update((whose, key) for whose in places for key in keys if (whose, key) not in live)
             for far, whose, node in found:
                 if node.get("ended"):
                     continue
@@ -216,12 +246,12 @@ class HttpBrain:
                 hands.setdefault(node["by"], far)
                 if nearest.setdefault(str(body.get("package")).lower(), far) == far:
                     installed.append((far, body))
-            self.brought = installed, hands, nearest
-        installed, hands, nearest = self.brought
+            self.reads.brought = installed, hands, nearest
+        installed, hands, nearest = self.reads.brought
         if kind == "Installed":
             return [body for far, body in installed if not here or far == 0]
         out = []
-        for one in self.lists[kind] if kind in self.lists else self.find(kind):
+        for one in self.reads.lists[kind] if kind in self.reads.lists else self.find(kind):
             far, body = hands.get(one["by"]), json.loads(one["body"])
             if far is not None and nearest.get(str(body.get("package")).lower(), far) == far and not (here and far):
                 out.append(body)
@@ -296,7 +326,7 @@ class HttpBrain:
             if answer is not None and status < 500:
                 return status, answer
             if wait is not None:
-                time.sleep(wait)
+                time.sleep(self.left(wait))
         if answer is None or status != 503:
             raise NoAnswer(why)
         return status, answer
@@ -307,7 +337,7 @@ class HttpBrain:
             token = stored.sendable(self.fixed or self.signed_in.token(renew), "the token for %s" % self.address)
             try:
                 status, headers, text = transport.http(method, self.address + path, body, {"Authorization": "Bearer " + token, "Accept": "application/json"},
-                                                       timeout=WAIT, resend=method == "GET", route=urllib.parse.urlsplit(path).path.rsplit("/", 1)[-1])
+                                                       timeout=self.left(WAIT), resend=method == "GET", route=urllib.parse.urlsplit(path).path.rsplit("/", 1)[-1])
             except transport.NotSent as error:
                 raise Refused("not_sent", str(error)) from error
             except (OSError, transport.Deadline, transport.Unparsed) as error:

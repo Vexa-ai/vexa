@@ -26,11 +26,11 @@ from core.api.connections import broker
 from core.api.connections import calls
 from core.api.connections import grants
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.runs import figures
 from core.api.runs import loading
 from core.api.runs import state
-from core.api.runs import steps
+from core.api.runs import step_kinds
 from core.api.runs import triggers
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in
@@ -88,6 +88,11 @@ class Core:
         facts = [{"body": {"kind": "stream_place", "lo": lo}, "source": "worker", "by": WID} for lo in reversed(s.places)] if nid == PLACE else []
         return {"id": nid, "rev": 1, "by": by, "body": json.dumps(body), "facts": facts}
 
+    def kept_at(s, wid, node, slot):
+        """the worker's place, where it keeps it (run_kept, as runs/rows.kept_at answers)"""
+        s.fault("place")
+        return {"body": {"kind": slot, "pos": int(s.places[-1])}} if s.places else None
+
     def walk(s, caller, q):
         node, kind = q["node"][0], q["kind"][0]
         if node == COLL: s.fault("list"); return {"results": [{"id": AUTO}]}
@@ -95,14 +100,16 @@ class Core:
         if node == ACCOUNT and kind == "see": s.fault("holders"); return {"results": [{"id": GROUP}]}
         return {"results": []}
 
-    def window(s, caller, lo, hi, t, after, nodes, lim):
+    def page(s, caller, after, hi, nodes, lim):
+        """as stream/changes.read answers: the events after `after` up to hi, each with its position; the last position read; how many"""
         s.fault("own stream" if nodes else "stream")
-        return [e for e in s.events if int(lo) <= e["place"] < int(hi) and e["id"] > after and not nodes]
+        got = [dict(e, pos=e["place"]) for e in s.events if int(after) < e["place"] <= int(hi) and not nodes]
+        return got, int(hi), len(got), False
 
     def write(s, caller, ops, pre=None, post=None):
         o = ops[0]
         if o["op"] == "node" and o["body"].get("kind") == "Work": s.items.append(o["key"])
-        if o["op"] == "fact" and o["body"].get("kind") == "stream_place": s.places.append(o["body"]["lo"])
+        if o["op"] == "fact" and o["body"].get("kind") == "stream_place": s.places.append(str(o["body"]["pos"]))
         if o["op"] == "fact" and o["body"].get("kind") == "run": s.runs.append(o["body"])
         return [{}]
 
@@ -116,11 +123,13 @@ class Core:
 def started(core):
     stand_in(types.SimpleNamespace(get_node=core.get_node, write=core.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
                                    AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=core.walk), declared=core.declared,
-                                   flow=types.SimpleNamespace(mark=lambda op: (str(core.at), "t"), top=lambda op, lo, lim: (str(core.at), "t", False), window=core.window)))
+                                   flow=types.SimpleNamespace(mark=lambda op: core.at, top=lambda op, lo, lim: (core.at, False), page=core.page,
+                                                              kept_at=core.kept_at)))
     loading.setups, loading.live_ids, loading.listed = core.setups, lambda op: frozenset(), lambda n: True
+    loading.load_key = lambda op, ids: {i: (1, False) for i in ids if i in core.nodes}   # (rev, ended) of what the operator sees, as get_node answers
     grants.grant_problem = lambda g, facts, *a, **k: None if g else "no grant"
     grants.new_account = lambda now=False: [{"key": "items"}] if (calls.declared_now if now else calls.declared)() else []   # as the real one
-    steps.own_groups = lambda me: {me, GROUP}
+    step_kinds.own_groups = lambda me: {me, GROUP}
     w = worker.Worker(OP); w.wid, w.since, w.held = WID, "2026-12-01T00:00:00+00:00", False
     w.L = types.SimpleNamespace(up=False)   # no listener: each turn reads the stream
     return w
@@ -165,11 +174,14 @@ once("begin: the list of automations is cut", Core(list=[Cut()]), 1)
 once("begin: the operator's own stream is cut", Core(**{"own stream": [Cut()]}), 1, later)
 once("begin: the operator's own stream is cut while an automation's revision is asked", Core(**{"own stream": [None, Cut()]}), 1, later)
 once("begin: the list is cut, then an identity's stream", Core(list=[Cut()], stream=[Cut()]), 2)
-once("begin: the operator's own stream is cut, then the list, then an identity's stream", Core(list=[Cut()], stream=[Cut()], **{"own stream": [Cut()]}), 3, later)
+# after a cut the automations are read again only where they moved (loading.read_part): the list, unmoved, is not walked, and its cut waits
+three = Core(list=[Cut()], stream=[Cut()], **{"own stream": [Cut()]})
+once("begin: the operator's own stream is cut, then an identity's stream; the unmoved list is not read again", three, 2, later)
+check("...the list's cut is still waiting: it was not read", len(three.faults.get("list", [])) == 1, three.faults)
 
 once("place: refused for now, twice", Core(place=[busy(), busy()]), 2)
 none = Core(); none.places = []; w = started(none); n = turns(w)
-check("place: none was ever kept: the worker starts from now", none.items == [] and n == 0 and w.win["lo"] == "200", (none.items, n, w.win))
+check("place: none was ever kept: the worker starts from now", none.items == [] and n == 0 and w.win["lo"] == 200, (none.items, n, w.win))
 
 once("list: the live Setups are refused for now", Core(setups=[busy()]), 1)
 once("list: the list is refused for now", Core(list=[busy()]), 1)
@@ -213,7 +225,7 @@ got = [w.busy_past((9, ME), ME, ev, cut(), [can, cannot, fact]) for _ in range(T
 check("fire: a shared node refused past its last try files only the automations the event could fire (not a change or a fact trigger)",
       got[-1] is True and filed == [can["id"]], {"filed": filed, "got": got})
 gone = Core(card=[Fail(404), Fail(404)]); w = started(gone); n = turns(w)
-check("fire: a node that run_as may not see fires nothing, and the worker goes on", gone.items == [] and n == 0 and w.win["lo"] == "200", (gone.items, n))
+check("fire: a node that run_as may not see fires nothing, and the worker goes on", gone.items == [] and n == 0 and w.win["lo"] == 200, (gone.items, n, w.win))
 
 run = Core(SCOPE, PERSONAL, grant=[busy()]); w = started(run); card = {"id": CARD, "by": PERSON, "body": {"kind": "Card"}}
 try: got = w.grant_owner(ME, CARD, card, "svc-x")

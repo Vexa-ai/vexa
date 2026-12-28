@@ -33,7 +33,7 @@ def wait_look(pid):
     with _waitc["lock"]:
         try:
             if _waitc["c"] is None or _waitc["c"].closed:
-                _waitc["c"] = ports.wired().database.connect(os.environ["BRAIN_DSN"], connect_timeout=2)
+                _waitc["c"] = ports.wired().database.connect(os.environ["BRAIN_DSN"], connect_timeout=2, options="-c statement_timeout=500")
             r = _waitc["c"].execute(WAIT_SQL, (pid,)).fetchone()
         except psycopg.Error:
             _waitc["c"] = None

@@ -4,9 +4,9 @@ order), and anything but words and the Waits only / not_on is refused at compile
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES, tree_range
-from pkg.disk import from_disk
-from pkg.compiler import compile_package
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
 
 fails = []
 def check(name, ok, why=""):
@@ -179,7 +179,7 @@ why_self = refused_src(SELF)
 check("W1b: Meta written_by = \"install\" is Base's and the Shell's only", "Base's and the Shell's only" in (why_self or ""), why_self)
 
 # ── an Entry's view.tree still goes through the same check ─────────────────────────────────────────────────────────────
-from pkg.load import tree_ok
+from pkg.words.screen import tree_ok
 check("tree_ok: an Entry's tree needs its link; a ViewWords' must not have one",
       tree_ok({"link": 151, "role": "r"}) and not tree_ok({"role": "r"}) and not tree_ok({"link": 151}, words=True) and tree_ok({"on": "x"}, words=True))
 

@@ -19,12 +19,12 @@ from core.api.records import nodes as records_nodes
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
-from core.api.runs import above
-from core.api.runs import agent_answers
-from core.api.runs import agent_loop
+from core.api.runs import needs_above
+from core.api.agent import answers as agent_answers
+from core.api.agent import model_loop as agent_turns
 from core.api.runs import loading
 from core.api.runs import outcomes
-from core.api.runs import steps as runs_steps
+from core.api.runs import step_kinds as runs_steps
 
 ON = os.environ.get("BRAIN_AGENT_STEP", "") == "true"
 CONNECTION, CALL = "model", "agent"   # what a person's Grant names, when an automation may use their model
@@ -69,7 +69,7 @@ class AgentStep:
             except connections_broker.ModelRefused as e: raise outcomes.Refused("broker: model: %s" % e) from e
             except connections_broker.NoBroker as e: raise outcomes.Refused("broker: model: %s" % e) from e
             except (OSError, ValueError, KeyError) as e: raise outcomes.Failed("broker: model: %s" % type(e).__name__) from e
-        got = agent_loop.turns(ask, hands.use, "Record: %s\n\n%s" % (on, words), st["budget"]["turns"], st["budget"]["cents"])
+        got = agent_turns.turns(ask, hands.use, "Record: %s\n\n%s" % (on, words), st["budget"]["turns"], st["budget"]["cents"])
         loading.record(s.wid, item, {"kind": "agent_run", "step": i, "ended": got["why"], "turns": got["turns"], "micro_usd": got["micro_usd"]}, cause)
         if got["why"] != "end_turn": raise outcomes.Refused("agent: ended by %s, not by its own word" % got["why"])
         context.LOCAL.hands = hands   # from here on every step of this run is held to what the model read
@@ -106,7 +106,7 @@ class Hands:
         s.before = before                      # the run's agent step before this one
         s.words = {"answer"}                   # where its last words are in the run: the last answer, and the names steps saved them under
         if before: s.told |= before.told; s.counted = before.counted; s.words |= before.words
-        s.session = above.tool_session.new_session(me); above.tool_session.open_in_session(me, s.session, on)
+        s.session = needs_above.tool_session.new_session(me); needs_above.tool_session.open_in_session(me, s.session, on)
 
     def prompted(s, prompt, ctx):
         """the prompt is read too: the record it is copied from counts as told, and the person must see all that is told so far"""
@@ -123,8 +123,8 @@ class Hands:
 
     def offered(s):
         """what the model is shown, read at each turn: a tool that is taken away is gone at once"""
-        landed = above.declared_tools.declared(s.me)
-        return [t for t in above.tool_list.tools_list(s.me)["tools"]
+        landed = needs_above.declared_tools.declared(s.me)
+        return [t for t in needs_above.tool_list.tools_list(s.me)["tools"]
                 if t["name"] in s.names and (t["name"] in READS or (t["name"] in landed and landed[t["name"]][0].get("vouched")))]
 
     def use(s, asked):
@@ -145,14 +145,14 @@ class Hands:
         """the call as the automation's identity; its write is judged in its own transaction and carries the run's cause"""
         s.wrote = False
         context.AGENT.v = "worker"; context.AGENT.validate_effects = s.judge
-        try: return above.tool_call.call_tool(s.me, name, args, session=s.session, guard=lambda _n, _t, ops, _o: s.guard(name, args, ops))
+        try: return needs_above.tool_call.call_tool(s.me, name, args, session=s.session, guard=lambda _n, _t, ops, _o: s.guard(name, args, ops))
         finally:
             context.LOCAL.cause = None
             del context.AGENT.validate_effects
 
     def guard(s, name, args, ops):
         """before the call runs: a tool that writes needs a step that may write; the same write twice in one chain is a loop"""
-        if ops is None or above.tool_reads.is_read_tool(ops): return
+        if ops is None or needs_above.tool_reads.is_read_tool(ops): return
         if not s.kinds: raise Own(403, "this run only reads")
         context.LOCAL.cause = json.dumps(s.cause(name, args)); s.wrote = True
 

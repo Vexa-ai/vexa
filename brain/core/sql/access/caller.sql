@@ -11,6 +11,10 @@ BEGIN
   RETURN v::uuid;
 END$$;
 
+-- "all": the one group everybody is in. Its id, in one place; a grant to it is a grant to everyone.
+CREATE FUNCTION core_all() RETURNS uuid LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT '00000000-0000-0000-0000-000000000001'::uuid $$;
+GRANT EXECUTE ON FUNCTION core_all() TO core_app, core_rec;   -- a constant; the record's writers (core_rec) and invoker functions name it
+
 -- ---- How the caller came in
 -- Everything that is known about it, stated once for a transaction by whoever let it in: SELECT core_act('{"caller": …, "class": …}').
 CREATE TYPE core_acting AS (

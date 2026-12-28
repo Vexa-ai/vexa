@@ -14,9 +14,11 @@ N = NK[MEMBER]
 w.mk(ROOT, "INSERT INTO node (id, body) SELECT x, 'upkeep' FROM unnest(%s::uuid[]) x", (list(NK[MEMBER].values()) + list(NK[IN].values()),))
 for k in (MEMBER, IN):
     for s, d in ("ab", "ac", "bd", "cd", "de", "fa", "ga"): w.link(ROOT, NK[k][s], NK[k][d], k)
-diff = lambda: [(k, n, a, s, e) for k, n, a, s, e in su.execute("SELECT kind, node::text, anc::text, stored, expected FROM core_closure_diff() ORDER BY 1, 2, 3").fetchall()]
+diff = lambda: [(k, n, a, s, e) for k, n, a, s, e in su.execute(
+    "SELECT coalesce(c.kind, r.kind), coalesce(c.node, r.node)::text, coalesce(c.anc, r.anc)::text, c.paths, r.paths FROM closure c"
+    " FULL JOIN core_closure_from_links() r ON c.kind = r.kind AND c.node = r.node AND c.anc = r.anc WHERE c.paths IS DISTINCT FROM r.paths ORDER BY 1, 2, 3").fetchall()]
 check = lambda: w.one("SELECT core_closure_check()")          # the cheap yes/no check: how many rows fail the one-step rule
-repair = lambda: w.one("SELECT core_closure_repair()")
+repair = lambda: w.one("SELECT core_closure_rebuild()")
 pairs_only = lambda: w.one("""WITH RECURSIVE up(kind, node, anc) AS (SELECT kind, src, dst FROM link WHERE kind IN (1, 5) UNION SELECT up.kind, up.node, l.dst FROM up JOIN link l ON l.kind = up.kind AND l.src = up.anc)
     SELECT (SELECT count(*) FROM (SELECT kind, node, anc FROM closure EXCEPT SELECT * FROM up) a) + (SELECT count(*) FROM (SELECT * FROM up EXCEPT SELECT kind, node, anc FROM closure) b)""")
 rows0 = w.one("SELECT count(*) FROM closure")
@@ -49,7 +51,7 @@ C.add("several faults in both kinds at once: all reported by the diff, the check
       and diff() == [] and closure_truth(su) == closure_stored(su) and w.one("SELECT count(*) FROM closure") == rows0, "%d reported, %d fixed" % (len(d), fixed))
 
 # ---------- what a repair locks: reads never wait; member and in writes wait until it commits
-hold = connect(w.db); hold.execute("BEGIN"); hold.execute("SELECT core_closure_repair()")
+hold = connect(w.db); hold.execute("BEGIN"); hold.execute("SELECT core_closure_rebuild()")
 r = w.session(cast["member_10"]); t = time.perf_counter(); n_read = r.execute("SELECT count(*) FROM closure").fetchone()[0]
 seen = r.execute("SELECT id FROM node WHERE id = %s AND core_may_see(id)", (cast["dept_page_0_0"],)).fetchall(); read_ms = (time.perf_counter() - t) * 1000; r.close()
 res = {}
@@ -61,7 +63,7 @@ hold.execute("COMMIT"); [x.join() for x in ts]; hold.close()
 C.add("while a repair is open: reads of closure and gated reads do not wait; a member write and an in write wait; a grant write does not",
       read_ms < 300 and n_read > 0 and len(seen) == 1 and waiting == dict(member=True, in_=True, see=False), "reads took %.1f ms; waiting: %s" % (read_ms, waiting))
 C.add("...and after it commits the waiting writes land and closure has 0 differences", res == dict(m=True, i=True, s=True) and diff() == [])
-src = w.one("SELECT prosrc FROM pg_proc WHERE proname = 'core_closure_repair'")
+src = w.one("SELECT prosrc FROM pg_proc WHERE proname = 'core_closure_rebuild'")
 C.add("the repair never empties the table (no TRUNCATE, no DELETE without a condition)", "truncate" not in src.lower() and "DELETE FROM public.closure c WHERE NOT EXISTS" in src)
 before = w.one("SELECT pg_stat_get_last_analyze_time('closure'::regclass)")
 time.sleep(1.1); repair(); time.sleep(1.1); su.execute("SELECT pg_stat_clear_snapshot()")
@@ -83,9 +85,9 @@ time.sleep(0.3); during = []
 for _ in range(5): during.append(check() + len(diff())); time.sleep(0.3)
 stop.set(); [x.join() for x in ws]
 C.add("5 checks and 5 diffs while 4 writers change member and in links: 0 each time (no lock needed: one statement sees links and closure at the same moment), and writes went on", during == [0] * 5 and count["n"] > 50, "differences %s; %d writes meanwhile" % (during, count["n"]))
-C.refused("the application role cannot run the diff", lambda: w.run(ROOT, "SELECT * FROM core_closure_diff()"), "permission denied")
+C.refused("the application role cannot run the rebuild", lambda: w.run(ROOT, "SELECT core_closure_rebuild()"), "permission denied")
 C.refused("the application role cannot run the check", lambda: w.run(ROOT, "SELECT core_closure_check()"), "permission denied")
-C.refused("the application role cannot run the repair", lambda: w.run(ROOT, "SELECT core_closure_repair()"), "permission denied")
+C.refused("the application role cannot run the repair", lambda: w.run(ROOT, "SELECT core_closure_rebuild()"), "permission denied")
 C.add("end: 0 differences; no node without a lasting change link", diff() == [] and check() == 0 and unruly(su) == 0)
 finish("nesting_repair", C, "upkeep: %d planted faults in two kinds, each named exactly by the diff (with path counts) and fixed by changing exactly the wrong rows; reads never wait" % len(numbers["faults"]), numbers,
        "the core-company fixture plus a diamond and a chain per kind (%d closure rows); faults planted by the stand's superuser; the compare and the repair run by the superuser as the owner would; "

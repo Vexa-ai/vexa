@@ -52,15 +52,20 @@ ex("initialize: the answer carries instructions generated from what the caller m
 ex("tools/list: the generic tools plus the declared tools of setups the caller may see", tok, "tools/list", {},
    show=lambda a: {"tools": [t["name"] for t in a["result"]["tools"]]})
 ex("whoami", tok, "tools/call", {"name": "whoami", "arguments": {}})
-n = content(ex("put_node: create", tok, "tools/call", {"name": "put_node", "arguments": {"body": {"kind": "Note", "title": "via MCP"}}}))["id"]
+# a person who writes a record gets its id and revision back: the write goes by batch, since put_node went with the calls nobody reached
+made = (content(ex("batch: create a record; the answer gives its id and revision", tok, "tools/call",
+                   {"name": "batch", "arguments": {"ops": [{"op": "node", "body": {"kind": "Note", "title": "via MCP"}}]}})) or {}).get("results") or [{}]
+n = made[0].get("id")
+if not n or made[0].get("rev") != 1: bad.append(("batch: create gives back the id and revision 1", 200, made))
 ex("get_node", tok, "tools/call", {"name": "get_node", "arguments": {"id": n}})
-ex("put_node: edit at the revision read", tok, "tools/call", {"name": "put_node", "arguments": {"id": n, "rev": 1, "body": {"kind": "Note", "title": "edited"}}})
+ex("batch: edit at the revision read", tok, "tools/call", {"name": "batch", "arguments": {"ops": [{"op": "edit", "id": n, "rev": 1, "body": {"kind": "Note", "title": "edited"}}]}})
 i = call("POST", "/v1/node", {"body": {"kind": "Item", "title": "first"}}, tok=tok)[1]["id"]       # a neutral node, so its golden names no counted word but its face
 call("PUT", "/v1/node/" + i, {"rev": 1, "body": {"kind": "Item", "title": "second"}}, tok=tok)
 ex("get_node with rev: the body as it was at revision 1", tok, "tools/call", {"name": "get_node", "arguments": {"id": i, "rev": 1}})
-ex("add_fact", tok, "tools/call", {"name": "add_fact", "arguments": {"node": n, "body": {"said": "hi"}, "source": "docs-example"}})
-ex("count", tok, "tools/call", {"name": "count", "arguments": {"node": me, "kind": "see", "dir": "out"}})
-ex("search", tok, "tools/call", {"name": "search", "arguments": {"q": "edited", "lim": 5}})
+ex("batch: a fact on the record", tok, "tools/call", {"name": "batch", "arguments": {"ops": [{"op": "fact", "node": n, "body": {"said": "hi"}, "source": "docs-example"}]}})
+# count went with the calls nobody reached; a caller reads their own record, its links among it, by get_node
+ex("get_node: the caller's own record", tok, "tools/call", {"name": "get_node", "arguments": {"id": me}})
+ex("find by a word (search is find with q)", tok, "tools/call", {"name": "find", "arguments": {"q": "edited"}})
 s = content(ex("batch: a Setup, a declared Tool in it, and the setup landed on the caller (how a tool is made)", tok, "tools/call", {"name": "batch", "arguments": {"ops": [
     {"op": "node", "as": "s", "body": {"kind": "Setup", "name": "Docs setup", "version": 1}},
     {"op": "node", "as": "t", "body": {"kind": "Tool", "name": "new_memo", "description": "Make a memo with a title.",
@@ -72,11 +77,10 @@ s = content(ex("batch: a Setup, a declared Tool in it, and the setup landed on t
 ex("the declared tool now appears in tools/list", tok, "tools/list", {}, show=lambda a: {"declared": [t["name"] for t in a["result"]["tools"] if t["name"] == "new_memo"]})
 ex("call the declared tool: it runs as one batch with the caller's own rights", tok, "tools/call", {"name": "new_memo", "arguments": {"title": "a memo"}})
 ex("a declared tool refuses an undeclared input", tok, "tools/call", {"name": "new_memo", "arguments": {"title": "x", "extra": 1}}, want_error=True)
-ex("put_link with end=true ends a link (MCP only; REST uses DELETE /v1/link)", tok, "tools/call",
-   {"name": "put_link", "arguments": {"src": me, "dst": n, "kind": "see"}})
-ex("…and ends it", tok, "tools/call", {"name": "put_link", "arguments": {"src": me, "dst": n, "kind": "see", "end": True}})
+ex("batch: a link", tok, "tools/call", {"name": "batch", "arguments": {"ops": [{"op": "link", "src": me, "dst": n, "kind": "see"}]}})
+ex("…and its end by unlink", tok, "tools/call", {"name": "batch", "arguments": {"ops": [{"op": "unlink", "src": me, "dst": n, "kind": "see"}]}})
 ex("a refusal comes back as an error result with the core's status", tok, "tools/call", {"name": "get_node", "arguments": {"id": str(uuid.uuid4())}}, want_error=True)
-ex("report_friction", tok, "tools/call", {"name": "report_friction", "arguments": {"what": "docs example", "tried": ["get_node"]}})
+# report_friction went with the friction calls (9638b0ab): no example
 
 # taking a declared tool off the list (schema step 51): ending the Tool, or landing a newer version of its
 # Setup without it. A live GET /mcp stream hears notifications/tools/list_changed for each (recorded as its own example).
@@ -177,7 +181,8 @@ ex("open 12: an entry open: the Entry tool is listed, the Item tools are not", t
 ex("open 13: an Item tool called with an entry open: refused 409, failed on", tok, "tools/call", {"name": "item_mark", "arguments": {"text": "x"}},
    want_error=True, session=sid)
 
-with open(OUT, "w") as f:
+# the page is written where its folder is; a tree without docs/ (the core alone) checks the examples and writes nothing
+with open(OUT if os.path.isdir(os.path.dirname(OUT)) else os.devnull, "w") as f:
     f.write("# MCP examples (generated)\n\nWritten by `core/tests/api/mcp_examples.py` from real answers of a stand at %s/mcp, %s. Do not edit "
             "by hand: rerun the script.\n\n" % (API, time.strftime("%Y-%m-%d %H:%MZ", time.gmtime())))
     for title, m, p, st, ans in rows:

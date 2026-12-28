@@ -1,4 +1,4 @@
-"""The mover for values that become a record of their own (pkg/schema/to_record.py), on the stand-in brain.
+"""The mover for values that become a record of their own (pkg/moves/to_record.py), on the stand-in brain.
 
     python3 installer/pkg/tests/to_record_test.py
 """
@@ -12,9 +12,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import to_link_test                                                      # noqa: E402
-from pkg.schema import ledger, to_record                                 # noqa: E402
-from pkg.schema.records import Late                                      # noqa: E402
-from pkg.schema.to_link import Unfit                                     # noqa: E402
+from pkg.moves import sent as ledger, to_record                                 # noqa: E402
+from pkg.moves.records import Late                                      # noqa: E402
+from pkg.moves.to_link import Unfit                                     # noqa: E402
 from pkg.send import Refused                                             # noqa: E402
 
 PAGE = {"type": "Shop", "field": "website", "make": "Page", "as": "url", "with": {}, "set": {"category": "website"}, "holds": "web",

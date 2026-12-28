@@ -7,9 +7,10 @@ compile, so no release that does it builds. A person's own consent (Meetings' Ag
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from where import PACKAGES                                   # noqa: E402
-from pkg.compiler import compile_package, guard_behaviour     # noqa: E402
-from pkg.disk import from_disk                               # noqa: E402
-from pkg.load import Refused                                 # noqa: E402
+from pkg.release import compile_package     # noqa: E402
+from pkg.words import guard_behaviour
+from pkg.read import from_disk                               # noqa: E402
+from pkg.read import Refused                                 # noqa: E402
 
 failed = 0
 def check(name, ok, *why):
@@ -183,7 +184,7 @@ bad = (SWEEP[0], dict(SWEEP[1], steps=[dict(SWEEP[1]["steps"][1], mapping="@seed
 check("20 a request on the record whose rows another package maps (not followed): refused", unit([bad, FILE]) and "not its package's own" in unit([bad, FILE]), unit([bad, FILE]))
 
 # ── the brain's own packages ─────────────────────────────────────────────────────────────────────────────────────────────
-from pkg.disk import folders                                  # noqa: E402
+from pkg.read import folders                                  # noqa: E402
 bad = [(n, refusal(real, n)) for n in sorted(folders(PACKAGES))]
 bad = [(n, w) for n, w in bad if w]
 check("21 every package in the packages folder compiles under the guard (what CI runs)", not bad, bad)

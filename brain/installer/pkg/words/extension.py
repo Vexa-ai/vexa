@@ -4,7 +4,7 @@ compiled to records of ONE Type the Shell declares (Contribution), so the Shell 
 
 Layers: Core → App (the packages folder, the shared product) → Custom (an organization's own packages, custom/packages) →
 Data; each layer names only layers below it. The App↔Custom seam is the extension points: Custom extends App,
-and App never names Custom (seam rule S3). So the contributor addresses the target (it imports the target's Entry or Type and
+and App never names Custom. So the contributor addresses the target (it imports the target's Entry or Type and
 uses its package); the target never names the contributor. Nothing here changes the core: a contribution is a record like
 ViewWords, written by the install alone.
 
@@ -56,12 +56,12 @@ import json
 import re
 
 from pkg.read import Refused, assigned_name, body_lines, is_docstring, literal
-from .names import hyphenated, layer_of_package, setup_key, setup_version, uses_closure
+from .names import hyphenated, layer_of_package, setup_key, uses_closure
 from .contract import misfit
 from .page import catalog_provider, read_finder, type_finder, views_by_type
 from . import catalog
 from .screen import home_where_problem
-from .part import add, seed
+from .part import SEEN_BY_ALL, add, add_to_setup, seed
 from .type import type_body
 from .view import _page_expr, projection
 
@@ -80,7 +80,7 @@ def joined_ok(jn):
                         and isinstance(c.get("unless", {}), dict) for c in jn["columns"]))
 
 
-# An extension point: what a package adds to another package's list or page (Custom extends App; App never names Custom: S3,
+# An extension point: what a package adds to another package's list or page (Custom extends App; App never names Custom,
 # each layer names only layers below it), addressed from the contributor, so the target never names it. Columns adds joined columns to an Entry's list; PagePart adds titled sections to a Type's record page. Both compile to
 # one record of the Shell's Contribution Type (contributions_of); here only their shape is read.
 def read_columns_class(classdef, word, package, where):
@@ -368,11 +368,9 @@ def add_contributions(packages, package, parts):
         if unknown:
             raise Refused("%s: the Shell's %s has no field %s" % (where, KIND, ", ".join(unknown)))
         key = "contribution:%s/%s" % (package.dir, hyphenated(name))
-        add(parts, "contributions/%s.json" % hyphenated(name), body, seed(key, ORDER, inside=["@seed:" + setup_key(package)]))
+        add(parts, "contributions/%s.json" % hyphenated(name), body, seed(key, ORDER, inside=["@seed:" + setup_key(package)], see=SEEN_BY_ALL))
         keys.append(key)
-    if "setup.json" not in parts:                        # filed in the Setup: a package with nothing else still gets one
-        setup = {"kind": "Setup", "name": package.line["name"], "version": setup_version(package)}
-        add(parts, "setup.json", setup, seed(setup_key(package), 35))
+    add_to_setup(parts, package)                         # filed in the Setup: a package with nothing else still gets one
     return sorted(keys)
 
 

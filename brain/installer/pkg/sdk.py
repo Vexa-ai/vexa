@@ -198,7 +198,7 @@ def now(days=None, minutes=None):
 def field(name):
     """A field of the record a Tool's do.edit changes, read at the revision the edit writes over: field("text") is
     {"$field": "text"}, null when the record has none. Only inside that edit's set, expect or check, alone or as an arg of an op tree
-    ({"op": "replace", "args": [field("text"), arg.old, arg.new]}: the automations' ops, core/api/language/ops). One
+    ({"op": "replace", "args": [field("text"), arg.old, arg.new]}: the automations' ops, core/api/language). One
     top-level name: no path, no link, no other record. Read by pkg/words/tool.py."""
 
 

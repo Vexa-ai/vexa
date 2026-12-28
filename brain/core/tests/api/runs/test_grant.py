@@ -14,10 +14,10 @@ from core.api.connections import broker
 from core.api.connections import grants
 from core.api.language import check as language_check
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.runs import loading
 from core.api.runs import outcomes
-from core.api.runs import steps
+from core.api.runs import step_kinds
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in, library
 import copy, json, os, sys, types
@@ -66,7 +66,7 @@ class Cur:
 def _act(caller, ops, cause=None, pre=None):
     if pre: PRES.append(caller); pre(Cur())
     WRITES.append((caller, ops))
-steps.act = _act
+step_kinds.act = _act
 w = object.__new__(worker.Worker); w.op = OP
 
 GROUP = keys.key_id(PERSON, "account-group:" + PERSON)

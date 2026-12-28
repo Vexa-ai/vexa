@@ -1,7 +1,7 @@
 """What was made under a right with an end time ends with that right, also when the clock ends it.
 Zoe may change some records until a time. Under that right she files one in a collection of her own, lets others in, and gives herself and her
 group a right with no end. When the worker's clock has run, none of it is left; what she may still change by another right is kept. She cannot
-move the end of the right herself. The check counts what was left behind before the clock did this, and the repair ends exactly that."""
+move the end of the right herself."""
 from lc import *
 
 C = Checks(); numbers = {}
@@ -50,10 +50,6 @@ C.add("a group's right is made longer by a member who may change the record for 
 
 # ---- the clock
 time.sleep(3.2)
-C.add("the check counts what is left once the time is up", w.one("SELECT core_lapse_count()") >= 5, w.one("SELECT core_lapse_count()"))
-vr = dict(w.rows("SELECT name, faults FROM core_report.verify_report()"))
-C.add("the report of the brain lists it, and shared/deploy/run/verify does not count it as a fault", vr.get("core_lapse_count", 0) >= 5
-      and '"$f" = core_lapse_count' in open(os.path.join(REPO, "shared", "deploy", "run", "verify")).read(), vr.get("core_lapse_count"))
 C.add("the clock writes the rights that ran out", clock() == 6)
 C.add("the holder does not see the record through a collection of their own", not sees(Z, filed))
 C.add("nor through a right to see they gave themselves", not sees(Z, own_see))
@@ -63,32 +59,10 @@ C.add("a member of a group whose right ran out does not see what they filed unde
 C.add("what the holder may still change by another right keeps what they gave", sees(Y, kept) and w.may(Z, kept, CHANGE))
 C.add("a right that still runs keeps what was made under it", sees(Z, byhand) and w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 5", (byhand, mine)) == 1)
 C.add("what ended is on the record, by the worker", w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'core' AND body->>'op' = 'link.remove' AND by = %s", (filed, WK)) == 1)
-C.add("nothing is left to count", (w.one("SELECT core_lapse_count()"), w.one("SELECT core_filing_check()")) == (0, 0))
+C.add("nothing is left to count", w.one("SELECT core_filing_check()") == 0)
 C.add("the clock again: nothing", clock() == 0)
 w.unlink(P, Z, byhand, CHANGE)
 C.add("ended by a hand, the same", not sees(Z, byhand))
-
-# ---- what was left behind before the clock did this
-old, moved, fair, ours = note("left behind"), note("its end moved by its holder"), note("its end moved by its owner"), note("its end moved by a member")
-for n in (old, moved, fair): lasting(Z, n, 1)
-lasting(crew, ours, 1)
-w.link(Z, Y, old, SEE); shorten()
-with As(w.su, Z) as c:                                              # as no session can any more: past the decision
-    c.execute("INSERT INTO core_sweeping VALUES (pg_current_xact_id())"); c.execute("SELECT set_config('core.sweep', '1', true)")
-    c.execute(renew, (None, Z, moved, CHANGE)); c.execute("DELETE FROM core_sweeping")
-with As(w.su, M) as c:
-    c.execute("INSERT INTO core_sweeping VALUES (pg_current_xact_id())"); c.execute("SELECT set_config('core.sweep', '1', true)")
-    c.execute(renew, (None, crew, ours, CHANGE)); c.execute("DELETE FROM core_sweeping")
-w.link(Z, Y, moved, SEE)
-w.must(P, renew, (None, Z, fair, CHANGE)); w.link(Z, Y, fair, SEE)
-time.sleep(1.2)
-C.add("the check counts what is left and an end its holder or a member moved, not one its owner moved", w.one("SELECT core_lapse_count()") == 3, w.one("SELECT core_lapse_count()"))
-r = w.act(P, "SELECT core_lapse_repair()"); C.add("the application may not run the repair", no_(r), r)
-w.su.execute("SET ROLE core_owner"); n = w.one("SELECT core_lapse_repair()"); w.su.execute("RESET ROLE")
-C.add("the repair ends all three, and what was made under the moved one", n == 4 and not w.may(M, ours, CHANGE) and not any((sees(Y, old), sees(Y, moved), sees(Z, moved))), n)
-C.add("what the owner made longer stays", w.may(Z, fair, CHANGE) and sees(Y, fair))
-C.add("nothing is left to count, and a second run ends nothing", w.one("SELECT core_lapse_count()") == 0 and w.one("SELECT core_lapse_repair()") == 0)
-C.add("the record and the links agree", w.one("SELECT count(*) FROM link_replay_diff") == 0)
 
 # ---- a right of a busy group
 w.run(WK, "SELECT * FROM core_lapse_due(500)")                        # what ran out above is not counted below

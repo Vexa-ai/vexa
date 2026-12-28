@@ -1,5 +1,5 @@
 """The operator cannot erase themselves.
-core_erase_self refuses a caller who is core_operator() (core/sql/records/erase.sql), so "all" keeps a live operator. Here the operator tries,
+core_erase_self refuses a caller who is core_operator() (core/sql/erase/erase.sql), so "all" keeps a live operator. Here the operator tries,
 with the operator's group and records about another person in place: an operator must remain, and those records must survive."""
 from lc import *
 

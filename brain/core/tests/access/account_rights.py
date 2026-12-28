@@ -24,13 +24,15 @@ def account(person, keys, rights):
         with As(w.app, person) as x:                                    # the node and its rights in one transaction
             n = str(x.execute("SELECT id FROM core_node_space_key(%s, %s, '{\"kind\":\"Collection\"}')", (g, k)).fetchone()[0])
             for grp, kind in rights: x.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (grp, n, kind))
+        su.execute("INSERT INTO core_declared_node VALUES (%s)", (n,))   # the mark sign-in sets (core_account_mark): only such a node takes rights
         out[k] = n
     return g, out
 gP, nP = account(P, ["items", "notes"], [(GA, CHANGE)])                 # made under the old declaration: a:group change only
 gQ, nQ = account(Q, ["items"], [(GA, CHANGE)])
-ENT = [{"key": "items", "rights": [{"group": "a:group", "kind": "change"}, {"group": "b:group", "kind": "change"}]},
-       {"key": "notes", "rights": [{"group": "b:group", "kind": "see"}]},
-       {"key": "absent", "rights": [{"group": "b:group", "kind": "change"}]}]
+# a declared right names its Group by id (sign-in reads the setting's ids)
+ENT = [{"key": "items", "rights": [{"group": GA, "kind": "change"}, {"group": GB, "kind": "change"}]},
+       {"key": "notes", "rights": [{"group": GB, "kind": "see"}]},
+       {"key": "absent", "rights": [{"group": GB, "kind": "change"}]}]
 def has(src, dst, kind): return su.execute("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = %s", (src, dst, kind)).fetchone()[0] == 1
 C.add("setup: the account nodes hold the old rights only", has(GA, nP["items"], CHANGE) and not has(GB, nP["items"], CHANGE) and not has(GB, nP["notes"], SEE))
 ids = sorted(str(r[0]) for r in run(OP, "SELECT core_identities()"))
@@ -51,7 +53,7 @@ C.add("a node that is not an identity: 0", one(OP, "SELECT core_account_rights(%
 w.unlink(P, GB, nP["notes"], SEE) if False else None
 C.add("a right it did not give stays, declared or not (a:group change on P's items)", has(GA, nP["items"], CHANGE))
 C.refused("more than 8 entries are refused", lambda: run(OP, "SELECT core_account_rights(%s, %s::jsonb)", (P, json.dumps([ENT[0]] * 9))), "at most 8")
-bad = [{"key": "items", "rights": [{"group": "a:group", "kind": "member"}, {"group": 7, "kind": "see"}]}, {"key": 5, "rights": []}]
+bad = [{"key": "items", "rights": [{"group": GA, "kind": "member"}, {"group": 7, "kind": "see"}]}, {"key": 5, "rights": []}]
 C.add("a malformed right or entry is skipped (0)", one(OP, "SELECT core_account_rights(%s, %s::jsonb)", (P, json.dumps(bad))) == 0)
 caller = one(OP, "SELECT core_account_rights(%s, %s::jsonb), current_setting('core.caller')", (P, "[]"))
 with As(w.app, OP) as x: x.execute("SELECT core_account_rights(%s, %s::jsonb)", (P, json.dumps(ENT))); back = x.execute("SELECT current_setting('core.caller')").fetchone()[0]

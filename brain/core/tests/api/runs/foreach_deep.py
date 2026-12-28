@@ -10,9 +10,9 @@ import sys
 BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 sys.path.insert(0, BRAIN)
 
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.request import postgres
 from core.api.runs import loading
 from core.api.runs import worker
@@ -20,6 +20,7 @@ from core.tests.api import stand_in   # noqa: F401  hands each folder what it as
 import json, types
 from psycopg_pool import ConnectionPool
 from lib import *
+import harness   # its dsn reaches the copy fresh_db made under the runner
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 J = json.dumps
 
@@ -28,9 +29,9 @@ su, app = fresh_db(DB); w = World(DB, su, app); C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
 OP = w.person(9701, "operator"); su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
 WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]
-w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_repair()")
+w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_ensure()")
 R = w.person(9702, "run as")
-postgres.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
+postgres.pool = ConnectionPool(harness.dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
 keys.OPERATOR = OP
 LIMITS = {"list_nodes": 100, "find_scan": 1000, "find_sort_nodes": 5000, "grants_read": 1000, "get_bytes": 16777216, "tool_get_bytes": 40000}
 budget.limit = lambda name: LIMITS[name]

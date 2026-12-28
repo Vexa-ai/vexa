@@ -1,9 +1,11 @@
 """The doors to any queue of records, and the guard a run passes before it begins (the runs themselves: rows.py)."""
 
+import datetime
 import json
+
 import psycopg
 
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.language import check
 from core.api.language import forms
 from core.api.records import nodes as records_nodes
@@ -15,7 +17,7 @@ from core.api.request import transaction
 from core.api.runs import chain as runs_chain
 from core.api.runs import loading
 from core.api.runs import state as runs_state
-from core.api.runs import steps as runs_steps
+from core.api.runs import step_kinds as runs_steps
 
 def claim(caller, a, rid=None, dry=False):
     """The queue's next item, held by a lease of `seconds`. in_order: never an item while an earlier one of the same order key is open, so
@@ -43,6 +45,16 @@ def done(caller, a, rid=None, dry=False):
     try: return requests.once(caller, fin, rid, dry, a)
     except psycopg.Error as e: raise errors.db_fail(e, caller, [item]) from e
 
+
+
+def _before(a, b):
+    """whether time a came before time b, each a datetime or an ISO text in any of its spellings; False when either is no time"""
+    def when(x):
+        if isinstance(x, datetime.datetime): return x.timestamp()
+        try: return datetime.datetime.fromisoformat(str(x).replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError): return None
+    t, u = when(a), when(b)
+    return t is not None and u is not None and t < u
 
 class Claiming:
 
@@ -83,12 +95,10 @@ class Claiming:
         a = records_nodes.node_or_none(s.op, aid)
         if not a: return None, "the automation is not readable"
         if a.get("ended"): return None, loading.ENDED   # ended since the last load(): still in s.autos
-        # a process that does not lead reads no changes, so its list may be old: what is installed is read for each run
-        if runs_state.EVERYWHERE and not loading.installed(s.op, s.coll, a): return None, loading.UNINSTALLED
         return a, None
 
     def guard(s, it, ib):
-        if not it or not (it.get("by") == s.wid or (it.get("by") == s.op and str(it.get("at")) < str(s.since))):
+        if not it or not (it.get("by") == s.wid or (it.get("by") == s.op and _before(it.get("at"), s.since))):
             # the operator's items count only from before the worker's own identity was made
             return "the work item was not written by the worker"
         aid = str(ib.get("automation"))
@@ -112,8 +122,8 @@ class Claiming:
         d = ib.get("depth")
         if not forms.is_int(d) or d < 1: return "the item's depth %s is not a whole number of at least 1" % d
         ceils = {} if hand else loading.CEILS
-        e, why = bounds.effective(records_nodes.body_of(a), loading.LIMS, ceils)
-        why = why or bounds.within(records_nodes.body_of(a), loading.LIMS, ceils)
+        e, why = automation_limits.effective(records_nodes.body_of(a), loading.LIMS, ceils)
+        why = why or automation_limits.within(records_nodes.body_of(a), loading.LIMS, ceils)
         if why: return "limits: %s" % why
         s.eff[aid] = e; context.LOCAL.eff = e   # run() takes this thread's limits, not another revision's
         if sealed:

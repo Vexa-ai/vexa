@@ -225,7 +225,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/signed.sql",
    "x-writer": "core_confirm_record"
   },
   "consent_used": {
@@ -283,7 +283,6 @@
      },
      "required": [
       "op",
-      "lease",
       "result"
      ],
      "type": "object"
@@ -310,22 +309,27 @@
        "items": {
         "additionalProperties": false,
         "properties": {
-         "at": {
+         "count": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "first": {
           "type": "string"
          },
-         "by": {
-          "$ref": "#/$defs/uuid"
-         },
          "kind": {},
+         "last": {
+          "type": "string"
+         },
          "op": {
           "type": "string"
          }
         },
         "required": [
-         "by",
          "op",
          "kind",
-         "at"
+         "count",
+         "first",
+         "last"
         ],
         "type": "object"
        },
@@ -372,7 +376,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/erase.sql",
+   "x-sql": "erase/erase.sql",
    "x-writer": "core_erase_self"
   },
   "erase_stop": {
@@ -402,7 +406,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/erase.sql",
+   "x-sql": "erase/erase.sql",
    "x-writer": "core_erase_stop"
   },
   "erase_tombstone": {
@@ -436,7 +440,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/erase.sql",
+   "x-sql": "erase/erase.sql",
    "x-writer": "core_erase_self"
   },
   "erase_use": {
@@ -473,7 +477,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/erase.sql",
+   "x-sql": "erase/erase.sql",
    "x-writer": "core_erase_self"
   },
   "erased": {
@@ -509,7 +513,7 @@
    ],
    "type": "object",
    "x-called-by": "core_erase_self",
-   "x-sql": "records/erase.sql",
+   "x-sql": "erase/erase.sql",
    "x-writer": "core_erased_rec"
   },
   "key_alias": {
@@ -583,8 +587,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "packages/kinds.sql",
-   "x-writer": "b2_land_at"
+   "x-history": "written by core_land_at until the finished core (whole-6), where a Gate's limit is the meter's row on its scope now; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "lapse_mark": {
    "additionalProperties": false,
@@ -619,8 +622,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/ends.sql",
-   "x-writer": "core_lapse_due"
+   "x-history": "written by core_lapse_due until the finished core (whole-6), where a lapse is the right's end in right_end now; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "lease": {
    "additionalProperties": false,
@@ -657,8 +659,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "work/queue.sql",
-   "x-writer": "core_claim_next"
+   "x-history": "written by core_claim_next until the finished core (whole-6), where a claim is a row of run now; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "lease_released": {
    "additionalProperties": false,
@@ -699,8 +700,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "work/queue.sql",
-   "x-writer": "core_release"
+   "x-history": "written by core_release until the finished core (whole-6), where a release is a row of run now; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "link_add": {
    "additionalProperties": false,
@@ -732,6 +732,9 @@
       },
       "until": {
        "type": "string"
+      },
+      "via": {
+       "$ref": "#/$defs/uuid"
       }
      },
      "required": [
@@ -751,7 +754,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/record-facts.sql",
    "x-writer": "link_rec"
   },
   "link_lapse": {
@@ -848,7 +851,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/record-facts.sql",
    "x-writer": "link_rec"
   },
   "link_until": {
@@ -897,7 +900,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/record-facts.sql",
    "x-writer": "link_rec"
   },
   "node_create": {
@@ -940,7 +943,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/record-facts.sql",
    "x-writer": "node_rec"
   },
   "node_edit": {
@@ -955,9 +958,6 @@
       "op": {
        "const": "node.edit"
       },
-      "prev": {
-       "type": "string"
-      },
       "rev": {
        "minimum": 1,
        "type": "integer"
@@ -965,8 +965,7 @@
      },
      "required": [
       "op",
-      "rev",
-      "prev"
+      "rev"
      ],
      "type": "object"
     },
@@ -979,7 +978,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/record-facts.sql",
    "x-writer": "node_rec"
   },
   "node_end": {
@@ -1227,7 +1226,7 @@
    ],
    "type": "object",
    "x-called-by": "core_release_do",
-   "x-sql": "packages/release.sql",
+   "x-sql": "packages/release/write.sql",
    "x-writer": "core_release_say"
   },
   "release_installed": {
@@ -1269,7 +1268,7 @@
    ],
    "type": "object",
    "x-called-by": "core_release_do",
-   "x-sql": "packages/release.sql",
+   "x-sql": "packages/release/write.sql",
    "x-writer": "core_release_say"
   },
   "release_marked": {
@@ -1317,7 +1316,7 @@
    ],
    "type": "object",
    "x-called-by": "core_release_do",
-   "x-sql": "packages/release.sql",
+   "x-sql": "packages/release/write.sql",
    "x-writer": "core_release_say"
   },
   "release_retired": {
@@ -1358,7 +1357,7 @@
    ],
    "type": "object",
    "x-called-by": "core_release_do",
-   "x-sql": "packages/release.sql",
+   "x-sql": "packages/release/write.sql",
    "x-writer": "core_release_say"
   },
   "shape_warn": {
@@ -1464,7 +1463,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
+   "x-sql": "records/signed.sql",
    "x-writer": "core_sign_record"
   },
   "uuid": {

@@ -29,14 +29,10 @@ def keyed_creates(packages, package, body, where):
         if step.get("action") != "create":
             continue
         kind = (step.get("body") or {}).get("kind")
-        try:
-            found = packages.find(package, kind) if isinstance(kind, str) else None
-        except Refused:
-            found = None
+        found = packages.seek(package, kind) if isinstance(kind, str) else None
         if not found or found.what != "type":
             continue
         type_ = type_body(packages, found.spec, found.package)
-        type_.pop("_flow", None)
         if "key" not in type_:
             continue
         field, prefix = type_["key"]["field"], type_["key"]["prefix"]
@@ -51,7 +47,7 @@ def keyed_creates(packages, package, body, where):
 
 
 def check_condition_lists(package):
-    """every condition list the package's Entries and Tools put before the core, held to the core's MAX_CONDITIONS at build time (pkg.load);
+    """every condition list the package's Entries and Tools put before the core, held to the core's MAX_CONDITIONS at build time (read/limits.py);
     an Automation's when, its for_each's and its steps' are held in automation_body. An Entry's view.hide and view.upcoming among
     each become one all-list of a ne per value (Shell host.js ofType); its filters, one condition per field a person narrows by."""
     for class_name, entry in package.entries.items():

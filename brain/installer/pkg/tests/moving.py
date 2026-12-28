@@ -1,12 +1,12 @@
-"""The command that moves old values (python3 -m pkg.schema moves), given on a stand-in brain, for the tests beside this file."""
+"""The command that moves old values (python3 -m pkg.moves moves), given on a stand-in brain, for the tests beside this file."""
 import contextlib
 import io
 import json
 import os
 from unittest import mock
 
-from pkg.schema import moves, to_fact, to_field, to_link, to_record
-from pkg.schema.__main__ import main
+from pkg.moves import moves, to_fact, to_field, to_link, to_record
+from pkg.moves.__main__ import main
 
 
 def plan_file(path, type, steps, stays=None):

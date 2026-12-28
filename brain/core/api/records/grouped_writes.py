@@ -11,20 +11,20 @@ flight are taken together into the next transaction:
   * every caller gets its reply only after COMMIT returned (so with synchronous_commit on, only after the flush). If COMMIT fails,
     every caller in that batch gets an error and none is acknowledged.
   * a node with no transaction in flight starts one at once (a batch of 1: no added wait); different nodes never wait on each other.
-Off switch: GATE_BATCH=0 (every write takes the plain write() path). No rule lives here.
+No rule lives here.
 """
 
-import os
 import psycopg
 import threading
 
-from core.api.records import above
+from core.api.records import needs_above
 from core.api.records import operations
 from core.api.request import errors
 from core.api.request import transaction
 
-ON = os.environ.get("GATE_BATCH", "1") != "0"
-MAX = int(os.environ.get("GATE_BATCH_MAX", "64"))
+MAX = 64                # usage facts written in one transaction
+WAIT_S = 30.0           # a waiting write still in the queue after this is taken out and answered 503
+WAIT_MAX = 8 * MAX      # writes waiting on one record; one more is answered 503 at once instead of holding a thread
 
 _lock = threading.Lock()
 _queues: dict = {}              # node -> list of pending _Item; present while a leader for that node is running
@@ -38,7 +38,7 @@ class _Item:
 
 def wants(ops, pre):
     """batch only a single usage fact with no pre-check: everything else is the plain write() path"""
-    if not ON or pre is not None or len(ops) != 1: return False
+    if pre is not None or len(ops) != 1: return False
     a = ops[0]
     return a.get("op") == "fact" and isinstance(a.get("body"), dict) and "meter" in a["body"] and "use" in a["body"] \
         and isinstance(a.get("node"), str) and not a["node"].startswith("$")
@@ -50,11 +50,16 @@ def submit(caller, op):
     it = _Item(caller, op)
     with _lock:
         q = _queues.get(node)
+        if q is not None and len(q) >= WAIT_MAX: raise errors.Fail(503, "busy, retry")   # this record has enough waiting already
         if q is not None: q.append(it); lead = False          # a transaction for this node is in flight: join the next one
         else: _queues[node] = [it]; lead = True
     while True:
         if lead: _lead(node, it)
-        it.done.wait()
+        if not it.done.wait(WAIT_S):
+            with _lock:
+                q = _queues.get(node)
+                if q is not None and it in q: q.remove(it); raise errors.Fail(503, "busy, retry")   # never run: nothing written
+            it.done.wait()                                                    # already in a running batch: its answer comes
         if not it.lead: break
         it.lead = False; it.done.clear(); lead = True                         # handed the node: run the next batch (this item is in it)
     if it.error is not None:

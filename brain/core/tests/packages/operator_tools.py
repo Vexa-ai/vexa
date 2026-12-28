@@ -1,9 +1,8 @@
-"""Which landed tools count as the operator's (core/sql/packages/tools.sql): core_landed_tools's `tv` is "a member of
-the operator's group wrote this revision", as core_declared's. Acts run as core_app with core.caller set, inspections as the superuser.
-  1 an ordinary caller is offered a tool the operator landed on "all", and it counts as the operator's; core_declared alone gives
-    that caller no landing (it may not see "all"), which is why this function decides;
-  2 a tool an ordinary person, or an agent's own identity, wrote never counts, wherever it landed and whoever asks: nor by a hand-set
-    core_vouched mark, nor under the same name, nor written by a holder of change on the operator's group who is no member;
+"""Which landed tools count as the operator's (core/sql/packages/tools.sql): core_tools_offered's `tv` is "a member of
+the operator's group wrote this revision". Acts run as core_app with core.caller set, inspections as the superuser.
+  1 an ordinary caller is offered a tool the operator landed on "all", and it counts as the operator's;
+  2 a tool an ordinary person, or an agent's own identity, wrote never counts, wherever it landed and whoever asks: nor under the same
+    name, nor written by a holder of change on the operator's group who is no member;
   3 a tool of the operator's that someone else edits stops counting at that edit, and counts again when the operator writes it again;
   4 a writer who leaves the operator's group takes the standing of the tools they wrote along;
   5 under an automation's cause no tool counts, whoever the caller is."""
@@ -28,21 +27,16 @@ def setup(who, name, *tools, version=1):
     for t in ids: w.link(who, t, s, IN)
     return s, ids
 def rows(who, cause=None):
-    """tool id -> tv, as mcp.declared reads core_landed_tools"""
+    """tool id -> tv, as mcp.declared reads core_tools_offered"""
     with As(w.app, who) as c:
         if cause: c.execute("SELECT set_config('core.cause', %s, true)", (J(cause),))
-        return {str(r[0]): r[1] for r in c.execute("SELECT tid, tv FROM core_landed_tools()").fetchall()}
-def declared(who):
-    with As(w.app, who) as c:
-        return {str(r[0]): (r[1], r[2]) for r in c.execute("SELECT tid, tv, landed_seq FROM core_declared(%s::uuid)",
-                                                          ("00000000-0000-0000-0000-0000000000ff",)).fetchall()}
+        return {str(r[0]): r[1] for r in c.execute("SELECT tid, tv FROM core_tools_offered()").fetchall()}
 
 
 # 1
 S, (T,) = setup(OP, "base", "do_it")
 for n in (S, T): w.link(OP, ALL, n, SEE)
 w.link(OP, ALL, S, 110)
-C.add("1 core_declared gives an ordinary caller no landing of it (landed_seq null): \"all\" is not theirs to see", declared(A).get(T, (None, None))[1] is None, declared(A))
 C.add("1 ana and ben are offered the operator's tool and it counts as the operator's", rows(A).get(T) is True and rows(B).get(T) is True, (rows(A), rows(B)))
 C.add("1 so it is for the operator", rows(OP).get(T) is True, rows(OP))
 
@@ -51,11 +45,9 @@ SA, (TA,) = setup(A, "mine", "ana_tool"); w.link(A, A, SA, 110)
 C.add("2 ana's own tool, landed on ana: offered, not the operator's", rows(A).get(TA) is False, rows(A))
 TEAM = mk(A, {"kind": "Group", "name": "team"}); w.join(A, B, TEAM)
 SG, (TG, TSAME) = setup(A, "team", "team_tool", "do_it"); w.link(A, TEAM, SG, 110)
+for n in (SG, TG, TSAME): w.link(A, TEAM, n, SEE)   # a tool is offered only to whom may see it and its setup
 C.add("2 ana's tools landed on ben's group, one under the operator's tool's name: offered to ben, neither the operator's",
       rows(B).get(TG) is False and rows(B).get(TSAME) is False and rows(B).get(T) is True, rows(B))
-su.execute("INSERT INTO core_vouched (node, rev) SELECT id, rev FROM node WHERE id = %s", (TG,))
-C.add("2 the core_vouched mark set by hand changes nothing (the mark is there, the tool does not count)",
-      w.one("SELECT core_vouched_now(%s)", (TG,)) is True and rows(B).get(TG) is False, rows(B))
 SX, (TX,) = setup(AGENT, "agents", "agent_tool"); w.link(AGENT, A, SX, SEE); w.link(AGENT, A, TX, SEE); w.link(A, A, SX, 110)
 C.add("2 a tool an agent's own identity wrote: offered to ana, not the operator's", rows(A).get(TX) is False, rows(A))
 w.link(OP, H, G, CHANGE)
@@ -84,7 +76,7 @@ for who, n in ((A, "ana"), (OP, "the operator")):
     r = rows(who, cause={"automation": T})
     C.add("5 under an automation's cause no tool counts as the operator's, asked as %s" % n, T in r and not any(r.values()), r)
 
-# every row agrees with core_declared's rule and with core_operator_member of the writer
+# every row agrees with core_operator_member of the writer
 for who in (A, B, OP, H):
     r = rows(who)
     C.add("tv is core_operator_member(writer) on each row offered to %s" % who[:8],

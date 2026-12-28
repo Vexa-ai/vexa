@@ -14,10 +14,12 @@ guard contract | fast | core | python3 shared/contracts/guard.v1/validate.py --t
     a door id of shared/contracts/guard.v1 is not one brain-api serves, or default.json or a golden does not get its verdict (shared/contracts/guard.v1/validate.py --tables)
 contract code | fast | - | shared/checks/gates/contractcode
     sql.v1 or record.v1 differs from core/sql and schema.seal.json (shared/checks/gates/contractcode)
+names | fast | - | shared/checks/gates/attrs
+    code or a test of core or the installer reads `module.name` where that module has no such name (shared/checks/gates/attrs)
 
 # the core's process, with stand-ins for the database and the broker
 op tree | fast | core | python3 core/tests/api/language/test_value_op_tree.py
-    an op, the nesting, the always-on guard (64 nodes, 8 deep) or an existing value form written as ops disagrees (core/api/language/ops)
+    an op, the nesting, the always-on guard (64 nodes, 8 deep) or an existing value form written as ops disagrees (core/api/language)
 when op tree | fast | core | python3 core/tests/api/language/test_when_op_tree.py
     an op-tree condition disagrees with the comparison it stands for, the guard, or a path reader (core/api/language/when.py)
 one clock | fast | core | python3 core/tests/api/language/test_one_clock.py
@@ -54,8 +56,8 @@ pkgkeys | fast | - | shared/checks/gates/pkgkeys
     the core reads a fixed key a package may write
 
 # a throwaway PostgreSQL 17
-core suite | full | core docker | shared/checks/core_suite.sh
-    a test of core/tests that needs a database (core/tests/runner/tests names them) failed on a fresh one, or one listed in shared/checks/settings/red.json passed
+core suite | full | core docker | core/tests/run --json results/check.json
+    a test of core/tests that needs a database failed, was killed at 30 s or did not run within 180 s (core/tests/run)
 
 # the image
 image starts | release | docker | shared/deploy/proofs/imagecheck.sh

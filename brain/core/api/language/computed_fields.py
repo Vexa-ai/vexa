@@ -2,7 +2,7 @@
 An edit step of a declared Tool (shared/contracts/toolstep.v1) may compute what it writes and what it checks from the record it edits:
 
   * a computed value is an op tree, {"op": <name>, "args": [...]}, with the op set, the node and depth guard and the cost limit at run
-    time of an automation's value (language/ops), or a field leaf {"$field": "<name>"};
+    time of an automation's value (language), or a field leaf {"$field": "<name>"};
   * {"$field": "<name>"} reads one top-level field of the EDIT TARGET's own body: the record the step edits, at the revision the edit
     names, read in the edit's own transaction (records/operations.py op_edit) before any entry of the edit applies. A field the body
     lacks reads null. Only a plain field name: no dotted path, no link, no other record, no hop;
@@ -27,9 +27,9 @@ import json
 import re
 
 from core.api.language import forms
-from core.api.language.ops import bounds
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import op_size
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import paths
 
 FIELD = "$field"
@@ -77,7 +77,7 @@ def is_computed(x): return shape.is_op(x) or is_field(x)
 
 def step_problems(number, step):
     """what step <number> may not say about computed values ([] when nothing): $field only in an edit's computed places, each one
-    a plain field name; each tree within the op set, its arities and its guard (language/ops/core.py check), with no get; a check entry
+    a plain field name; each tree within the op set, its arities and its guard (language/ops.py check), with no get; a check entry
     is {check: <computed>, say?: <1 to 200 characters>}"""
     out, say = [], lambda why: out.append("step %d: %s" % (number, why))
     places = list(_places(step)) if step.get("op") == "edit" else []
@@ -111,7 +111,7 @@ def tree_problem(x, what):
 
 def _op_names(x, d):
     """the op names in a tree, down to one past the guard's depth (deeper is the checker's to refuse)"""
-    if not (shape.is_op(x) and isinstance(x["args"], list)) or d > bounds.DEPTH: return set()
+    if not (shape.is_op(x) and isinstance(x["args"], list)) or d > op_size.DEPTH: return set()
     return {x["op"]}.union(*(_op_names(a, d + 1) for a in x["args"]))
 
 

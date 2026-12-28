@@ -8,9 +8,9 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from where import PACKAGES                                   # noqa: E402
 from fake import FakeBrain, Refused409                       # noqa: E402
-from pkg.compiler import compile_package                     # noqa: E402
-from pkg.disk import from_disk                               # noqa: E402
-from pkg.tools import checked_set                            # noqa: E402
+from pkg.release import compile_package                     # noqa: E402
+from pkg.read import from_disk                               # noqa: E402
+from pkg.words.tool import checked_set                            # noqa: E402
 
 failed = 0
 def check(name, ok, *why):

@@ -103,14 +103,27 @@ def input_key_text(tool_id, read):
     return "tool:%s:%s" % (tool_id, hashlib.sha256(text.encode("utf-8")).hexdigest())
 
 
-def field_value(me, node_id, path):
-    """(visible, found, value): the field at <path> (dotted) of the record node_id, read as the caller; visible False when the caller
-    may not see it (or there is none), found False when the record has no such field"""
+def _body(me, node_id):
+    """the body of node_id as the caller reads it: None when the caller may not see it (or there is none), {} when it is no JSON object"""
     with transaction.tx(me) as c:
         got = c.execute(session.OPEN_NODE, (node_id,)).fetchone()
     if not got:
+        return None
+    if not isinstance(got[2], str):
+        return got[2] if isinstance(got[2], dict) else {}
+    try:
+        body = json.loads(got[2]) if got[2].lstrip().startswith("{") else {}
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def field_value(me, node_id, path):
+    """(visible, found, value): the field at <path> (dotted) of the record node_id, read as the caller; visible False when the caller
+    may not see it (or there is none), found False when the record has no such field"""
+    value = _body(me, node_id)
+    if value is None:
         return False, False, None
-    value = json.loads(got[2]) if isinstance(got[2], str) else got[2]
     for name in path.split("."):
         if not (isinstance(value, dict) and name in value):
             return True, False, None
@@ -120,12 +133,7 @@ def field_value(me, node_id, path):
 
 def field_of(me, node_id, field):
     """the id one field of a record names, as the caller reads it, or None (no such field, not an id, or a record it may not see)"""
-    with transaction.tx(me) as c:
-        found = c.execute(session.OPEN_NODE, (node_id,)).fetchone()
-    if not found:
-        return None
-    body = json.loads(found[2]) if isinstance(found[2], str) and found[2].startswith("{") else {}
-    value = body.get(field) if isinstance(body, dict) else None
+    value = (_body(me, node_id) or {}).get(field)
     try:
         return str(transaction.U(value, field)) if isinstance(value, str) else None
     except errors.Fail:

@@ -19,7 +19,7 @@ It has three depths. Each runs the one before it too.
 | Command | What it adds | Needs |
 |---|---|---|
 | `check` | the seal, the contracts, the unit tests, the chart, the gates | the packages of `core/api/requirements.txt` and `settings/quality.txt`, helm |
-| `check full` | every test of `core/tests` on a throwaway PostgreSQL 17 ([`core_suite.sh`](core_suite.sh)) | Docker |
+| `check full` | every test of `core/tests` on a throwaway PostgreSQL 17 ([`core/tests/run`](../../core/tests/run.md)) | Docker |
 | `check release` | the image starts ([`imagecheck.sh`](../deploy/proofs/imagecheck.sh)) | Docker |
 
 A change lands on `PASS (release)`. A part whose tool is missing is not run, and then the check ends with `NO PASS` and exit code 3. A
@@ -42,4 +42,4 @@ CHECK_ONLY="55 packages/release_checks" shared/checks/core_suite.sh
 - `core_suite.sh`: the core's tests on the stand; it writes `results/check.json`.
 - `nightly`: every line of the core's plan that has a check, with one scoreboard.
 
-A new test of the core in a folder that `core/tests/runner/tests` lists, or named `core/tests/api/**/test_*.py`, is found by itself. Any other new test needs its two lines in `parts`.
+A new test of the core, any `*.py` under `core/tests` or `installer/tests`, is found by `core/tests/run` by itself. Any other new test needs its two lines in `parts`.

@@ -1,4 +1,4 @@
-"""The agent step (runs/agent_step.py, agent_loop.py): what it refuses before a model is asked, what a run may call and write, whose sight
+"""The agent step (runs/agent_step.py, agent/model_loop.py): what it refuses before a model is asked, what a run may call and write, whose sight
 bounds what the model is told, and that turns and cost end it. The database, the tools and the broker are stand-ins."""
 
 import contextlib
@@ -14,7 +14,10 @@ from core.api import ports
 from core.api.connections import broker
 from core.api.records import find, nodes
 from core.api.request import context, errors, transaction
-from core.api.runs import above, agent_loop, agent_step, loading, outcomes, steps
+from core.api.runs import needs_above, loading, outcomes, step_kinds
+from core.api.runs.step_kinds import run as steps_run
+from core.api.runs import agent_step as agent_step
+from core.api.agent import model_loop as agent_turns
 from core.tests import client
 from core.tests.api import stand_in  # noqa: F401  hands each folder what it asks of the ones above
 
@@ -80,7 +83,7 @@ class World:
         with swapped(agent_step, ON=s.on), swapped(nodes, node_or_none=s.node, audience_allows=lambda *_: s.audience), \
                 swapped(transaction, tx=lambda *_a, **_k: contextlib.nullcontext(Cursor())), swapped(loading, record=lambda _w, on, body, _c: s.facts.append((on, body))), \
                 swapped(find, find=lambda who, _q: {"results": [PROFILE]}), swapped(broker, signed=lambda path, body: type("R", (), {"data": json.dumps(body).encode()})()), swapped(Cursor, kinds=writes_kind), \
-                swapped(above, declared_tools=stand(declared=lambda me: tools), tool_list=stand(tools_list=lambda me: listed), tool_call=stand(call_tool=s.call_tool),
+                swapped(needs_above, declared_tools=stand(declared=lambda me: tools), tool_list=stand(tools_list=lambda me: listed), tool_call=stand(call_tool=s.call_tool),
                         tool_reads=stand(is_read_tool=lambda ops: ops[0]["op"] == "get_node"), tool_session=stand(new_session=lambda me: "s", open_in_session=lambda *a: None)):
             was = ports.instead(broker=s)
             ctx = {"record": {"author": ANA, "text": "read this"}, "node": NOTE, "seen": [], "answer": {"text": "from before"}, **s.context}
@@ -171,9 +174,9 @@ def later(audience):
     asked = []
     def write(caller, ops, pre=None):
         context.AGENT.validate_effects(Cursor(), caller, ops, {}, [{"id": HIDDEN, "rev": 1}]); return [{"id": HIDDEN, "rev": 1}]
-    with swapped(steps.batch, write=write), swapped(nodes, audience_allows=lambda _c, told, changed, counted: asked.append((set(told), set(changed), counted)) or audience):
+    with swapped(step_kinds.batch, write=write), swapped(nodes, audience_allows=lambda _c, told, changed, counted: asked.append((set(told), set(changed), counted)) or audience):
         context.LOCAL.run_as, context.LOCAL.applied, context.LOCAL.hands = BOT, 0, first
-        try: steps.act(BOT, [{"op": "node", "body": {"kind": "Task"}}]); return "", asked
+        try: step_kinds.act(BOT, [{"op": "node", "body": {"kind": "Task"}}]); return "", asked
         except errors.Fail as f: return f.msg, asked
         finally: context.LOCAL.run_as = context.LOCAL.hands = None
 
@@ -183,7 +186,7 @@ got = later(False); C.add("...and refused when more people may see it", "more pe
 C.add("no step's check stays on the thread", not hasattr(context.AGENT, "validate_effects"))
 
 
-class Outside(steps.Steps):
+class Outside(steps_run.RunSteps):
     def __init__(s): s.ran = []
     def step_once(s, i, st, *_a): s.ran.append(st["action"]); return {}
 
@@ -209,6 +212,6 @@ w = World([(409, {"status": "refused", "reason": "budget_exceeded"})]); got = w.
 C.add("the broker's refusal is its word", got == "Refused: broker: model: budget_exceeded", got)
 w = World([(503, {})]); got = w.run()
 C.add("a broker that is away is a failure, not a refusal", got.startswith("Failed: broker: model:"), got)
-long = agent_loop.turns(lambda m, n, left: said(call={}) if n == 0 else said(m[-1]["content"][0]["content"][-24:]), lambda _x: "x" * 20000, "p", 3, 5)
+long = agent_turns.turns(lambda m, n, left: said(call={}) if n == 0 else said(m[-1]["content"][0]["content"][-24:]), lambda _x: "x" * 20000, "p", 3, 5)
 C.add("a long answer is cut, and says so", long["text"].endswith("[cut: ask for less]"), long)
 C.done("agent step")

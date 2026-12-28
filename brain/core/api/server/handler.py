@@ -6,13 +6,13 @@ import json
 import os
 import re
 import socket
+import threading
 import time
-import traceback
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
-from core.api.mcp import auth
-from core.api.mcp import auth_tokens
+from core.api.oauth import auth
+from core.api.oauth import tokens
 from core.api.mcp import endpoint
 from core.api.mcp import live_sessions
 from core.api.records import operations
@@ -22,23 +22,32 @@ from core.api.request import statement_times
 from core.api.request import time_bound
 from core.api.request import transaction
 from core.api.server import caller
-from core.api.server import calls
+from core.api.server import who
+from core.api.server import doors as server_doors
 from core.api.server import counters
 from core.api.server import ready
 from core.api.server import routes
-from core.api.server import sites
+from core.api.pages import serve
 from core.api.server import waiting
-from core.api.server import web_paths
+from core.api.pages import web_paths
 from core.api.signin import config
 from core.api.tools import inbox
 from core.api.tools import session as tools_session
 
-NOT_BUILT: dict = {}   # call -> (plan item that covers it, why): a call named here answers 501; empty: every call is built
 
 
 # ---- HTTP ----------------------------------------------------------------------------------------------------------------
-class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
+# Requests at work at once: above the pool they wait their turn for a connection, as a page's many requests do; at AT_WORK_MAX, the
+# number server/app.py's listener also gives its queue, one more is answered 503 with Retry-After. /readyz and the stream are answered
+# at the cap: the probe must see a busy process, and a stream's thread returns when the stream is handed on.
+AT_WORK_MAX = 256
+AT_WORK, AT_WORK_LOCK = [0], threading.Lock()
+AT_WORK_FREE = ("/readyz", "/v1/stream")
+
+
+class H(caller.Caller, who.Who, serve.Sites, server_doors.Calls, routes.test_doors.TestDoors, BaseHTTPRequestHandler):
     server_version = "brain-api/0.1"
+    timeout = 30   # seconds a read of the request may wait for the client; a silent one is let go
     sys_version = ""
 
     def log_message(s, fmt, *a): pass   # the request line carries paths and queries; counters.py writes one JSON line per call instead
@@ -77,6 +86,7 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
             if wanted: s.send_header("Preference-Applied", statement_times.TIMING_PREF)
         if not any(k.lower() == "cache-control" for k, _ in headers): s.send_header("Cache-Control", "no-store")
         for k, v in headers: s.send_header(k, v)
+        if getattr(s, "session_renewed", None): s.send_header(*s.session_renewed)   # a session in use, sealed again (signin/session.py renewed)
         s.end_headers(); s.wfile.write(b)
         s._status = status   # only once the answer went out; a client gone before that is "dropped" (counters.py)
 
@@ -99,10 +109,20 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
     def held(s, m):
         """the request is counted while route() answers it, on every origin (C and W have their own route), so a roll does
         not cut it. A held MCP stream is not: its thread returns at the handover to the stream hub"""
+        counted = urlparse(s.path).path not in AT_WORK_FREE
+        if counted:
+            with AT_WORK_LOCK:
+                full = AT_WORK[0] >= AT_WORK_MAX
+                if not full: AT_WORK[0] += 1
+            if full:
+                s.close_connection = True
+                return s.send(503, {"error": "busy: %d requests at work, retry" % AT_WORK_MAX}, headers=[("Retry-After", "1")])
         time_bound.REQS.add(s)
         try: s.route(m)
         finally:
             if s.later is None: time_bound.REQS.discard(s)
+            if counted:
+                with AT_WORK_LOCK: AT_WORK[0] -= 1
 
     def send_error(s, code, message=None, explain=None):
         """http.server's own refusals (unknown method 501, URL too long 414, bad request line 400) in the usual JSON shape"""
@@ -176,20 +196,17 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
             if d: return getattr(s, d.run)(m, parts, q, None)
             d = routes.door(m, call, parts, ("required", "connector", "session"))
             name = d.name if d else call
-            if name in NOT_BUILT:
-                spike, why = NOT_BUILT[name]
-                return s.send(501, {"error": "not built", "call": name, "planned": spike, "why": why})
             if d and d.auth == "session" and not s.own_site():   # "session": the sign-in cookie from this site itself, checked before any credential is read
                 raise errors.Fail(403, "this door reads the sign-in cookie from this site only: its Origin, Sec-Fetch-Site same-origin, "
                                 "no Authorization header")
             me = s.caller(session=True, connector=bool(d) and d.auth == "connector")   # "connector": also the MCP connector's token
-            s._me = me     # who is signed in now: a write's `expect` is held against it (calls.py wbody)
+            s._me = me     # who is signed in now: a write's `expect` is held against it (doors.py wbody)
             if d: return getattr(s, d.run)(m, parts, q, me)
             raise errors.Fail(404, "no such call")
         except errors.Fail as f:
             s.send(f.status, dict({"error": f.msg}, **f.extra))
-        except Exception:
-            traceback.print_exc(); s.send(500, {"error": "server error"})
+        except Exception as e:
+            errors.log_fault("a request", e); s.send(500, {"error": "server error"})
 
     # ---- the doors under /v1 (rows of V1): (m, parts, q, me); me is None for a door that needs no token
     def at_healthz(s, m, p, q): return s.send(200, {"ok": True, "version": endpoint.VERSION, "build": os.environ.get("BRAIN_BUILD", "")})   # deploy probe: the process is up
@@ -205,9 +222,9 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
         coll = {transaction.U(x, "collection") for v in q.get("collections", []) for x in v.split(",") if x} or None   # only these parents' tools
         try: me = s.caller(connector=True) if m == "POST" or (m == "GET" and "text/event-stream" in s.headers.get("Accept", "")) else None
         except errors.Fail as f:                                    # RFC 9728 § 5.1: the 401 names where a connector signs in
-            if f.status != 401 or not auth_tokens.CFG: raise
+            if f.status != 401 or not tokens.CFG: raise
             bad = "invalid_token" if s.headers.get("Authorization") else None
-            return s.send(401, {"error": f.msg}, headers=[auth.challenge(auth_tokens.CFG, bad)])
+            return s.send(401, {"error": f.msg}, headers=[auth.challenge(tokens.CFG, bad)])
         # the session (tools/session.py): the id initialize handed out, sent back on every request.
         # Another caller's session, or one that is gone, answers 404.
         session = s.headers.get(tools_session.SESSION_HEADER)
@@ -218,12 +235,9 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
         if m == "GET" and "text/event-stream" in s.headers.get("Accept", ""):
             return live_sessions.sse(s, me, coll, session)            # tools/list_changed
         if m != "POST": return s.send(405, {"error": "POST JSON-RPC to /mcp, or GET with Accept: text/event-stream"}, headers=[("Allow", "GET, POST")])
-        msg = s.jbody()
-        if isinstance(msg, list):
-            out = [r for r in (endpoint.handle(me, x, coll, session) for x in msg) if r is not None]
-            return s.send(200, out) if out else s.send(202, raw=b"", ctype="application/json")
+        msg = s.jbody()                                              # one JSON-RPC object: jbody refuses a batch (an array)
         started = []
-        if isinstance(msg, dict) and msg.get("method") == "initialize" and msg.get("id") is not None:
+        if msg.get("method") == "initialize" and msg.get("id") is not None:
             session = tools_session.new_session(me)                # a new session for each initialize
             started = [(tools_session.SESSION_HEADER, session)]
         r = endpoint.handle(me, msg, coll, session)

@@ -2,13 +2,16 @@
 
 import base64
 import json
+import os
 import re
 import urllib.error
 import urllib.request
+import hashlib
 import uuid
 
 from core.api import ports
-from core.api.connections import above
+from core.api.connections import needs_above
+from core.api.connections import declared_accounts
 from core.api.connections import grants
 from core.api.language import check
 from core.api.language import clock
@@ -19,12 +22,16 @@ NS = uuid.UUID("0b2c6a1e-5d47-5f3a-9e1c-7a4d2b8c9e10")
 
 
 # ---- the broker (broker.v1) --------------------------------------------------------------------------------------------
+KEYS: dict = {}   # key file -> the loaded key: each file is read and parsed once in a process
+
+
 def _signing_key(pq=False):
-    import os
     from cryptography.hazmat.primitives import serialization
     p = os.environ.get("BRAIN_BROKER_SIGNING_KEY" + ("_PQ" if pq else ""))
     if not p: return None
-    with open(p, "rb") as f: return serialization.load_pem_private_key(f.read(), None)
+    if p not in KEYS:
+        with open(p, "rb") as f: KEYS[p] = serialization.load_pem_private_key(f.read(), None)
+    return KEYS[p]
 
 
 class NoBroker(Exception):
@@ -34,7 +41,6 @@ class NoBroker(Exception):
 def signed(path, body):
     """a broker.v1 POST (/request, /stream or /bytes): the exact body bytes signed with the core's broker.v1 key -> urllib Request.
     NoBroker when no broker or no key is configured"""
-    import os
     url = os.environ.get("BRAIN_BROKER_URL")
     if not url: raise NoBroker("no broker is configured")
     from cryptography.exceptions import UnsupportedAlgorithm
@@ -56,7 +62,7 @@ def broker_call(req):
     """POST /request, signed; -> a broker.v1 answer (a malformed or missing answer is failed, never ok)"""
     try: r = signed("/request", req)
     except NoBroker as e: return {"v": 1, "request_id": req["request_id"], "status": "refused", "reason": str(e)}
-    above.state.bump("requests")
+    needs_above.state.bump("requests")
     try:
         with ports.wired().broker.open(r, timeout=20) as h:
             raw_ans = h.read((1 << 20) + 4096)
@@ -80,7 +86,7 @@ def model_call(person, connection, args):
     usage. ModelRefused with the broker's word; NoBroker when none is configured; anything else is a failure to be read as one."""
     r = signed("/own", {"v": 1, "own": "inference", "as": person, "groups": [], "sent_at": clock.now_text(), "nonce": uuid.uuid4().hex,
                         "record": connection, "call": "agent", "args": args})
-    above.state.bump("requests")
+    needs_above.state.bump("requests")
     try:
         with ports.wired().broker.open(r, timeout=130) as h: got = json.loads(h.read(1 << 20))
     except urllib.error.HTTPError as e:
@@ -95,7 +101,7 @@ def model_call(person, connection, args):
 # ---- the connections door's own request and stream call (broker.v1: no run_as, no cause) ----------
 def account_group_of(person):
     """a Person's own account group: the node at their own key account-group:<person> (sign-in makes it, as the Person)"""
-    return keys.key_id(person, grants.ACCOUNT_GROUP + person)
+    return keys.key_id(person, declared_accounts.ACCOUNT_GROUP + person)
 
 
 def in_key_space(node, group, key):
@@ -131,11 +137,12 @@ def door_request(person, connection, call, args, automation, broker, press=None,
     """one broker.v1 request from the connections door, `as` the owner under their Grant, no run_as and no cause -> (http status,
     answer). No Grant `active`: 409 "connect first", nothing sent (not_granted). The answer the broker gives is passed back as it is (broker.v1).
     press (with by, the signed-in caller): the caller's id for one press. The request_id is derived from them, so the same press sent twice
-    (any hop re-sending a POST) is one call: the second is answered with the first's kept answer (request_id, by the contract).
+    (any hop re-sending a POST) with the same connection, call and args is one call: the second is answered with the first's kept answer (request_id, by the contract).
     relay: the owner's relay door: the broker answers and keeps no copy, and only for a call its pin lists as a relay."""
     gid, why = door_grant(person, connection, automation, broker, call)
     if why: return not_granted(why, call, connection, automation)
-    rid = str(uuid.uuid5(NS, "door-press|%s|%s|%s" % (by or person, person, press))) if press else str(uuid.uuid4())
+    said = json.dumps([connection, call, args], sort_keys=True, separators=(",", ":"))   # one press is one call: the same id with another call is another request
+    rid = str(uuid.uuid5(NS, "door-press|%s|%s|%s|%s" % (by or person, person, press, hashlib.sha256(said.encode()).hexdigest()))) if press else str(uuid.uuid4())
     req = {"v": 1, "request_id": rid, "connection": connection, "call": call, "args": args, "as": person, "grant": gid,
            "sent_at": clock.now_text()}
     if relay: req["relay"] = True

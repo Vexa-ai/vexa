@@ -2,13 +2,13 @@
 
 import re
 
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.language import check
 from core.api.language import compare
 from core.api.language import forms
-from core.api.language import steps as language_steps
+from core.api.language import pipeline as language_steps
 from core.api.language import when
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import find
 from core.api.records import keys as records_keys
 from core.api.records import kinds as records_kinds
@@ -17,8 +17,8 @@ from core.api.request import errors
 from core.api.runs import chain as runs_chain
 from core.api.runs import loading
 from core.api.runs import outcomes
-from core.api.runs import step_values
-from core.api.runs import steps as runs_steps
+from core.api.runs.step_kinds import step_values
+from core.api.runs import step_kinds as runs_steps
 
 PLACE = "find:"   # a place in a for_each listing: (PLACE + the page's find cursor, or PLACE alone for the first page; the offset in the page)
 
@@ -100,11 +100,11 @@ class FanOut:
 
         One find a slot reads a page of the records themselves: the next list_nodes records of fe.kind in the scope or held by the space,
         oldest first, with no condition, so that its cost does not grow with what the condition leaves out. fe_match alone decides which
-        go, at most for_each_nodes a slot (the automation's limits, bounds.effective). Each slot goes on share by share within one page,
+        go, at most for_each_nodes a slot (the automation's limits, automation_limits.effective). Each slot goes on share by share within one page,
         then at the next page by the find's cursor, and after the last page from the first again, so every matching node is met once a
         round and a record made during a round is met in it."""
         ab = records_nodes.body_of(a); me = ab["run_as"]; cur = s.fe_pos
-        e, why = bounds.effective(ab, loading.LIMS, loading.CEILS)
+        e, why = automation_limits.effective(ab, loading.LIMS, loading.CEILS)
         if why: return [], ("limits", "limits: %s" % why)   # the slot queues none, and schedules() says why
         most = e["for_each_nodes"]
         if fe.get("grant"): return s.for_each_granted(a, fe, me, e)
@@ -131,7 +131,7 @@ class FanOut:
                 if not c: raise
                 c, off = None, 0; f = find.find(me, q)   # a cursor that no longer reads: from the first
         except outcomes.Refused as x:   # a keyed space or scope that names nothing; the text goes to the log only
-            print("worker: schedule %s: %s: %s" % (a.get("id"), type(x).__name__, str(x)[:120]), flush=True)
+            print("worker: schedule %s: %s: %s" % (a.get("id"), type(x).__name__, getattr(x, "sqlstate", None) or ""), flush=True)
             return [], (type(x).__name__, loading.NOT_LISTED + type(x).__name__)
         except errors.Fail as x:
             errors.raise_busy(x)
@@ -251,7 +251,7 @@ class FanOut:
                 else: s.set_field(me, nid, st, ctx, cause, aid)
                 done += 1
             except loading.Loop: raise   # a loop stops the item loudly (run); it is never one skipped node
-            except outcomes.Refused as e: why = str(e); loading.record(s.wid, item, {"op": "fanout-skipped", "node": nid, "why": why[:200]}, cause)
+            except outcomes.Refused as e: why = outcomes.reason_word(str(e), "refused"); loading.record(s.wid, item, {"op": "fanout-skipped", "node": nid, "why": why}, cause)
             except errors.Fail as f:
                 if f.status >= 500: raise
                 why = "the core refused the write (%d)" % f.status; loading.record(s.wid, item, {"op": "fanout-skipped", "node": nid, "status": f.status}, cause)

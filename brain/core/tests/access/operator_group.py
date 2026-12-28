@@ -12,7 +12,7 @@ made (the admin its first member):
     let core_app no kind-1 update; link_operator_last's update branch is a second guard behind that): a direct member next to an empty group
     is the last person, and a member link inside a group in the operator's group that holds the last person is not moved out either;
   6 on a second brain the operator's group's one member is a group holding two people, the operator one of them; the upgrade step
-    (core/sql/steps/53.sql) adds nothing there (a nodata step); one of the two leaves, and the last is neither removed, moved out nor ended;
+    one of the two leaves, and the last is neither removed, moved out nor ended;
   7 a brain whose operator's group holds no person: the founding id alone is the operator until a person is a member;
   8 one statement that cuts two member links at once is judged on the walk before it: core_erase_self by the sole change holder of a group
     inside the operator's group, which holds the last person, is refused. Also: install names the first operator by address (1), and under
@@ -57,12 +57,14 @@ C.add("1 bootstrap: the admin named at install is the operator's group's first m
 C.add("1 install by address: the operator is a new id, the address its core setting operator_email",
       w.one("SELECT (SELECT id::text FROM core_operator_id), (SELECT value #>> '{}' FROM core_setting WHERE key = 'operator_email')") == ADMIN
       and w.one("SELECT value #>> '{}' FROM core_setting WHERE key = 'operator_email'") == "owner@opgroup.example")
-try: bootstrap("core_operator_group", "again@opgroup.example"); r1 = "done"
-except RuntimeError: r1 = "refused"
+def install(db, email):
+    """first-operator.sql as create-database.sh loads it: one transaction that stops at the first error. -> 'done' | 'refused'"""
+    try: psql("\\set ON_ERROR_STOP on\nBEGIN;\n" + open(os.path.join(REPO, "core", "sql", "first-operator.sql")).read() + "\nCOMMIT;", db=db, vars={"email": email}); return "done"
+    except RuntimeError: return "refused"
+r1 = install(DB, "again@opgroup.example")
 C.add("1 bootstrap a second time: refused (the first operator is named once)", r1 == "refused" and w.one("SELECT count(*) FROM core_operator_id") == 1)
 DBB = "core_operator_group_bad"; suB, appB = fresh_db(DBB)
-try: bootstrap(DBB, "not an address"); r1 = "done"
-except (RuntimeError, AttributeError): r1 = "refused"
+r1 = install(DBB, "not an address")
 C.add("1 bootstrap with something that is not one address: refused, nothing written", r1 == "refused"
       and suB.execute("SELECT count(*) FROM node").fetchone()[0] == 0); suB.close(); appB.close()
 M = w.person(9912, J({"kind": "Person", "name": "second"}))
@@ -90,7 +92,6 @@ SM, NM = mk(M, {"kind": "Setup", "name": "second-s", "version": 1}), mk(M, {"kin
 C.add("2 the remaining member lands a setup on \"all\"", code(M, LAND, (SM,)) == "done")
 C.add("2 the remaining member publishes", code(M, PUBLISH, (NM,)) == "done")
 C.add("2 the remaining member writes a loop cap", code(M, CAP, (NM, J({"kind": "loop-cap", "limit": 5}))) == "done")
-C.add("2 the remaining member vouches", code(M, "SELECT core_vouch(%s, 1)", (NM,)) == "done")
 
 # ---- 3 -------------------------------------------------------------------------------------------------------------------------
 C.add("3 the first operator's id is not removed by another member (the seed paths act as it)",
@@ -118,12 +119,7 @@ VG = mk(M, {"kind": "Group", "name": "path"})
 C.add("3 a member puts a second group inside", code(M, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (VG, G)) == "done")
 w.must(V, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'consent')", (V, J({"consent": "member", "group": VG, "until": until})))
 C.add("3 a person joins through it", code(M, ADD, (V, VG)) == "done" and member(V) is True)
-VS = mk(V, {"kind": "Setup", "name": "via-s", "version": 1}); VT = mk(V, {"kind": "Tool", "name": "via-t", "calls": []}); w.link(V, VT, VS, IN)
-DECL = "SELECT tid::text, tv, sv FROM core_declared(NULL) WHERE tid = %s"
-C.add("3 a member's tool counts as the operator's (core_declared: tv and sv)", w.run(V, DECL, (VT,)) == [(VT, True, True)], w.run(V, DECL, (VT,)))
 C.add("3 that group ended: the person under it is no member", code(M, "SELECT core_end(%s, 'person')", (VG,)) != "42501" and member(V) is False)
-C.add("3 that group ended: its member's tool does not count as the operator's (core_declared walks live links, as core_operator_member)",
-      all(not (r[1] or r[2]) for r in w.run(V, DECL, (VT,))), w.run(V, DECL, (VT,)))
 
 # ---- 4 -------------------------------------------------------------------------------------------------------------------------
 R = w.person(9914, J({"kind": "Identity", "name": "automation identity"}))         # the run_as an automation step acts as
@@ -144,13 +140,9 @@ C.add("4 under a Grant's automation, the Grant's person adds no member to the op
 C.add("4 core_is_operator: the member outside a cause yes, inside one no",
       w.run(M, "SELECT core_is_operator(%s)", (M,))[0][0] is True
       and code(M, "DO $$ BEGIN IF public.core_is_operator(public.core_caller()) THEN RAISE EXCEPTION 'operator under a cause'; END IF; END $$", cause=CAUSE) == "done")
-MS = mk(M, {"kind": "Setup", "name": "cause-s", "version": 1}); MT = mk(M, {"kind": "Tool", "name": "cause-t", "calls": []}); w.link(M, MT, MS, IN)
 def rows_cause(caller, sql, p, cause):
     with As(w.app, caller) as c:
         c.execute("SELECT set_config('core.cause', %s, true)", (J(cause),)); return c.execute(sql, p).fetchall()
-C.add("4 core_declared outside a cause: the member's tool is the operator's (tv, sv)", w.run(M, DECL, (MT,)) == [(MT, True, True)], w.run(M, DECL, (MT,)))
-C.add("4 core_declared under a Grant's automation: no tool is the operator's (no tv, no sv), the Grant's person's own neither",
-      all(not (r[1] or r[2]) for r in rows_cause(M, DECL, (MT,), CAUSE)), rows_cause(M, DECL, (MT,), CAUSE))
 C.add("4 the writer check brain-api's op_writer stands on (a member, no cause) is false under a cause (core_is_operator(by))",
       rows_cause(M, "SELECT core_is_operator(%s)", (M,), CAUSE) == [(False,)])
 
@@ -201,9 +193,6 @@ C.add("6 second brain: the operator leaves its direct link; the group holding tw
       code2(OPx, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (OPx, G2)) == "done"
       and w2.one("SELECT array_agg(src::text) FROM link WHERE dst = %s AND kind = 1", (G2,)) == [DG]
       and w2.one("SELECT core_operator_member(%s)", (OPx,)) is True and w2.one("SELECT core_operator_member(%s)", (P2,)) is True)
-mig = open(os.path.join(REPO, "core", "sql", "steps", "53.sql")).read()
-C.add("6 the upgrade step for the operator's group is a nodata step: it writes no link and refuses nothing",
-      "INSERT INTO link" not in mig and "RAISE EXCEPTION 'step 53" not in mig)
 C.add("6 one of the two people leaves the inner group: done", code2(P2, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (P2, DG)) == "done"
       and w2.one("SELECT core_operator_member(%s)", (P2,)) is False)
 C.add("6 the last person leaving the inner group: refused", code2(OPx, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (OPx, DG)) == "42501")

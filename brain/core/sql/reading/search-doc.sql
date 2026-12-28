@@ -1,17 +1,46 @@
--- The search table: one row a record, search_doc(node, seq, keys, words). Derived, written only by the database.
+-- The words of a record and the keys it is found under: what search_doc (reading/search-doc.sql) is made of.
+SET ROLE core_owner;
+
+-- A term: the body lower-cased, split on anything that is not a letter, a digit or _, each word once. Words over 100 characters are left
+-- out: nobody searches for them.
+CREATE FUNCTION core_terms(b text) RETURNS text[] LANGUAGE sql IMMUTABLE PARALLEL SAFE AS
+  $$ SELECT ARRAY(SELECT DISTINCT t FROM unnest(regexp_split_to_array(lower(coalesce(b, '')), '[^[:alnum:]_]+')) t WHERE t <> '' AND length(t) <= 100) $$;
+
+-- Every term of a body: its words, then '#all', and '#kind:<kind>' when the body is a JSON object whose kind is a string of 1 to 94
+-- characters. The body is parsed once (OFFSET 0 keeps b2_json from being inlined into each use).
+CREATE FUNCTION core_index_terms(b text) RETURNS text[] LANGUAGE sql STABLE PARALLEL SAFE AS
+  $$ SELECT public.core_terms(b) || CASE WHEN jsonb_typeof(x.j -> 'kind') = 'string' AND length(x.j ->> 'kind') BETWEEN 1 AND 94
+                                         THEN ARRAY['#all', '#kind:' || (x.j ->> 'kind')] ELSE ARRAY['#all'] END
+       FROM (SELECT public.b2_json(b) AS j OFFSET 0) x $$;
+
+-- The keys of a record: every holder of a see or change link to it, and every collection it is in, at any depth. A key is where a right
+-- sits, never who receives it: sharing a collection of 100,000 records with a group changes the row of the collection alone. A key is a
+-- candidate, never a right: whether a grant is still in force is judged by core_access at the moment of reading, so a key stays while
+-- its link stands and goes with it, and no clock has to move keys when a grant runs out.
+CREATE FUNCTION core_search_keys(n uuid) RETURNS uuid[] LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT ARRAY(SELECT a.src FROM public.link a WHERE a.dst = n AND a.kind BETWEEN 2 AND 3
+               UNION SELECT c.anc FROM public.closure c WHERE c.node = n AND c.kind = 5)
+$$;
+
+-- Whether k is one of the keys of record n (core_search_keys), by one probe each, never the whole list.
+CREATE FUNCTION core_is_key(k uuid, n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.link a WHERE a.src = k AND a.dst = n AND a.kind BETWEEN 2 AND 3)
+      OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = n AND c.anc = k AND c.kind = 5)
+$$;
+
+-- The search table: one row a record, search_doc(node, seq, keys, words). Made from the records, written only by the database.
 --
--- keys are what core_search_keys gives (the holders of a see or change link, and every collection the record is in, at any depth),
--- words are the numbers of the terms core_kept_terms keeps, each made from the word itself (core_search_words), so no table of words
--- is shared between writers. One GIN index over both: a find asks for rows whose keys meet the caller's and whose words hold every
--- word asked, so it reads the caller's matches and nobody else's.
+-- keys are what core_search_keys gives (the holders of a see or change link, and every collection the record is in, at any depth);
+-- words are the numbers of the terms of its body (core_index_terms), each made from the word itself (core_search_words), so no table of words is
+-- shared between writers. One GIN index over both: a find asks for rows whose keys meet the caller's and whose words hold every word
+-- asked, so it reads the caller's matches and nobody else's.
 --
 -- A record's row is its own lock: a writer makes the row if it is missing, locks it, and only then reads the record's links and body.
 -- It does so once a record, when its transaction commits, however many links of the record that transaction changed; the records are
--- taken in the order of their ids. So two writers wait for each other only when they change the same record, and only while they commit. The row stays while the record is there; a record with
--- no key has empty keys, which no find meets.
+-- taken in the order of their ids. So two writers wait for each other only when they change the same record, and only while they
+-- commit. A record with no key has empty keys, which no find meets.
 --
--- It is written beside search_idx and read by nobody yet: search_idx stays what find reads.
--- Like search_idx it is a list of candidates, never an authority: whoever reads it ends with the access check.
+-- A list of candidates, never an authority: whoever reads it ends with the access check (core_access).
 SET ROLE core_owner;
 
 CREATE TABLE search_doc (
@@ -21,20 +50,8 @@ CREATE TABLE search_doc (
   words bigint[] NOT NULL          -- sorted
 );
 CREATE INDEX search_doc_find ON search_doc USING gin (keys, words) WITH (fastupdate = on);
-CREATE INDEX search_doc_seq ON search_doc (seq);
 ALTER TABLE search_doc ENABLE ROW LEVEL SECURITY;   -- no policy: only the owner's functions read it
 ALTER TABLE search_doc FORCE ROW LEVEL SECURITY;
-
--- The fill's place. No row: the fill has not started; its first call makes the row. upto: the last record it covered (by id); done: every record older than the writers
--- has its row; stopped: whoever runs the database held it (core_search_doc_fill_on).
-CREATE TABLE search_doc_fill (
-  one     boolean PRIMARY KEY DEFAULT true CHECK (one),
-  upto    uuid,
-  done    boolean NOT NULL DEFAULT false,
-  stopped boolean NOT NULL DEFAULT false
-);
-ALTER TABLE search_doc_fill ENABLE ROW LEVEL SECURITY;
-ALTER TABLE search_doc_fill FORCE ROW LEVEL SECURITY;
 
 -- The records an open transaction changed, each once; their rows are written when it commits (search_doc_due_put), and the rows
 -- here go with them. whole: the words too.
@@ -66,17 +83,17 @@ DECLARE r record; ks uuid[];
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.search_doc d WHERE d.node = n) THEN
     INSERT INTO public.search_doc (node, seq, keys, words)
-    SELECT x.id, x.seq, public.core_search_doc_keys(n), public.core_search_words(public.core_kept_terms(x.body, x."by"))
+    SELECT x.id, x.seq, public.core_search_doc_keys(n), public.core_search_words(public.core_index_terms(x.body))
       FROM public.node x WHERE x.id = n
     ON CONFLICT (node) DO NOTHING;
     IF FOUND OR NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = n) THEN RETURN; END IF;
   END IF;
   PERFORM 1 FROM public.search_doc d WHERE d.node = n FOR UPDATE;
-  SELECT x.seq, x.body, x."by" AS writer INTO r FROM public.node x WHERE x.id = n;
+  SELECT x.seq, x.body INTO r FROM public.node x WHERE x.id = n;
   IF NOT FOUND THEN DELETE FROM public.search_doc d WHERE d.node = n; RETURN; END IF;
   IF whole THEN
     UPDATE public.search_doc d SET seq = r.seq, keys = public.core_search_doc_keys(n),
-                                   words = public.core_search_words(public.core_kept_terms(r.body, r.writer))
+                                   words = public.core_search_words(public.core_index_terms(r.body))
      WHERE d.node = n;
   ELSE
     ks := public.core_search_doc_keys(n);
@@ -104,7 +121,7 @@ BEGIN
   RETURN NULL;
 END$$;
 
--- A body, its writer or its seq changes: the whole row. A record goes: its row goes.
+-- A body changes: the whole row. A record goes: its row goes.
 CREATE FUNCTION search_doc_node() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN DELETE FROM public.search_doc d WHERE d.node = OLD.id;
@@ -112,7 +129,7 @@ BEGIN
   RETURN NULL;
 END$$;
 CREATE TRIGGER node_search_doc AFTER UPDATE ON node FOR EACH ROW
-  WHEN (OLD.body IS DISTINCT FROM NEW.body OR OLD.by IS DISTINCT FROM NEW.by OR OLD.seq IS DISTINCT FROM NEW.seq)
+  WHEN (OLD.body IS DISTINCT FROM NEW.body)
   EXECUTE FUNCTION search_doc_node();
 CREATE TRIGGER search_doc_gone AFTER DELETE ON node FOR EACH ROW EXECUTE FUNCTION search_doc_node();
 CREATE CONSTRAINT TRIGGER search_doc_due_put AFTER INSERT ON search_doc_due DEFERRABLE INITIALLY DEFERRED
@@ -136,72 +153,53 @@ END$$;
 CREATE TRIGGER closure_search_doc_i AFTER INSERT ON closure REFERENCING NEW TABLE AS moved FOR EACH STATEMENT EXECUTE FUNCTION search_doc_in();
 CREATE TRIGGER closure_search_doc_d AFTER DELETE ON closure REFERENCING OLD TABLE AS moved FOR EACH STATEMENT EXECUTE FUNCTION search_doc_in();
 
--- ---- The fill
--- The rows of records older than the writers: the next `lim` records by id. A record whose row a writer holds is passed over: that
--- writer writes it; a lock held longer than 200 ms ends the call with 0, so a long open write never holds the leader. One fill at a
--- time (the fill's own row, locked). Answers the records it covered, 0 when stopped or another fill runs, NULL once done; then each
--- call only moves the index's waiting list into the index. The API's change listener runs it with no caller; a caller may only be the
--- worker or the operator, since the answer counts records.
-CREATE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-SET lock_timeout = '200ms' AS $$
-DECLARE f record; ns uuid[]; n uuid; me uuid := nullif(current_setting('core.caller', true), '')::uuid;
+-- ---- Reading it
+-- The first n records under one of the keys ks that hold every term of ts, past `below` in seq order (up: ascending, else newest
+-- first). The function may use no plan but bitmaps (the settings below), so neither a scan of the whole table nor a walk of it in seq
+-- order is a plan it can take, whatever the planner's numbers say. Its price: the GIN entries of the caller's matches, then the n it
+-- answers fetched and kept in a top-n sort, never every match sorted and fetched whole.
+CREATE FUNCTION core_find_doc(ks uuid[], ts text[], below bigint, up boolean, n int)
+RETURNS TABLE (seq bigint, node uuid) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off
+SET enable_seqscan = off SET enable_indexscan = off SET enable_indexonlyscan = off SET enable_tidscan = off AS $$
+#variable_conflict use_column
+DECLARE ws bigint[] := public.core_search_words(ts);
 BEGIN
-  IF me IS NOT NULL AND me IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(me) THEN
-    RAISE EXCEPTION 'the search table is filled by the server, the worker or the operator only' USING ERRCODE = '42501';
-  END IF;
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
-  INSERT INTO public.search_doc_fill (one) VALUES (true) ON CONFLICT DO NOTHING;
-  SELECT * INTO f FROM public.search_doc_fill FOR UPDATE SKIP LOCKED;
-  IF NOT FOUND OR coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
-  IF f.done THEN PERFORM gin_clean_pending_list('public.search_doc_find'::regclass); RETURN NULL; END IF;
-  IF f.stopped THEN RETURN 0; END IF;
-  ns := ARRAY(SELECT x.id FROM public.node x WHERE f.upto IS NULL OR x.id > f.upto ORDER BY x.id LIMIT lim);
-  INSERT INTO public.search_doc (node, seq, keys, words) SELECT y.id, 0, '{}', '{}' FROM unnest(ns) y(id) ORDER BY 1 ON CONFLICT (node) DO NOTHING;
-  FOR n IN SELECT d.node FROM public.search_doc d WHERE d.node = ANY (ns) ORDER BY d.node FOR UPDATE SKIP LOCKED LOOP
-    PERFORM public.core_search_doc_put(n, true);
-  END LOOP;
-  UPDATE public.search_doc_fill SET upto = ns[cardinality(ns)], done = coalesce(cardinality(ns), 0) < lim;
-  RETURN coalesce(cardinality(ns), 0);
-EXCEPTION WHEN lock_not_available THEN RETURN 0;   -- an open write holds a row: the next visit goes on
+  RETURN QUERY
+    SELECT d.seq, d.node FROM public.search_doc d
+     WHERE d.keys && ks AND d.words @> ws AND (below IS NULL OR CASE WHEN up THEN d.seq > below ELSE d.seq < below END)
+     ORDER BY CASE WHEN up THEN d.seq ELSE -d.seq END LIMIT n;
 END$$;
 
--- Whoever runs the database holds the fill (false) or lets it go on (true); the application may do neither.
-CREATE FUNCTION core_search_doc_fill_on(go boolean) RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
-  INSERT INTO public.search_doc_fill (one, stopped) VALUES (true, NOT go) ON CONFLICT (one) DO UPDATE SET stopped = NOT go $$;
-
--- ---- Upkeep
--- What the rows would be, made from the records as they are: a record with no key has none.
-CREATE FUNCTION core_search_doc_rebuilt() RETURNS TABLE (node uuid, seq bigint, keys uuid[], words bigint[]) LANGUAGE sql STABLE
-SET search_path = pg_catalog, pg_temp AS $$
-  SELECT n.id, n.seq, k.ks, public.core_search_words(public.core_kept_terms(n.body, n.by))
+-- ---- Made again from the truth, and checked against it
+-- What the rows would be, made from the records as they are (those with ids from lo to hi; no bound: all): a record with no key has
+-- none. The bounds are a range of the primary key, so a plan made once for any bounds reads only that range.
+CREATE FUNCTION core_search_doc_rebuilt(lo uuid DEFAULT NULL, hi uuid DEFAULT NULL)
+RETURNS TABLE (node uuid, seq bigint, keys uuid[], words bigint[]) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT n.id, n.seq, k.ks, public.core_search_words(public.core_index_terms(n.body))
     FROM public.node n, LATERAL (SELECT public.core_search_doc_keys(n.id) AS ks) k
-   WHERE cardinality(k.ks) > 0
+   WHERE n.id BETWEEN coalesce(lo, '00000000-0000-0000-0000-000000000000') AND coalesce(hi, 'ffffffff-ffff-ffff-ffff-ffffffffffff') AND cardinality(k.ks) > 0
 $$;
 
--- A row with empty keys stands for no row.
-CREATE FUNCTION core_search_doc_diff() RETURNS TABLE (node uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(r.node, d.node), CASE WHEN d.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'extra' ELSE 'differs' END
+-- How many rows differ from the truth; a row with empty keys stands for no row.
+CREATE FUNCTION core_search_doc_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*)
     FROM public.core_search_doc_rebuilt() r FULL JOIN (SELECT * FROM public.search_doc x WHERE cardinality(x.keys) > 0) d ON d.node = r.node
    WHERE (d.node, d.seq, d.keys, d.words) IS DISTINCT FROM (r.node, r.seq, r.keys, r.words)
 $$;
 
--- A row the fill has not made yet is no fault.
-CREATE FUNCTION core_search_doc_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT count(*) FROM public.core_search_doc_diff() d
-   WHERE d.what <> 'missing' OR EXISTS (SELECT 1 FROM public.search_doc_fill f WHERE f.done)
-$$;
-
--- Each faulty row is written again under its own lock, as a writer would. Afterwards the fill counts as done.
-CREATE FUNCTION core_search_doc_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
-DECLARE c bigint; n uuid;
+-- Emptied and made again, as the register says (operating/made.sql): only from core_made_rebuild, with the door shut, so it takes no
+-- lock. The records are read 500 at a time by id only to bound memory. It does not ask the check first: that would make every row twice.
+-- Answers the rows it made.
+CREATE FUNCTION core_search_doc_rebuild() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE c bigint := 0; i bigint; ns uuid[]; past uuid;
 BEGIN
-  CREATE TEMP TABLE core_search_doc_rb ON COMMIT DROP AS SELECT d.node FROM public.core_search_doc_diff() d;
-  FOR n IN SELECT r.node FROM pg_temp.core_search_doc_rb r ORDER BY 1 LOOP PERFORM public.core_search_doc_put(n, true); END LOOP;
-  SELECT count(*) INTO c FROM pg_temp.core_search_doc_rb;
-  DROP TABLE pg_temp.core_search_doc_rb;
-  INSERT INTO public.search_doc_fill (one, done) VALUES (true, true) ON CONFLICT (one) DO UPDATE SET done = true, upto = NULL;
+  DELETE FROM public.search_doc;
+  LOOP
+    ns := ARRAY(SELECT x.id FROM public.node x WHERE past IS NULL OR x.id > past ORDER BY x.id LIMIT 500);
+    EXIT WHEN cardinality(ns) = 0;
+    INSERT INTO public.search_doc (node, seq, keys, words) SELECT r.* FROM public.core_search_doc_rebuilt(ns[1], ns[cardinality(ns)]) r;
+    GET DIAGNOSTICS i = ROW_COUNT; c := c + i;
+    past := ns[cardinality(ns)];
+  END LOOP;
   RETURN c;
 END$$;
-
--- ---- Who may call these
-GRANT EXECUTE ON FUNCTION core_search_doc_fill(int) TO core_app;

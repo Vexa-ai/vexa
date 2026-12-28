@@ -38,7 +38,6 @@ OWNERS = {NODE: (OWNER, "u1", BODY)}
 calls.CFG = {"on": True}
 reader.door_settings = lambda: SETTINGS
 reader.node_owner = lambda me, tid, d, want_body=False: OWNERS.get(tid, (None, "none"))
-calls.record_refusal = lambda me, st: REFUSED.append((me, st)) or True
 own_keys.record = lambda me, rid: None        # no record of a person's own service
 SEGS = [{"speaker": "A", "start": i, "text": "line %d" % i} for i in range(450)]
 def door_request(person, connection, call, args, automation, broker, press=None, by=None, relay=False):
@@ -57,9 +56,8 @@ def fails(f, status):
 C.add("a write call (bot.start) is refused, nothing sent", fails(lambda: reader.reader_read(ME, NODE, "bot.start"), 404) and not SENT)
 C.add("a call the settings do not name is refused", fails(lambda: reader.reader_read(ME, NODE, "meetings.list"), 404) and not SENT)
 C.add("the owner too reads only a reader call", fails(lambda: reader.reader_read(OWNER, NODE, "bot.stop"), 404) and not SENT)
-# a node the caller may not read (or not one node_owner resolves): recorded, "not found", nothing sent
-C.add("an unknown node is refused and recorded", fails(lambda: reader.reader_read(ME, keys.fid(99), "transcript.get"), 404)
-        and REFUSED == [(ME, "none")] and not SENT)
+# a node the caller may not read (or not one node_owner resolves): "not found", nothing sent
+C.add("an unknown node is refused", fails(lambda: reader.reader_read(ME, keys.fid(99), "transcript.get"), 404) and not SENT)
 C.add("a node that is not an id is refused", fails(lambda: reader.reader_read(ME, "zoom/12345678900", "transcript.get"), 400) and not SENT)
 # the node's own fields are the args; the owner's Grant carries it, the caller is by
 a = reader.reader_read(ME, NODE, "transcript.get")

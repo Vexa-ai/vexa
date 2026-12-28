@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from core.api.runs.agent import start
+from core.api.agent import start
 
 OPERATOR = "00000000-0000-0000-0000-0000000000aa"
 PERSON = "00000000-0000-0000-0000-0000000000bb"
@@ -18,7 +18,7 @@ CORE = SimpleNamespace(seedkeys=SimpleNamespace(OPERATOR=OPERATOR), changes=Simp
 
 class StartTest(unittest.TestCase):
     def run_with(self, people):
-        with patch.dict(os.environ, {"LIVE_AGENT_PEOPLE": people, "BRAIN_OPERATOR": OPERATOR}), patch("core.api.runs.agent.start.threading.Thread") as thread:
+        with patch.dict(os.environ, {"LIVE_AGENT_PEOPLE": people, "BRAIN_OPERATOR": OPERATOR}), patch("core.api.agent.start.threading.Thread") as thread:
             try:
                 start.start(CORE)
             finally:
@@ -37,7 +37,7 @@ class StartTest(unittest.TestCase):
             with self.subTest(people=people), self.assertRaises(ValueError):
                 self.run_with(people)
             self.assertEqual(self.threads, 0)
-        with patch("core.api.runs.agent.start.set", lambda xs: list(dict.fromkeys(xs)), create=True):   # in the order given: the bad entry after PERSON
+        with patch("core.api.agent.start.set", lambda xs: list(dict.fromkeys(xs)), create=True):   # in the order given: the bad entry after PERSON
             with self.subTest(people=PERSON + " someone"), self.assertRaises(ValueError):
                 self.run_with(PERSON + " someone")
             self.assertEqual(self.threads, 0)

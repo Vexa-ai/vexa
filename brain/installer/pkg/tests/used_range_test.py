@@ -11,9 +11,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES, used_range
 
-from pkg.disk import from_disk
+from pkg.read import from_disk
 from pkg.install.versions import satisfies, with_version
-from pkg.load import Refused, load
+from pkg.read import Refused
+from pkg.words import read_package as load
 from in_memory import brain_with, look, put
 
 SOURCES = from_disk(PACKAGES, SAMPLES)

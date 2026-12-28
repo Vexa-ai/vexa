@@ -3,7 +3,7 @@
 -- session answers as if it did not exist.
 --
 -- A tool may take a lease on the record it claimed: {job, rev}. Until a tool ends it, every fact written in that session carries
--- {job, rev, session} as its cause (records/history.sql), so a record's history says which claimed work wrote each change.
+-- {job, rev, session} as its cause (records/fact-guards.sql), so a record's history says which claimed work wrote each change.
 --
 -- A session that ever held a lease stays marked. A setup may declare lease.guard:<Kind> with the fields and values such a session may still
 -- write on that kind ({}: none). In a marked session, outside an automation, a guarded node is not edited, linked from, ended or brought
@@ -20,21 +20,37 @@ CREATE TABLE tool_session (
   leased_at timestamptz                                   -- when it first held a lease; never cleared
 );
 CREATE INDEX tool_session_caller ON tool_session (caller, used_at);
+CREATE INDEX tool_session_used ON tool_session (used_at);
 ALTER TABLE tool_session ENABLE ROW LEVEL SECURITY;       -- no policy: only the owner's functions read it
+ALTER TABLE tool_session FORCE ROW LEVEL SECURITY;
 
 -- ---- The session
--- A new session for the caller; its id. Before it is made, the caller's sessions idle for 30 days go, and the caller keeps at
+-- A new session for the caller; its id. Before it is made, the caller's sessions idle past sessions_keep_days go, and the caller keeps at
 -- most 1,000 sessions (the oldest go first), so an agent that starts again and again does not grow the table without end.
 CREATE FUNCTION core_tool_session_new() RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := public.core_caller(); made uuid;
 BEGIN
   IF me IS NULL THEN RAISE EXCEPTION 'a session needs a caller' USING ERRCODE = '42501'; END IF;
-  DELETE FROM public.tool_session s WHERE s.caller = me AND s.used_at < now() - interval '30 days';
+  DELETE FROM public.tool_session s WHERE s.caller = me AND s.used_at < now() - make_interval(days => coalesce(public.core_keep_days('sessions_keep_days'), 36500));
   DELETE FROM public.tool_session s WHERE s.id IN (
     SELECT o.id FROM public.tool_session o WHERE o.caller = me ORDER BY o.used_at DESC, o.id OFFSET 999);
   INSERT INTO public.tool_session (caller) VALUES (me) RETURNING id INTO made;
   RETURN made;
 END$$;
+
+-- Lets go at most lim sessions nobody used for sessions_keep_days, whoever's they are; how many (null term: none). A caller that never
+-- comes back takes none of its own.
+CREATE FUNCTION core_tool_sessions_end(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n int;
+BEGIN
+  PERFORM public.core_work_keeper('sessions');
+  DELETE FROM public.tool_session s WHERE s.id IN (
+    SELECT o.id FROM public.tool_session o WHERE o.used_at < now() - make_interval(days => public.core_keep_days('sessions_keep_days'))
+     ORDER BY o.used_at LIMIT least(greatest(coalesce(lim, 0), 0), 1000) FOR UPDATE SKIP LOCKED);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END$$;
+GRANT EXECUTE ON FUNCTION core_tool_sessions_end(int) TO core_app;
 
 -- The node open in one of the caller's sessions. No answer at all: the session is not the caller's, or does not exist.
 -- One answer with NULL: the session is the caller's and nothing is open.
@@ -100,17 +116,16 @@ END$$;
 -- NULL when a marked session may write this body; else the kind it may not write. Reads the landed declarations (not ended).
 CREATE FUNCTION core_lease_guarded(body text) RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER
   SET search_path = pg_catalog, pg_temp AS $$
-DECLARE b jsonb; k text; g jsonb;
+DECLARE b jsonb := public.b2_json(body); k text;
 BEGIN
-  IF body IS NULL THEN RETURN NULL; END IF;
-  BEGIN b := body::jsonb; EXCEPTION WHEN others THEN RETURN NULL; END;
-  IF jsonb_typeof(b) <> 'object' OR jsonb_typeof(b->'kind') <> 'string' THEN RETURN NULL; END IF;
+  IF b IS NULL OR jsonb_typeof(b->'kind') <> 'string' THEN RETURN NULL; END IF;   -- no object with a kind: no kind is guarded
   k := b->>'kind';
-  SELECT d.value INTO g FROM public.landed_decl d
-   WHERE d.key = 'lease.guard:' || k AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup);
-  IF g IS NULL THEN RETURN NULL; END IF;
-  IF g ? 'allow' AND b @> (g->'allow') THEN RETURN NULL; END IF;
-  RETURN k;
+  IF EXISTS (SELECT 1 FROM public.landed_decl d                                  -- any live declaration that does not allow it refuses
+              WHERE d.key = 'lease.guard:' || k AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
+                AND NOT (d.value ? 'allow' AND b @> (d.value->'allow'))) THEN
+    RETURN k;
+  END IF;
+  RETURN NULL;
 END$$;
 
 -- the same for a node by its id: read as core_owner, since the end record is written as core_rec, which may not read node

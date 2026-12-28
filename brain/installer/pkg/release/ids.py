@@ -4,6 +4,7 @@ The brain does this itself when it writes a release. It is done here for the out
 bodies as the brain keeps them; for the stand-in brain; and to name the records of a request that are not in the brain yet (send/names.py).
 """
 import hashlib
+import json
 import re
 import uuid
 
@@ -41,3 +42,8 @@ def with_ids(text, own):
             return space_key_id(own(group), inside)
         return own("automation-identity:" + own(anchor)) if anchor else own(braced or plain)
     return NAME.sub(an_id, text)
+
+
+def digest(body):
+    """the sha256 a pin holds of a body: the broker's own rule (service_key.digest); broker/tests recomputes the same pins with that one"""
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()

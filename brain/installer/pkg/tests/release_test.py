@@ -1,4 +1,4 @@
-"""installer/pkg/released_copy.py: a released copy of the installer, with no git history, installs the packages released with it or packages that
+"""installer/pkg/install/released_copy.py: a released copy of the installer, with no git history, installs the packages released with it or packages that
 stand outside it, and only while its own files are the released ones. Run: python3 installer/pkg/tests/release_test.py"""
 import json
 import os
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as d:
 
     got = ask()
     check("no git and no list: refused", "no release.json" in got["said"], got)
-    done = run("-m", "pkg.released_copy", "v1")
+    done = run("-m", "pkg.install.released_copy", "v1")
     check("the list is written", done.returncode == 0 and os.path.exists(os.path.join(brain, "release.json")), done.stderr)
     for words, path in (("outside a work tree", None), ("git not installed", bare)):
         got = ask(path=path)
@@ -82,13 +82,13 @@ with tempfile.TemporaryDirectory() as d:
     os.rename(shipped, os.path.join(d, "kept"))
     os.symlink(os.path.join("shared", "packages"), shipped)
     check("the tree's own packages folder made a link: refused", "differ from the release" in ask(**mine)["said"])
-    done = run("-m", "pkg.released_copy", "v1")
+    done = run("-m", "pkg.install.released_copy", "v1")
     check("and released as a link to another folder inside: refused", done.returncode == 0 and "outside the released tree" in ask(**mine)["said"])
     os.remove(shipped)
     os.rename(os.path.join(d, "kept"), shipped)
     with open(os.path.join(shipped, "1_one", "package.py"), "w") as f:
         f.write('package = Package("One", "1.0.0")\n')
-    check("and put back: installs", run("-m", "pkg.released_copy", "v1").returncode == 0 and ask(**mine)["said"] == "")
+    check("and put back: installs", run("-m", "pkg.install.released_copy", "v1").returncode == 0 and ask(**mine)["said"] == "")
     check("a packages folder that holds the tree: refused", "PKG_PACKAGES" in ask(packages=d)["said"])
 
     feature = os.path.join(brain, "core", "api", "feature.py")
@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory() as d:
 
     g = lambda *a: subprocess.run(["git", "-C", brain, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
     g("init", "-q", "-b", "main")
-    done = run("-m", "pkg.released_copy", "v1")
+    done = run("-m", "pkg.install.released_copy", "v1")
     check("in a git work tree no list is written", done.returncode != 0 and "git work tree" in done.stderr, done.stderr)
     check("and a list there does not stand in for its history", ask()["said"].startswith("git "), ask())
 

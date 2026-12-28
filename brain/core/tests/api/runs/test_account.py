@@ -15,11 +15,11 @@ from core.api.connections import broker as connections_broker
 from core.api.connections import grants
 from core.api.language import check as language_check
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.runs import loading
 from core.api.runs import outcomes
-from core.api.runs import steps
-from core.api.runs import step_values
+from core.api.runs import step_kinds
+from core.api.runs.step_kinds import step_values
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in
 import datetime, json, os, sys, types
@@ -39,7 +39,7 @@ class Fail(Exception):
     def __init__(s, status, msg=""): super().__init__(msg); s.status = status
 
 
-class PgError(Exception): pass
+class PgError(Exception): sqlstate = "XX000"   # a failure that is not the database being busy
 
 
 NODES = {}                                  # id -> {body, by}
@@ -59,7 +59,7 @@ REC = keys.space_key_id(SPACE, "account_by_vexa_user:42")
 HOP = {"key": "42", "space": SPACE, "prefix": "account_by_vexa_user", "via": "person"}
 def hop(writer, t):
     NODES[REC] = {"body": json.dumps({"kind": "VexaUser", "vexa_user": "42", "person": PERSON}), "by": writer}
-    try: return steps.resolve(t, {"run_as": ME}, OP)
+    try: return step_kinds.resolve(t, {"run_as": ME}, OP)
     except outcomes.Refused as e: return "refused: %s" % e
 check("by: a record the named identity wrote is followed", hop(BY, dict(HOP, by=BY)) == PERSON, hop(BY, dict(HOP, by=BY)))
 for who, w in (("the operator", OP), ("run_as", ME), ("the Person", PERSON), ("another automation", OUT)):

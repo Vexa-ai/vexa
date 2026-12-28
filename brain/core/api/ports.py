@@ -8,7 +8,8 @@ from typing import Any, Mapping, NamedTuple, Protocol
 
 
 class Door(Protocol):
-    """One service at an address of the deployment: the broker, the sign-in provider."""
+    """HTTP straight to the address each request names: it binds no address of its own. The broker and the sign-in provider are two
+    slots of one such door in a deployment, kept apart only so a test can stand in for one of them."""
 
     def open(self, request: Any, timeout: float) -> Any:
         """One request (urllib.request.Request), sent straight to its address: no proxy, no redirect followed. The answer is open, read by
@@ -16,7 +17,7 @@ class Door(Protocol):
 
 
 class OpenWeb(Protocol):
-    """The public internet, read only. What may be read is decided before it is asked (request/public_address.py and its callers)."""
+    """The public internet, read only. What may be read is decided before it is asked (request/context.py and its callers)."""
 
     def addresses(self, host: str) -> list[str]:
         """Every address the name stands for at this moment, sorted. OSError when it stands for none."""

@@ -94,8 +94,8 @@ C.add("a stranger does not", seen(ST) == 0)
 VW = w.person(5, "viewer"); w.link(OP, VW, R, SEE)
 C.add("a holder of see reads the Request but not its confirm record (read rule, as a reserved source)", seen(VW) == 0
       and w.run(VW, "SELECT count(*) FROM node WHERE id = %s", (R,))[0][0] == 1)
-lo = w.one("SELECT min(tx)::text FROM fact WHERE node = %s", (R,)); hi = w.one("SELECT (max(tx)::text::bigint + 1)::text FROM fact WHERE node = %s", (R,))
-st = lambda who: [r[0] for r in w.run(who, "SELECT source FROM core_stream(%s::numeric, %s::numeric, now(), 0, ARRAY[%s]::uuid[], 1000)", (lo, hi, R))]
+w.su.execute("SELECT core_change_seq(10000)")   # the sequencer gives the facts their positions, as the worker does
+st = lambda who: [r[0] for r in w.run(who, "SELECT source FROM core_change_read(0, NULL, ARRAY[%s]::uuid[], 1000) WHERE id IS NOT NULL", (R,))]
 C.add("the change stream lists the record to the owner, not to a holder of see", "confirm" in st(OP) and "confirm" not in st(VW), (st(OP), st(VW)))
 C.add("no stored row: core_reserved_source holds no 'confirm' (reserved in code)", w.one("SELECT count(*) FROM core_reserved_source WHERE core_fold(source) = core_fold('confirm')") == 0)
 C.add("core_app cannot call it with a forged caller argument (no such signature)", w.act(OP, "SELECT core_confirm_record(%s, 'Yes', 1, NULL, NULL, 'confirm')", (R,)).startswith("refused"))

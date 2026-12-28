@@ -9,10 +9,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES, used_range
 
-from pkg.compiler import compile_package
-from pkg.disk import folders, from_disk, layers
-from pkg.load import Refused, load
-from pkg.tools import read_tool, refused_calls
+from pkg.release import compile_package
+from pkg.read import folders, from_disk, layers
+from pkg.read import Refused
+from pkg.words import read_package as load
+from pkg.words.tool import read_tool
+from pkg.words.tool_record import refused_calls
 from in_memory import brain_with, changed, look, put
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
@@ -65,12 +67,11 @@ base_release = json.loads(compile_package(SOURCES, "base")["release.json"])
 check("Base: its Type, Kind, Setup and collection are new, then its release and Installed record",
       {"type:Installed", "kind:Installed", "setup:base/" + BASE_VERSION, "collection:packages"} <= set(base)
       and list(base)[-2:] == ["release:Base@" + BASE_VERSION, "installed:base"], base)
-# The core offers its own find, walk and whoami in place of a package's, and the installer writes no like_open tool, which merge is:
-# those four ride in
-# the release and are not offered.
-BASE_WRITTEN = ["count", "learned_about", "open", "open_by_key", "read_many", "read_revision", "rebuild", "search", "watch"]
+# The core offers its own find, walk and whoami in place of a package's: those three ride in the release and are not offered.
+# Every other tool of Base is one the core takes, merge (a like_open tool) too.
+BASE_WRITTEN = ["count", "learned_about", "merge", "open", "open_by_key", "read_many", "read_revision", "rebuild", "search", "watch"]
 check("Base: the tools the core can run are written; the rest are held",
-      [h["name"] for h in base_release["held"]] == ["find", "merge", "walk", "whoami"]
+      [h["name"] for h in base_release["held"]] == ["find", "walk", "whoami"]
       and sorted(k for k in base if k.startswith("tool:")) == ["tool:base/" + t for t in BASE_WRITTEN], base_release["held"])
 check("Setup: it has a name and a numeric version, rising with the release",
       {k: v for k, v in body_of(brain, "setup:base/" + BASE_VERSION).items() if k != "owns"} == {"kind": "Setup", "name": "Base", "version": BASE_NUMBER, "kinds": ["Installed", "ViewWords"], "tools": BASE_WRITTEN,
@@ -172,15 +173,13 @@ def tool(parts, name):
 
 
 rebuild, open_tool = tool(base_parts, "rebuild"), tool(base_parts, "open")
-# merge, not rebuild, is the held example now: rebuild is written since the core fills $open, so it has a seed and a Setup line
-merge_tool = tool(base_parts, "merge")
-check("Base: its tools are Tool nodes carried in the release, in no Setup while held", rebuild["kind"] == merge_tool["kind"] == "Tool"
-      and "tools/merge.json.seed.json" not in base_parts and "tools/rebuild.json.seed.json" in base_parts and json.loads(base_parts["setup.json"])["tools"] == BASE_WRITTEN
-      and {h["name"]: h["why"] for h in json.loads(base_parts["release.json"])["held"]} == {
+held = {h["name"]: h["why"] for h in json.loads(base_parts["release.json"])["held"]}
+check("Base: its tools are Tool nodes carried in the release, with a seed and a Setup line", rebuild["kind"] == "Tool"
+      and "tools/rebuild.json.seed.json" in base_parts and json.loads(base_parts["setup.json"])["tools"] == BASE_WRITTEN, base_parts.keys())
+check("Base: a tool is held only where the core offers its own in its place (one base: no replica runs older code)", held == {
           "find": ["the core offers its own find in its place"],
-          "merge": ["the installer writes no like_open tool yet; the core takes one only once every replica runs schema step 51 or later"],
           "walk": ["the core offers its own walk in its place"],
-          "whoami": ["the core offers its own whoami in its place"]})
+          "whoami": ["the core offers its own whoami in its place"]}, held)
 find_tool, watch_tool, many_tool, key_tool = (tool(base_parts, n) for n in ("find", "watch", "read_many", "open_by_key"))
 check("Base: find compiles to one find step, its inputs optional, lim fixed at 50 by the author (O1)",
       find_tool["calls"] == [{"op": "find", "kind": {"$in": "kind"}, "q": {"$in": "words"}, "where": {"$in": "where"},
@@ -317,8 +316,8 @@ check("a package of the folder uses only packages of the folder", not any(outsid
 
 
 # ── What a read tool may not say, refused when the package is read ─────────────────────────────────────────────
-from pkg.load import Refused
-from pkg.tools import read_tool
+from pkg.read import Refused
+from pkg.words.tool import read_tool
 
 
 def tool_refused(source):

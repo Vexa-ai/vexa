@@ -67,7 +67,7 @@ def world(links, nodes, decl=None):
     S.connections = types.SimpleNamespace(declared=lambda: decl)
     stand_in(S)
     loading.LIMS = {"list_nodes": 100, "scope_hops": 5, "scope_nodes": 100}
-    w = worker.Worker.__new__(worker.Worker); w.op, w.wid = OP, WID
+    w = worker.Worker.__new__(worker.Worker); w.op, w.wid, w.decl_at, w.decl = OP, WID, None, None
     return w
 
 

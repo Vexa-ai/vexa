@@ -21,24 +21,15 @@ CREATE TYPE core_answer AS (
   told    boolean           -- the reason is told whoever asks: it names nothing the caller did not send
 );
 
--- A person's written consent to join this group that still holds and was not used; the oldest one. The person's record is locked, so that one
--- consent lets one membership in. It is read from the consents that hold now (access/consent.sql), and from the facts while that is filled.
+-- A person's written consent to join this group that still holds and was not used; the oldest one. On the way of a write (a trigger: depth
+-- above 0) the person's record is locked, so that one consent lets one membership in; a question (core_may) locks nothing. It is read from
+-- the consents that hold now (access/consent.sql).
 CREATE FUNCTION core_consent(person uuid, grp uuid) RETURNS bigint LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE c bigint;
 BEGIN
-  PERFORM 1 FROM public.node n WHERE n.id = person FOR NO KEY UPDATE;
-  IF public.core_consents_filled() THEN
-    SELECT o.consent INTO c FROM public.consent_open o
-     WHERE o.who = person AND o.joins = grp::text AND o.until > clock_timestamp() ORDER BY o.consent LIMIT 1;
-    RETURN c;
-  END IF;
-  SELECT f.id INTO c FROM public.fact f
-   WHERE f.node = person AND f.source = 'consent' AND f.by = person
-     AND f.body->>'consent' = 'member' AND f.body->>'group' = grp::text
-     AND CASE WHEN pg_input_is_valid(f.body->>'until', 'timestamptz') THEN (f.body->>'until')::timestamptz > clock_timestamp()
-                   AND (f.body->>'until')::timestamptz <= f.at + interval '7 days' ELSE false END
-     AND NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = person AND u.source = 'consent-used' AND u.body->>'consent_used' = f.id::text)
-   ORDER BY f.id LIMIT 1;
+  IF pg_trigger_depth() > 0 THEN PERFORM 1 FROM public.node n WHERE n.id = person FOR NO KEY UPDATE; END IF;
+  SELECT o.consent INTO c FROM public.consent_open o
+   WHERE o.who = person AND o.joins = grp::text AND o.until > clock_timestamp() ORDER BY o.consent LIMIT 1;
   RETURN c;
 END$$;
 
@@ -51,8 +42,7 @@ CREATE FUNCTION core_changes_apart(w uuid, s uuid, k smallint, d uuid) RETURNS b
       UNION
       SELECT i.dst FROM up JOIN public.link i ON i.src = up.n AND i.kind = 5
        WHERE i.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = i.src AND c.holder = w)),
-    held(h) AS (SELECT w UNION SELECT c.anc FROM public.closure c WHERE c.node = w AND c.kind = 1
-                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid)
+    held(h) AS (SELECT unnest(public.core_side(w)))
   SELECT EXISTS (SELECT 1 FROM up JOIN public.link a ON a.dst = up.n AND a.kind = 3 AND a.until IS NULL AND a.src IN (SELECT h FROM held)
                   WHERE NOT (a.src = s AND a.kind = k AND a.dst = d)
                     AND (a.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = a.dst AND c.holder = w)))
@@ -64,8 +54,7 @@ CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE 
   SELECT max(coalesce(a.until, 'infinity'::timestamptz)) FROM public.link a
    WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
      AND a.kind = 3 AND (a.until IS NULL OR a.until > now())
-     AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT public.core_caller() UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1
-                                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)) $$;
+     AND COALESCE(a.src, a.src) = ANY (public.core_side(public.core_caller())) $$;   -- the planner pin of access/who-sees.sql: start from x, never from all a side holds
 
 -- ---- The laws
 -- Who may add and who may end a link.
@@ -88,7 +77,7 @@ CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE 
 CREATE FUNCTION core_laws(op text, l public.link) RETURNS public.core_answer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE told boolean := false; me uuid := public.core_caller(); adding boolean := op <> 'end'; ok boolean; why text; opg boolean := false; g uuid; passed boolean := false;
         e timestamptz;
-        everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
+        everyone CONSTANT uuid := public.core_all();
 BEGIN
   IF op = 'make' THEN
     ok := l.dst IS NULL OR public.core_in_group(me, l.dst);
@@ -130,7 +119,7 @@ BEGIN
       ok := public.core_may_change(l.dst);
     ELSE
       ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by"
-                                                   AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = k.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
+                                                   AND NOT public.core_erased(k.holder))
                                THEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = me)
                                ELSE public.core_may_change(l.dst) END;
     END IF;
@@ -157,8 +146,6 @@ BEGIN
       ok := false; why := 'a person joins a group by their own hand, by their consent or with a signed pass';
     ELSIF EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.dst) AND l.dst <> me THEN
       ok := false; why := 'nobody joins a person but by that person''s own hand';
-    ELSIF EXISTS (SELECT 1 FROM public.link x WHERE x.src = l.dst AND x.kind = 5) THEN
-      ok := false; told := true; why := 'a group is never filed in a collection';
     END IF;
   END IF;
   -- landing a setup takes the scope's creator (or, on "all", a member of the operator's group), and a sane number in its body
@@ -171,22 +158,22 @@ BEGIN
       ok := false; told := true; why := 'a setup is landed only when its body carries a number from 1 to 1,000,000';
     END IF;
   END IF;
-  IF ok AND l.kind = 5 AND adding AND (EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src)
-                                       OR EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.src AND x.kind = 1)) THEN
-    ok := false; why := 'a person or a group is never filed in a collection';
-  END IF;
-  IF l.kind = 5 AND adding AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.src AND public.b2_json(n.body)->>'kind' = 'Group') THEN
-    ok := false; told := true; why := 'a group is never filed in a collection';  -- one with no member yet
+  -- a person or a group (one with members, or of kind Group with none yet) is never filed in a collection, nor a filed record made a group
+  IF adding AND ((l.kind = 5 AND (EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src)
+                                 OR EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.src AND x.kind = 1)
+                                 OR EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.src AND public.b2_json(n.body)->>'kind' = 'Group')))
+                 OR (ok AND l.kind = 1 AND EXISTS (SELECT 1 FROM public.link x WHERE x.src = l.dst AND x.kind = 5))) THEN
+    ok := false; told := true; why := 'a person or a group is never filed in a collection';
   END IF;
   -- a new record's first change link may be of "all" when "all" writes it
-  IF adding AND l.src = everyone AND l.kind IN (2, 3) AND NOT public.core_public_grantor(me)
+  IF adding AND l.src = everyone AND l.kind IN (2, 3) AND NOT public.core_is_operator(me)
      AND NOT (op = 'add' AND l.kind = 3 AND me = everyone AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.dst AND x.kind = 3)) THEN
     ok := false; told := true; why := 'only the operator group makes a record readable by everyone';
   END IF;
   IF adding AND l.kind = 5 AND l.dst <> everyone
      AND EXISTS (SELECT 1 FROM public.link a
                   WHERE a.dst = ANY (ARRAY[l.dst] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = l.dst AND c.kind = 5))
-                    AND a.kind IN (2, 3) AND a.src = everyone AND (a.until IS NULL OR a.until > now())) AND NOT public.core_public_grantor(me) THEN
+                    AND a.kind IN (2, 3) AND a.src = everyone AND (a.until IS NULL OR a.until > now())) AND NOT public.core_is_operator(me) THEN
     ok := false; told := true; why := 'everyone may see that collection: filing a record there makes it readable by everyone, and only the operator group does that';
   END IF;
   -- a right given until a time is not made longer by the one it was given to, alone or through a group
@@ -195,8 +182,8 @@ BEGIN
                          AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
     ok := false; why := 'nobody moves the end of a right they hold to a later time';
   END IF;
-  -- a right to change with an end gives no more time than it has
-  IF ok AND op = 'add' AND l.kind IN (1, 2, 3, 5) THEN
+  -- a right to change with an end gives no more time than it has, added or renewed
+  IF ok AND (op = 'add' AND l.kind IN (1, 2, 3, 5) OR op = 'renew' AND l.kind IN (2, 3)) THEN
     e := public.core_change_end(CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END);
     IF e < 'infinity'::timestamptz AND (l.kind IN (1, 5) OR l.until IS NULL OR l.until > e) THEN
       ok := false; told := true; why := 'a right to change that ends gives no more time than it has';
@@ -246,11 +233,12 @@ CREATE FUNCTION core_decide(op text, l public.link, session boolean, counted boo
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE a public.core_answer;
 BEGIN
-  PERFORM public.core_bounded_until();                        -- a task whose time is over, or was never a task's, links nothing of any kind
+  PERFORM public.core_bounded_until();                        -- called for its raise: a task whose time is over, or was never a task's, links nothing of any kind
   a := public.core_laws(op, l);
+  IF a.allowed IS NULL THEN RAISE EXCEPTION 'the laws gave no answer' USING ERRCODE = '42501'; END IF;   -- yes or no, or nothing passes
   IF session AND public.core_class() IS NOT NULL THEN
-    IF counted THEN PERFORM public.core_write_count(op, l, coalesce(a.allowed, true)); END IF;
-    IF coalesce(a.allowed, true) THEN a := public.core_rules(op, l); END IF;
+    IF counted THEN PERFORM public.core_write_count(op, l, a.allowed); END IF;
+    IF a.allowed THEN a := public.core_rules(op, l); END IF;
   END IF;
   RETURN a;
 END$$;
@@ -267,6 +255,7 @@ BEGIN
     l.src := src; l.dst := dst; l.kind := kind; l.until := until; l."by" := public.core_caller();
   ELSE
     SELECT x.* INTO l FROM public.link x WHERE x.src = core_may.src AND x.dst = core_may.dst AND x.kind = core_may.kind;
+    IF op = 'renew' THEN l.until := until; END IF;            -- the end asked, as the write will carry it
   END IF;
   IF op = 'make' OR (l.src IS NOT NULL AND l.dst IS NOT NULL AND l.kind IS NOT NULL) THEN a := public.core_decide(op, l, true, false); END IF;
   IF a.allowed THEN RETURN a; END IF;

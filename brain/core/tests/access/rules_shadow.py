@@ -6,9 +6,9 @@
   3 the class names its caller: after core.caller moves to another identity it is not known; nor is a class the core has not;
   4 core_app neither reads nor writes the table, and cannot run core_class();
   5 "self" is the caller and its own account group, nobody else;
-  6 a broken rule: the write stands and is in the table after; asked directly the answer is NULL;
-  7 the cost of one link with the class set and no rule, beside no class (a number, no pass line)."""
-import re, time
+  6 a broken rule: the write stands and is in the table after; asked directly the answer is NULL.
+The cost of a link under a class is rules_cost.py."""
+import json, re, time
 from lib import *
 
 C = Checks()
@@ -16,7 +16,7 @@ DB = "core_write_rules"
 w = World(DB)
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
 heard = []
-w.app.add_notice_handler(lambda d: heard.append(d.message_primary))
+w.app.add_notice_handler(lambda d: heard.append(d.message_primary)); w.su.add_notice_handler(lambda d: heard.append(d.message_primary))
 SQL = os.path.join(REPO, "core", "sql")
 CLASSES = ("automation", "task", "elevated", "connector", "open", "plain")
 
@@ -35,13 +35,13 @@ GROUP = str(w.one("SELECT core_key_id_of(%s, %s)", (A, "account-group:" + A)))
 w.mk(A, "INSERT INTO node (id, body) VALUES (%s, 'account group')", (GROUP,))
 
 
-def again(caller, sql, params, cls):
-    """run as core_app and roll back -> ('done', 'no row' or the SQLSTATE, the notices)"""
-    del heard[:]; n = None
+def again(caller, sql, params, cls, c=None):
+    """run as core_app (or c) and roll back -> ('done', 'no row' or the SQLSTATE, the notices)"""
+    del heard[:]; n = None; c = c or w.app
     try:
-        with w.app.transaction():
-            w.app.execute("SELECT set_config('core.caller', %s, true), set_config('core.class', %s, true)", (str(caller), "%s:%s" % (cls, caller) if cls else ""))
-            n = w.app.execute(sql, params).rowcount
+        with c.transaction():
+            c.execute("SELECT set_config('core.caller', %s, true), set_config('core.class', %s, true)", (str(caller), "%s:%s" % (cls, caller) if cls else ""))
+            n = c.execute(sql, params).rowcount
             raise psycopg.Rollback()
     except psycopg.Error as e: return e.sqlstate, list(heard)
     return ("done" if n else "no row"), list(heard)
@@ -87,9 +87,9 @@ for who, k, op, s, d in cases:
     sql = ADD if op == "add" else END
     base, _ = again(who, sql, (s, d, k), None)
     rules(("open", k, op, "broken")); r3, n3 = again(who, sql, (s, d, k), "open"); ran += 1
-    _, shadow = again(who, "SELECT 1 WHERE core_write_rule_says(%s, %s, %s, %s) IS NULL", (k, s, d, op == "add"), "open")   # asked itself: no opinion, and it says why
+    _, shadow = again(who, "SELECT 1 WHERE core_write_rule_eval(%s, %s, %s, %s, 'all', false) IS NULL", (k, s, d, op == "add"), "open", w.su)   # asked itself: no opinion, and it says why
     shutting = op == "add" and k in (1, 2, 3, 5)
-    if r3 != base and not (shutting and r3 == "42501"): diff.append(("broken", k, op, base, r3))
+    if r3 != base and not (shutting and r3 in ("42501", "20000")): diff.append(("broken", k, op, base, r3))   # a broken lift refuses with its own error
     if n3 and not (shutting and n3 == ["write-rule class=open kind=%d op=add role=lift error=20000" % k]): loud.append(("broken", k, op, n3))                         # a holder that is no gate's is not read by link_rights (access/rules.sql)
     if _ != "done" or shadow != ["write-rule class=open kind=%d op=%s role=all error=20000" % (k, op)]: missed.append(("broken", k, op, _, shadow))
 broken(False); rules()
@@ -109,13 +109,20 @@ C.add("3 known for the caller it names", cls_of("open:" + A, A) == "open")
 C.add("3 not known for another identity, empty, garbage, or a class the core has not",
       [cls_of(v, A) for v in ("open:" + B, "", "open", "open:", ":" + A, "root:" + A, "OPEN:" + A)] == [None] * 7)
 rules(("open", 5, "add", "self"))
-with w.app.transaction():
-    w.app.execute("SELECT set_config('core.caller', %s, true), set_config('core.class', %s, true)", (A, "open:" + A))
-    q = "SELECT core_write_rule_says(5, %s, true)"
-    first = w.app.execute(q, (B,)).fetchone()[0]
-    w.app.execute("SELECT set_config('core.caller', %s, true)", (B,)); moved = w.app.execute(q, (B,)).fetchone()[0]
-    w.app.execute("SELECT set_config('core.caller', %s, true)", (A,)); back = w.app.execute(q, (B,)).fetchone()[0]
+with w.su.transaction():
+    w.su.execute("SELECT set_config('core.caller', %s, true), set_config('core.class', %s, true)", (A, "open:" + A))
+    q = "SELECT core_write_rule_eval(5, %s, NULL, true, 'all', false)"
+    first = w.su.execute(q, (B,)).fetchone()[0]
+    w.su.execute("SELECT set_config('core.caller', %s, true)", (B,)); moved = w.su.execute(q, (B,)).fetchone()[0]
+    w.su.execute("SELECT set_config('core.caller', %s, true)", (A,)); back = w.su.execute(q, (B,)).fetchone()[0]
 C.add("3 moved to another identity inside the transaction: no answer; back: the answer again", (first, moved, back) == (False, None, False), (first, moved, back))
+with w.su.transaction(force_rollback=True):                                      # act_as (api/request/transaction.py) under a class
+    w.su.execute("SELECT core_act(%s)", (json.dumps({"caller": A, "class": "elevated"}),))
+    was = w.su.execute("SELECT core_class(), (core_context()).class, current_setting('core.elevated') = %s", (A,)).fetchone()
+    w.su.execute("SELECT set_config('core.caller', %s, true)", (B,))
+    now = w.su.execute("SELECT core_class(), (core_context()).class, current_setting('core.elevated') = %s", (B,)).fetchone()
+C.add("3 acting as another under a class gains nothing of the class (core_class, core_context, core.elevated)",
+      was == ("elevated", "elevated", True) and now == (None, None, False), (was, now))
 
 # 4 · core_app
 for what, sql in (("read", "SELECT * FROM core_write_row"), ("add", "INSERT INTO core_write_row VALUES ('open', 5, 'add', 'any')"),
@@ -124,8 +131,8 @@ for what, sql in (("read", "SELECT * FROM core_write_row"), ("add", "INSERT INTO
 
 # 5 · self
 def says(src, adding=True, k=5):
-    with As(w.app, A) as c:
-        c.execute("SELECT set_config('core.class', %s, true)", ("open:" + A,)); return c.execute("SELECT core_write_rule_says(%s, %s, %s)", (k, src, adding)).fetchone()[0]
+    with As(w.su, A) as c:
+        c.execute("SELECT set_config('core.class', %s, true)", ("open:" + A,)); return c.execute("SELECT core_write_rule_eval(%s, %s, NULL, %s, 'all', false)", (k, src, adding)).fetchone()[0]
 C.add("5 self: the caller and its account group; not another person, a group it made, or no source",
       (says(A), says(GROUP), says(B), says(G), says(None)) == (True, True, False, False, False), (says(A), says(GROUP), says(B), says(G), says(None)))
 C.add("5 no rule for ending, or for another kind: no answer", (says(A, False), says(A, k=2)) == (None, None))
@@ -140,24 +147,4 @@ C.add("6 a broken rule: the link is written and stays", w.one("SELECT count(*) F
 C.add("6 asked directly: no answer", says(A, k=100) is None)
 broken(False); w.unlink(A, OWN, A, 100)
 
-# 7 · the cost
-N = 10000
-w.su.execute("CREATE TABLE cost_ids AS SELECT gen_random_uuid() AS id FROM generate_series(1, %d)" % N)
-w.mk(A, "INSERT INTO node (id, body) SELECT id, 'x' FROM cost_ids")
-w.su.execute("GRANT SELECT ON cost_ids TO core_app")
-def cost(cls, kind=100):
-    t = time.perf_counter()
-    try:
-        with w.app.transaction():
-            w.app.execute("SELECT set_config('core.caller', %s, true), set_config('core.class', %s, true)", (A, "%s:%s" % (cls, A) if cls else ""))
-            w.app.execute("SET LOCAL statement_timeout = 0")            # a busy machine makes the number bigger, not the test red
-            t = time.perf_counter(); w.app.execute("INSERT INTO link (src, dst, kind) SELECT id, %s, %s FROM cost_ids", (TARGET, kind)); t = time.perf_counter() - t
-            raise psycopg.Rollback()
-    except psycopg.Rollback: pass
-    return t * 1e6 / N
-rules(); cost(None); runs = {c: sorted(cost(c) for _ in range(5)) for c in (None, "open", None, "open")}
-num = {"links": N, "us_per_link_no_class": round(runs[None][2], 1), "us_per_link_open_no_rule": round(runs["open"][2], 1)}
-rules(("open", 100, "add", "any")); num["us_per_link_open_one_rule"] = round(sorted(cost("open") for _ in range(5))[2], 1); rules()
-C.add("7 the cost was measured", all(v > 0 for v in num.values()), num)
-print(num)
-finish("rules_shadow", C, "the declared rules are a shadow, nothing changes; %(us_per_link_no_class)s -> %(us_per_link_open_no_rule)s us a link with no rule" % num, num)
+finish("rules_shadow", C, "the declared rules are a shadow, nothing changes", {})

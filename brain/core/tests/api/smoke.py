@@ -36,9 +36,9 @@ st, b = call("POST", "/v1/node", {"body": {"kind": "Memo", "title": "smoke"}}, t
 C.add("put node: create -> 201 with an id and rev 1", st == 201 and b.get("rev") == 1, b)
 C.add("put node: the new node is readable by its creator", call("GET", "/v1/node/" + n, tok=T["m10"])[0] == 200)
 st, b = call("PUT", "/v1/node/" + n, {"body": {"kind": "Memo", "title": "smoke 2"}, "rev": 1}, tok=T["m10"]); C.add("put node: edit at the revision read -> rev 2", st == 200 and b["rev"] == 2, b)
-st, b = call("PUT", "/v1/node/" + n, {"body": "stale", "rev": 1}, tok=T["m10"]); C.add("put node: stale edit -> 409", st == 409, b)
+st, b = call("PUT", "/v1/node/" + n, {"body": {"kind": "Note", "name": "stale"}, "rev": 1}, tok=T["m10"]); C.add("put node: stale edit -> 409", st == 409, b)
 C.add("put node: edit with no revision -> 400", call("PUT", "/v1/node/" + n, {"body": "x"}, tok=T["m10"])[0] == 400)
-C.add("put node: edit by one who cannot see it -> 404", call("PUT", "/v1/node/" + n, {"body": "x", "rev": 2}, tok=T["out"])[0] == 404)
+C.add("put node: edit by one who cannot see it -> 404", call("PUT", "/v1/node/" + n, {"body": {"kind": "Note", "name": "x"}, "rev": 2}, tok=T["out"])[0] == 404)
 
 # add fact
 st, b = call("POST", "/v1/fact", {"node": n, "body": {"said": "hello"}, "source": "smoke"}, tok=T["m10"]); C.add("add fact -> 201", st == 201, b)
@@ -65,7 +65,7 @@ C.add("batch: create + fact + share in one act", st == 200 and len(b["results"])
 bid = b["results"][0]["id"] if st == 200 else None
 C.add("batch: its shared node is visible to member 11", bid and call("GET", "/v1/node/" + bid, tok=T["m11"])[0] == 200)
 x = str(uuid.uuid4())
-st, b = call("POST", "/v1/batch", {"ops": [{"op": "node", "id": x, "body": "doomed"},
+st, b = call("POST", "/v1/batch", {"ops": [{"op": "node", "id": x, "body": {"kind": "Note", "name": "doomed"}},
                                          {"op": "link", "src": m10, "dst": company, "kind": "member"}]}, tok=T["m10"])
 C.add("batch: one refused op -> nothing happened", st == 403 and call("GET", "/v1/node/" + x, tok=T["m10"])[0] == 404, b)
 
@@ -88,7 +88,7 @@ C.add("sign: a token with no person's signature -> 403", call("POST", "/v1/sign"
 
 # a caller who is not a node yet; then becomes one
 new = str(uuid.uuid4()); tn = token(new)
-st, b = call("POST", "/v1/node", {"body": "x"}, tok=tn); C.add("a caller with no person node cannot write -> 403", st == 403, b)
+st, b = call("POST", "/v1/node", {"body": {"kind": "Note", "name": "x"}}, tok=tn); C.add("a caller with no person node cannot write -> 403", st == 403, b)
 st, b = call("POST", "/v1/node", {"id": new, "body": {"kind": "Person", "name": "smoke person"}}, tok=tn); C.add("a person creates their own node (id from identity) -> 201", st == 201, b)
 
 # stream answers (test_stream.py has the full set)

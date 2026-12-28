@@ -1,9 +1,9 @@
-"""Search by words, walks along a kind of link, and lists in a declared order."""
+"""Search by words, and walks along a kind of link."""
 
 import json
 
 from core.api.records import answer_size
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import find
 from core.api.records import keys
 from core.api.records import kinds as records_kinds
@@ -11,7 +11,7 @@ from core.api.records import nodes
 from core.api.records import sealing
 from core.api.records import writers
 from core.api.request import errors
-from core.api.request import query
+from core.api.request import context
 from core.api.request import transaction
 
 # owned_by: whether a result's kind has an owner, so a caller tells live records from stale ones (a record no Type owns is substrate).
@@ -20,7 +20,7 @@ from core.api.request import transaction
 # no more than the caller may read itself. The answer is that Type's id; what the Type says of itself is one get_node away. The kinds the
 # core gives its own meaning to answer "core"; any other kind answers null; a record with no kind carries no mark. One read per call, for
 # the distinct kinds of the answer.
-CORE_KINDS = frozenset(("Person", "Group", "Identity", "Setup", "Tool", "Collection", "Automation", "Type", "Kind"))
+CORE_KINDS = records_kinds.CORE_KINDS
 TYPE_HEADS = ("SELECT id, by, CASE WHEN left(ltrim(body), 1) = '{' AND pg_input_is_valid(body, 'jsonb') THEN body::jsonb END"
               " FROM node WHERE id = ANY(%s::uuid[]) AND core_may_see(id)")
 
@@ -52,7 +52,7 @@ def search(caller, q):
     find's, q counted"""
     text = (q.get("q") or [""])[0]
     if not text.strip(): raise errors.Fail(400, "q is required")
-    most = budget.limit("get_bytes"); room = query.number(q, "max_bytes", 1, most, most) - answer_size.entry_bytes("q", text)
+    most = budget.limit("get_bytes"); room = context.number(q, "max_bytes", 1, most, most) - answer_size.entry_bytes("q", text)
     if room < 1: raise errors.Fail(400, "max_bytes: q alone passes it")
     r = find.find(caller, dict({"q": [text], "where": [NOT_PACKAGE_RECORDS], "lim": q.get("lim") or ["20"], "max_bytes": [str(room)]}, **{k: q[k] for k in ("cursor", "ended") if q.get(k)}))
     return dict({"q": text, "results": [dict({"id": x["id"], "body": x["body"]}, **({"owned_by": x["owned_by"]} if "owned_by" in x else {}),
@@ -63,11 +63,12 @@ def search(caller, q):
 def walk(caller, q):
     g = lambda k, d=None: (q.get(k) or [d])[0]
     root = transaction.U(g("node"), "node"); k = records_kinds.kind_of(g("kind")); out = g("dir", "out") != "in"
-    if g("order") is not None or g("type") is not None: return ordered(caller, q, g, root, k, out)
+    if g("order") is not None or g("type") is not None:
+        raise errors.Fail(400, "a walk has no order; records in an order are find with in= or held_by= and order=record.<field>", reason="invalid")
     try: depth, lim, cap = int(g("depth", "1")), int(g("lim", "50")), int(g("cap", "2000"))
     except ValueError as exc: raise errors.Fail(400, "depth, lim and cap are numbers") from exc
     if not (1 <= depth <= 5 and 1 <= lim <= 500 and 10 <= cap <= 20000): raise errors.Fail(400, "depth 1..5, lim 1..500, cap 10..20000")
-    gone = query.flag(q, "ended")                                         # ended=1: ended nodes too, each marked
+    gone = context.flag(q, "ended")                                         # ended=1: ended nodes too, each marked
     cur = None
     if g("cursor"): cur = sealing.unseal(g("cursor"), [root, k, out, depth, caller], "walk")
     st = {"res": [], "seen": 0, "cursor": None}
@@ -133,69 +134,3 @@ def list_orders(name):
     if not isinstance(b, dict) or b.get("kind") != "Type" or b.get("name") != name: return []
     lo = b.get("list_orders")
     return [f for f in lo if isinstance(f, str) and find.FIELD.match(f)] if isinstance(lo, list) else []
-
-
-ORDER_CEILING = 5000   # links of the kind at the node: above it an ordered walk is refused (order_ceiling) until its index exists
-ORDER_SCAN = 1000                                                    # nodes one ordered call passes over (visible or not), then it answers
-ORDERED = """SELECT s.id, s.body, s.rev, s.by, s.at, s.h, s.v, public.core_may_see(s.id) AND (%(gone)s OR public.core_ended_at(s.id) IS NULL),
-  public.core_ended_at(s.id) IS NOT NULL FROM (
-  SELECT n.id, n.body, n.rev, n.by, n.at, (p.j ->> %(f)s) IS NOT NULL AS h, coalesce(p.j ->> %(f)s, '') COLLATE "C" AS v
-  FROM public.link l JOIN public.node n ON n.id = {end}
-  CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(n.body, 'jsonb') THEN n.body::jsonb END AS j) p
-  WHERE {start} = %(x)s AND l.kind = %(k)s AND p.j ->> 'kind' = %(t)s
-    AND (%(ah)s::boolean IS NULL OR ((p.j ->> %(f)s) IS NOT NULL, coalesce(p.j ->> %(f)s, '') COLLATE "C", n.id) < (%(ah)s, %(av)s COLLATE "C", %(ai)s::uuid))
-  ORDER BY 6 DESC, 7 DESC, n.id DESC LIMIT %(b)s) s ORDER BY s.h DESC, s.v DESC, s.id DESC"""
-
-
-def _ordered_lim(g, order, name):
-    if not (order and name and find.FIELD.match(order) and find.KIND.match(name)): raise errors.Fail(400, "an ordered walk names both order (a field) and type (a Type's name)")
-    if g("depth", "1") != "1" or g("cap") is not None: raise errors.Fail(400, "an ordered walk is one step (depth 1), without cap")
-    try: lim = int(g("lim", "50"))
-    except ValueError as exc: raise errors.Fail(400, "lim is a number") from exc
-    if not 1 <= lim <= 100: raise errors.Fail(400, "an ordered walk: lim 1..100")
-    return lim
-
-
-def _ordered_take(got, after, scanned, res, lim):
-    # append what the caller may see to res until lim -> (after, scanned)
-    for i, body, rev, by, at, h, v, seen, e in got:
-        after = (h, v, str(i)); scanned += 1
-        if not seen: continue
-        res.append(dict({"id": str(i), "path": [str(i)], "depth": 1, "body": body, "rev": rev, "by": str(by) if by else None,
-                         "at": at.isoformat() if hasattr(at, "isoformat") else at}, **({"ended": True} if e else {})))
-        if len(res) == lim: break
-    return after, scanned
-
-
-def ordered(caller, q, g, root, k, out):
-    """walk one step in a declared order: the nodes linked to (dir in) or from (dir out) `node` by one kind whose body is a `type`,
-    newest first by `order`, a field that Type declares in `list_orders` (any other field is refused); those without it come last.
-    Only nodes the caller may see; each whole (body, rev, by, at); a sealed cursor and nothing else: no total, no position."""
-    order, name = g("order"), g("type")
-    gone = query.flag(q, "ended")                                         # ended=1: ended nodes too, each marked
-    lim = _ordered_lim(g, order, name)
-    qk = [root, k, out, name, order, caller]; after = (None, None, None)
-    if g("cursor"): after = tuple(sealing.unseal(g("cursor"), qk, "walk", "order")["a"])
-    start = "l.src" if out else "l.dst"
-    sql = ORDERED.format(end="l.dst" if out else "l.src", start=start)
-    res, more, b, scanned = [], False, 2 * lim, 0
-    with transaction.tx(caller) as c:
-        if not c.execute(transaction.SEE, (root,)).fetchone()[0]: raise errors.Fail(404, "not found", id=root)
-    if order not in list_orders(name): raise errors.Fail(400, "order: the Type %s declares no list order %s" % (name, order))
-    with transaction.tx(caller) as c:
-        n = c.execute("SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE %s = %%s AND l.kind = %%s LIMIT %%s) s" % start, (root, k, ORDER_CEILING + 1)).fetchone()[0]  # nosec B608: start is l.src or l.dst
-        if n > ORDER_CEILING:
-            raise errors.Fail(400, "ordered walk: more than %d links of this kind here; an ordered list this long waits for its index" % ORDER_CEILING,
-                         reason="order_ceiling", ceiling=ORDER_CEILING)
-        while True:
-            want = min(b, ORDER_SCAN - scanned)
-            rows = c.execute(sql, {"f": order, "x": root, "k": k, "t": name, "ah": after[0], "av": after[1], "ai": after[2], "b": want,
-                                   "gone": gone}).fetchall()
-            after, scanned = _ordered_take(rows, after, scanned, res, lim)
-            if len(res) == lim: more = True; break
-            if len(rows) < want: break                                           # the end of the list
-            if scanned >= ORDER_SCAN: more = True; break                          # the scan bound: rows so far + the cursor
-            b = min(4 * b, find.BATCH)
-    ans = {"node": root, "kind": records_kinds.KIND_NAMES.get(k, k), "dir": "out" if out else "in", "type": name, "order": order, "results": res}
-    if more: ans["cursor"] = sealing.SEAL.seal("order", {"q": qk, "a": list(after)})
-    return ans

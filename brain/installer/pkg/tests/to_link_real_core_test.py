@@ -19,8 +19,8 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), os.path.join(HERE, "..",
 from fresh_brain import FreshBrain, browser, tool                        # noqa: E402
 from to_link_test import written                                         # noqa: E402
 from moving import plan_file                                             # noqa: E402
-from pkg.schema import ledger, moves, steps, to_link                     # noqa: E402
-from pkg.schema.records import Records, body_of                                   # noqa: E402
+from pkg.moves import sent as ledger, moves, batches, to_link                     # noqa: E402
+from pkg.moves.records import Records, body_of                                   # noqa: E402
 from pkg.send import HttpBrain, NoAnswer, SignedIn                                           # noqa: E402
 from pkg.send.sign_in import register                      # noqa: E402
 
@@ -180,9 +180,9 @@ class History(unittest.TestCase):
             return real(records, ops)
         with mock.patch.object(Records, "write", comes):
             code, said = go("write")
-        self.assertEqual((code, len(sent)), (1, steps.WATCHED), said)     # it stopped at the next look
+        self.assertEqual((code, len(sent)), (1, batches.WATCHED), said)     # it stopped at the next look
         self.assertIn("came late", said)
-        self.assertIn("written %d," % (steps.WATCHED * steps.BATCH), said)
+        self.assertIn("written %d," % (batches.WATCHED * batches.BATCH), said)
         for do, at in (("write", "run"), ("back", "run"), ("look", "another")):
             with self.assertRaisesRegex(SystemExit, "came late"):
                 go(do, at=at)

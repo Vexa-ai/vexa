@@ -14,9 +14,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES
 
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
-from pkg.load import Refused
+from pkg.release import compile_package
+from pkg.read import from_disk
+from pkg.read import Refused
 from pkg.install import checks
 
 SOURCES = from_disk(PACKAGES, SAMPLES)

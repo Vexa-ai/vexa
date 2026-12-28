@@ -2,7 +2,7 @@
 Every act under test runs as core_app with core.caller (and core.bounded) set, as brain-api sets them. Among the hostile cases is a task
 that tries to grant "all" see on its own card.
 Run: BOUNDED_DSN="host=... port=... dbname=brain user=core_app password=..." python core/tests/access/bounded.py   (a stand with core/sql
-installed and a fixture that brings "all" and its admin, e.g. core/api/stand-up.sh db), or from shared/checks/check through lib."""
+installed and a fixture that brings "all" and its admin, e.g. core/tests/stand-up.sh db), or from shared/checks/check through lib."""
 import datetime, os, sys, uuid
 import psycopg
 

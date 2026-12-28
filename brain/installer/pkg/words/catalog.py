@@ -4,8 +4,7 @@ The catalog is one file in the one package that says provides = ["view.catalog"]
     {"version": N, "parts": {"<part>": <schema>, ...}}
 version a whole number that only goes up; each part a JSON Schema (2020-12) of one thing a package declares. pkg holds no view
 words of its own (the core word gate): which part checks what is named in PARTS below, generically, and everything a view may say
-is the catalog's. Two parts are read: "nav", an Entry itself, and "collection", its view (the list pages). The record pages' part comes with field
-binding (step 4).
+is the catalog's. Two parts are read: "nav", an Entry itself, and "collection", its view (the list pages).
 
 The reader checks exactly these keywords: type, properties, additionalProperties, required, enum, const, minLength, maxLength,
 pattern, items, minItems, maxItems, uniqueItems, minProperties, maxProperties, propertyNames, anyOf, oneOf, allOf, not, if/then,

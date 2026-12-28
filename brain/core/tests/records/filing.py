@@ -101,7 +101,7 @@ C.add("2 the first content and a grant on the collection: one waits, and the gra
 # 3 · the storm
 def exact(tag):
     C.add(tag + ": nesting equals the links' own", closure_stored(su) == closure_truth(su))
-    n = {f: su.execute("SELECT %s()" % f).fetchone()[0] for f in ("core_closure_check", "core_cgrant_check", "core_search_check")}
+    n = {f: su.execute("SELECT %s()" % f).fetchone()[0] for f in ("core_closure_check", "core_cgrant_check", "core_search_doc_check")}
     C.add(tag + ": the database's own checks count no difference", not any(n.values()), n)
 
 

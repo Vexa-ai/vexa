@@ -1,18 +1,18 @@
 {
  "shared/checks/seals/broker.seal.json": "fa985f8c725f42d9829fb4f60692a5ef021492e976081bb8f51462c29156cad4",
- "shared/checks/seals/core.seal.json": "63f55c29be8b1c2ecf950060db94e0efd811adedac1f6f61fa0588c199d9a146",
+ "shared/checks/seals/core.seal.json": "0c9aa4882bbc050b6f4d66ad6ef35c424306c441ab93b475b0cd6c01544f7df7",
  "shared/contracts/agent-jobs.v1": "ce901db7d8438ee927e14aaeaee6a3470414764c3785562522fb959097ca5eb5",
- "shared/contracts/api.v1": "c6f7be7da467aa1a3f1dc68b69bd8a2dc0d66b107e723b89718755743da67581",
- "shared/contracts/automation.v1": "632a5294b2d5359180dd6c2978b9e0d59b77647dec7a5bcb2cfb36cc585d431d",
+ "shared/contracts/api.v1": "573d9398027339b9e378af5c50583dc057e3f10e9f2c5f75a960628ea12b7cdb",
+ "shared/contracts/automation.v1": "3a2791d18fed7a4ccf5a4e49c68d98c9ce3992429753a2d863b9b686f393b30e",
  "shared/contracts/broker.v1": "6f0fd84e0c2e25fa44287d597cda1806bcf5b793b4b632af16a4ec3f2ca3cf42",
  "shared/contracts/inference.v1": "2cb3b8e3868fde2f50b73b7e4918cde8c21d8a4bf2a088142540d4ea1a7e6b23",
  "shared/contracts/kind.v1": "cef43aea1d2e729bf82c2795251b5f9f6c06e2b4136010f7eecd12b074202ce1",
  "shared/contracts/language.v2": "3293f058e5ad814c42993d534cba2724a9e3e54c8ee5d0066383216428674a51",
- "shared/contracts/limits.v1": "62770e9ccc55dd51fe3e4939d30216a02db4afcbf5abe5277387c75b407fd700",
+ "shared/contracts/limits.v1": "480d7fc4af2b2def75a67fe3b8b7cf1367460cdacc589183934aecb8d52908a9",
  "shared/contracts/mapping.v1": "0aacfff71e3c771ca119724f4bf232280b29897c9b77b7d344fd58fb99372069",
  "shared/contracts/predicate.v1": "a8ef432df561c29b6aa0a2436cfbbb21840273066f5692aaa826933b27243311",
- "shared/contracts/record.v1": "6aa6814900fc7e3bfbcf36698192cfbebe3944eaeefe7be828a9ee1e8ed2ed4c",
- "shared/contracts/sql.v1": "75fcff52d11cc30f261ce026d869ba73689f2181dec63b96cc0af2d6e6da88e8",
+ "shared/contracts/record.v1": "94c69d60d309a3b62a50f89665ac6234ade12d1da48c87c81f7e95a2aabad993",
+ "shared/contracts/sql.v1": "0a66b801249fe5d3bd7a9cd692ebed25e413e606ccb3debcb2cf67e03a912689",
  "shared/contracts/toolstep.v1": "65f26158462e8fd58b5f6037aa372bf73f91a4817fcacc3642af99bc58c4830b",
- "shared/contracts/worker.v1": "c94359b542691682019ccd212c7c62f7ec94fcf1cf19cd80ef2edafda2c24d4b"
+ "shared/contracts/worker.v1": "db8999a66d42bcd0bff2bf7601201fded33515625f321d64aea031355530da80"
 }

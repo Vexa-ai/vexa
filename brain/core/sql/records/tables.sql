@@ -33,18 +33,19 @@ CREATE TABLE link (
   by    uuid NOT NULL DEFAULT core_caller() REFERENCES node,
   at    timestamptz NOT NULL DEFAULT now(),
   seq   bigint NOT NULL DEFAULT nextval('core_seq'),
+  via   uuid REFERENCES node ON DELETE CASCADE,   -- the Grant this see link was given through; NULL: given by hand. The Grant gone, the sight goes
   PRIMARY KEY (src, kind, dst),
-  CHECK (until IS NULL OR kind IN (2, 3))
+  CHECK (until IS NULL OR kind IN (2, 3)),
+  CHECK (via IS NULL OR kind = 2)
 ) PARTITION BY RANGE (kind);
 CREATE TABLE link_member PARTITION OF link FOR VALUES FROM (MINVALUE) TO (2);   -- member
 CREATE TABLE link_grant  PARTITION OF link FOR VALUES FROM (2) TO (4);          -- see, change
 CREATE TABLE link_other  PARTITION OF link FOR VALUES FROM (4) TO (MAXVALUE);   -- every other kind
-CREATE INDEX link_back ON link (dst, kind, src);
-CREATE INDEX link_by_written ON link (by) WHERE kind IN (2, 3, 5);              -- what one writer filed or granted (access/lost-rights.sql)
-CREATE INDEX link_by ON link (by);
+CREATE INDEX link_back ON link (dst, kind, src) INCLUDE (until);                -- who may see a record, its end time with it: the table itself is not read
+CREATE INDEX link_by ON link (by);                                              -- what one writer filed or granted (access/lost-rights.sql)
 CREATE INDEX link_grant_list ON link_grant (src, dst);                          -- core_list: one probe per group the caller is in
 CREATE INDEX link_grant_until ON link_grant (until) WHERE until IS NOT NULL;    -- grants past their end time (records/ends.sql)
-CREATE INDEX link_grant_sees ON link_grant (dst, kind, src) INCLUDE (until);   -- who may see a record, its end time with it: the table itself is not read
+CREATE INDEX link_grant_via ON link_grant (via) WHERE via IS NOT NULL;          -- the sight a Grant gave (access/lost-rights.sql)
 
 -- ---- fact: what happened to a node; append-only
 CREATE TABLE fact (
@@ -60,23 +61,24 @@ CREATE TABLE fact (
 );
 CREATE INDEX fact_by ON fact (by);
 CREATE INDEX fact_tx ON fact (tx, id);
--- one hook fact per outside event and writer, one receipt per request and caller (records/history.sql); the kind keeps the two apart
-CREATE UNIQUE INDEX fact_once ON fact (node, (body->>'kind'), (CASE body->>'kind' WHEN 'hook' THEN body->>'event_id' ELSE body->>'request' END), by)
-  WHERE (body->>'kind' = 'hook' AND left(source, 7) = 'broker:') OR (body->>'kind' = 'receipt' AND source = 'core');
+-- one hook fact per outside event and writer
+CREATE UNIQUE INDEX fact_once ON fact (node, (body->>'event_id'), by) WHERE body->>'kind' = 'hook' AND left(source, 7) = 'broker:';
 -- one key in one space names one node by alias; a key proven later is kept once (records/keys.sql)
 CREATE UNIQUE INDEX fact_key_alias_once ON fact ((coalesce(body->>'space', by::text)), (body->>'key'))
   WHERE source = 'core' AND body->>'op' = 'key.alias';
 CREATE UNIQUE INDEX fact_node_key_once ON fact (node) WHERE source = 'core' AND body->>'op' = 'node.key';
-CREATE INDEX fact_queue_done ON public.fact (node) WHERE source = 'queue' AND (body->>'op') = 'done';   -- is this item done (work/queue.sql)
+CREATE INDEX fact_made_edit ON fact (node) WHERE source = 'core' AND body->>'op' IN ('node.create', 'node.edit');      -- a record's makes and edits (core_hand_acts)
+CREATE INDEX fact_queue_done ON fact (node) WHERE source = 'queue' AND (body->>'op') = 'done';   -- is this item done (work/queue.sql)
 CREATE INDEX fact_shape_warn ON fact ((body->>'setup'), node, id) WHERE body->>'op' = 'shape.warn';     -- warnings per setup and node
 CREATE INDEX fact_erase ON fact (node) WHERE source = 'erase';                                          -- was this caller erased: read on every signed request
-CREATE INDEX fact_kind_newest ON public.fact (node, (body->>'kind'), at, id);                           -- the newest fact of a kind on a node
-CREATE INDEX fact_kind_node ON public.fact ((body->>'kind'), node);                                     -- the nodes with facts of a kind
+CREATE UNIQUE INDEX fact_confirm_once ON fact (node, tx) WHERE source = 'confirm';                       -- one confirm per act (records/signed.sql)
+CREATE INDEX fact_kind_newest ON fact (node, (body->>'kind'), at, id);                           -- the newest fact of a kind on a node
+CREATE INDEX fact_kind_node ON fact ((body->>'kind'), node);                                     -- the nodes with facts of a kind
 
--- A source the core reads as its own state. The application's own statements may not write one, nor a look-alike (records/history.sql).
+-- A source the core reads as its own state. The application's own statements may not write one, nor a look-alike (records/fact-guards.sql).
 -- "core", "core:...", "confirm" and "consent" are guarded there by name.
 CREATE TABLE core_reserved_source (source text PRIMARY KEY);
-INSERT INTO core_reserved_source VALUES ('queue'), ('erase'), ('sign'), ('worker'), ('consent-used'), ('brain-api:loop-cap'), ('consent_used');
+INSERT INTO core_reserved_source VALUES ('queue'), ('erase'), ('sign'), ('worker'), ('consent-used'), ('brain-api:loop-cap'), ('consent_used');   -- both spellings: readers match a source exactly
 
 -- ---- closure: every ancestor of a node, derived from link
 -- Written only by the trigger in records/nesting.sql, for two kinds that are never joined:
@@ -102,12 +104,17 @@ CREATE TABLE core_creator (node uuid PRIMARY KEY REFERENCES node ON DELETE CASCA
 CREATE TABLE core_setting (key text PRIMARY KEY, val int, value jsonb);
 INSERT INTO core_setting VALUES ('in_depth', NULL);
 
+-- Was this person erased: their node holds the erase receipt, which only core_erase_self writes (a reserved source). One read of
+-- the index fact_erase; every reader asks it here.
+CREATE FUNCTION core_erased(person uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = person AND f.source = 'erase' AND f.body->>'op' = 'erase') $$;
+
 -- ---- What the application may do with these tables, behind the policies of access/walls.sql
 -- It can never name by, at, seq, tx, a fact id or a new node's id: those columns are not granted. A node at a chosen id is made only
 -- through the functions of records/keys.sql.
 GRANT SELECT ON node, link, link_grant, fact, closure, core_setting, core_creator, core_reserved_source TO core_app;   -- link_grant: the policies read it as the caller
-GRANT SELECT (seq) ON node, link, fact TO core_app;
 GRANT INSERT (body), UPDATE (body, rev) ON node TO core_app;
-GRANT INSERT (src, dst, kind, until), UPDATE (until), DELETE ON link TO core_app;
+GRANT INSERT (src, dst, kind, until, via), UPDATE (until), DELETE ON link TO core_app;
 GRANT INSERT (node, body, source) ON fact TO core_app;
 GRANT USAGE ON SEQUENCE fact_id_seq, core_seq TO core_app, core_rec;
+GRANT EXECUTE ON FUNCTION core_erased(uuid) TO core_app;

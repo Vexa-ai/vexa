@@ -1,6 +1,6 @@
-"""Was a record made by the write that asks? core_made_here (records/nesting.sql) and search_grant (reading/index-words.sql) read it from the
+"""Was a record made by the write that asks? core_made_here (records/nesting.sql) and search_grant (reading/search-doc.sql) read it from the
 record's first fact. Here every link that is written or taken away also asks the longer way, by the record's creation wherever it stands
-(first_fact.sql), and refuses the write where the answers, or the lock really taken, differ. Who: an owner, a member of the group, somebody
+(first_fact.sql), and refuses the write where the answers differ. Who: an owner, a member of the group, somebody
 with a lasting change, an outsider and the operator. What: a new record alone, with its filing and with grants in one write; a record that was
 there, filed, moved, shared, taken back; the same for one with 10,000 facts, one with 10,000 facts and no creation among them, and a write
 that itself records thousands of facts. Then the cost: a few pages for each of them."""

@@ -1,26 +1,25 @@
 -- The operator's group, identities, and what only an operator may do.
 --
--- Operator rights belong to the members of the operator's group, equally and at any depth: landing on "all", vouching, meter limits,
+-- Operator rights belong to the members of the operator's group, equally and at any depth: landing on "all", meter limits,
 -- loop caps, publishing, core settings. A member adds a member (with that person's consent) and removes any; the last one stays.
 -- Under an automation's cause nobody is an operator: what a person lends an automation never carries their place in the group.
 -- core_operator() is one id, the first operator, named at install. It is used only where one id is needed: the key space that the
--- operator's group and every seed key are derived from, and the actor of the repairs.
+-- operator's group and every seed key are derived from, and the actor of the core's own ends.
 SET ROLE core_owner;
 
-CREATE TABLE core_operator_id (id uuid PRIMARY KEY);   -- one row, written by first-operator.sql
--- Asked twice for every member link, so it is plpgsql: its plans are kept for the session.
+-- One row at most: its key is a constant (one), so a second row is refused. Written by first-operator.sql.
+CREATE TABLE core_operator_id (one boolean PRIMARY KEY DEFAULT true CHECK (one), id uuid NOT NULL UNIQUE);
+-- The operator, from its row alone: no row, no operator, and nobody has the operator's rights. Asked twice for every member link, so it is
+-- plpgsql: its plans are kept for the session.
 CREATE FUNCTION core_operator() RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE o uuid;
 BEGIN
-  SELECT id INTO o FROM public.core_operator_id LIMIT 1;
-  IF o IS NULL THEN SELECT l.src INTO o FROM public.link l WHERE l.dst = '00000000-0000-0000-0000-000000000001' AND l.kind = 3 ORDER BY l.at, l.src LIMIT 1; END IF;
-  RETURN o;
+  RETURN (SELECT id FROM public.core_operator_id);
 END$$;
 
 -- An identity is a node that holds change on itself. Only core_node_self makes that link, and a self link on any other node is refused, so
 -- the link marks identities exactly.
 CREATE VIEW core_identity AS SELECT l.src AS id FROM link l WHERE l.kind = 3 AND l.src = l.dst AND l.until IS NULL
-  AND l.src <> '00000000-0000-0000-0000-000000000001';
+  AND l.src <> public.core_all();
 
 -- ---- The operator's group
 -- The operator's group: the node at the key operator:group in the first operator's key space; NULL with no operator.
@@ -57,8 +56,8 @@ $$;
 CREATE FUNCTION core_operator_member(x uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF x IS NULL OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = x) THEN RETURN false; END IF;
-  RETURN EXISTS (SELECT 1 FROM public.core_operator_walk(NULL) w(node) WHERE w.node = x)
-         OR (x = public.core_operator() AND NOT public.core_operator_remains(NULL));
+  RETURN coalesce(EXISTS (SELECT 1 FROM public.core_operator_walk(NULL) w(node) WHERE w.node = x)
+         OR (x = public.core_operator() AND NOT public.core_operator_remains(NULL)), false);   -- no operator yet: false, never NULL
 END$$;
 
 -- The act is not an automation's: the transaction has no core.cause, which the worker sets on every step it runs for somebody.
@@ -71,18 +70,19 @@ $$;
 -- any other member holds its rights only in a transaction whose core.elevated names it. The API alone sets that, and only for a session
 -- that signed in again just now. With an everyday session, a connector or an agent, a member acts as an ordinary person.
 CREATE FUNCTION core_is_operator(me uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT public.core_is_operator_scope(me) AND public.core_operator_member(me)
-     AND (me = public.core_operator() OR coalesce(current_setting('core.elevated', true), '') = me::text)
+  SELECT coalesce(public.core_is_operator_scope(me) AND public.core_operator_member(me)
+     AND (me = public.core_operator() OR coalesce(current_setting('core.elevated', true), '') = me::text), false)
 $$;
 
 -- d is the operator's group and the caller a member of it: the walls let such a caller read, add and end its member links.
 CREATE FUNCTION core_operator_manages(d uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT d = public.core_operator_group() AND public.core_is_operator(nullif(current_setting('core.caller', true), '')::uuid)
+     AND NOT public.core_caller_ended()                        -- an ended member manages nothing
 $$;
 
 -- s is "all" and the caller a member of the operator's group: the walls let it land a setup there and take one off. link_rights decides each.
 CREATE FUNCTION core_operator_lands(s uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT s = '00000000-0000-0000-0000-000000000001'::uuid AND public.core_is_operator(nullif(current_setting('core.caller', true), '')::uuid)
+  SELECT s = public.core_all() AND public.core_is_operator(nullif(current_setting('core.caller', true), '')::uuid)
 $$;
 
 -- ---- The group is never empty
@@ -95,22 +95,21 @@ BEGIN
   IF g IS NULL THEN RETURN NULL; END IF;
   IF TG_OP = 'UPDATE' AND NEW.src = OLD.src AND NEW.dst = OLD.dst AND NEW.kind = OLD.kind
      AND (NEW.until IS NULL OR (OLD.until IS NOT NULL AND NEW.until >= OLD.until)) THEN RETURN NULL; END IF;
-  -- a member link removed, moved or ended by time (03-tables lets kind 1 carry no until and refuses a move today; this holds if
-  -- that changes) under the operator's group, at any depth: judged on the links as they are after the act (core_operator_walk)
+  -- a member link removed, moved or ended by time under the operator's group, at any depth: judged on the links as they are after the act (core_operator_walk)
   IF OLD.dst = g OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = OLD.dst AND c.kind = 1 AND c.anc = g) THEN
     IF (OLD.src IN (SELECT n.id FROM public.node n JOIN public.core_identity i ON i.id = n.id
                      WHERE pg_input_is_valid(n.body, 'jsonb') AND n.body::jsonb->>'kind' = 'Person')
         OR EXISTS (SELECT 1 FROM public.closure c JOIN public.core_identity i ON i.id = c.node JOIN public.node n ON n.id = c.node
                     WHERE c.anc = OLD.src AND c.kind = 1 AND pg_input_is_valid(n.body, 'jsonb') AND n.body::jsonb->>'kind' = 'Person'))
        AND NOT public.core_operator_remains(NULL) THEN                -- the act took a person out, and no person is left
-      RAISE EXCEPTION 'the last member of the operator''s group is never removed (P147)' USING ERRCODE = '42501';
+      RAISE EXCEPTION 'the last member of the operator''s group is never removed' USING ERRCODE = '42501';
     END IF;
     -- the first operator's id stays a member while the seed paths act as it (brain-api: the open person's budget, the account
-    -- rights pass, the Limits record); it leaves when those move to a member check
+    -- rights pass, the Limits record)
     IF public.core_operator() IS NOT NULL AND (OLD.src = public.core_operator()
          OR EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = OLD.src AND c.kind = 1 AND c.node = public.core_operator()))
        AND NOT public.core_operator_member(public.core_operator()) THEN
-      RAISE EXCEPTION 'the first operator''s id stays a member of the operator''s group (P147)' USING ERRCODE = '42501';
+      RAISE EXCEPTION 'the first operator''s id stays a member of the operator''s group' USING ERRCODE = '42501';
     END IF;
   END IF;
   RETURN NULL;
@@ -146,22 +145,16 @@ BEGIN
     IF NOT op_out AND o IS NOT NULL AND o IN (SELECT public.core_operator_below_was(r.src, gs, gd)) THEN op_out := true; END IF;
   END LOOP;
   IF took AND NOT public.core_operator_remains(NULL) THEN              -- the statement took a person out, and no person is left
-    RAISE EXCEPTION 'the last member of the operator''s group is never removed (P147)' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'the last member of the operator''s group is never removed' USING ERRCODE = '42501';
   END IF;
   IF op_out AND NOT public.core_operator_member(o) THEN
-    RAISE EXCEPTION 'the first operator''s id stays a member of the operator''s group (P147)' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'the first operator''s id stays a member of the operator''s group' USING ERRCODE = '42501';
   END IF;
   RETURN NULL;
 END$$;
 CREATE TRIGGER link_operator_last_d AFTER DELETE ON link REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION link_operator_gone();
 
 -- ---- What only a member may do
--- Who may make a node readable by everyone (core_laws, access/decision.sql).
-CREATE FUNCTION core_public_grantor(me uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  RETURN public.core_is_operator(me);
-END$$;
-
 -- Every identity.
 CREATE FUNCTION core_identities() RETURNS SETOF uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN

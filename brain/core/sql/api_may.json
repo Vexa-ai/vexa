@@ -105,7 +105,7 @@
     {"as": "eve", "call": ["$note"], "gives": false}
   ]},
   "core_may_see_any": {"file": "access/who-sees.sql", "takes": "ids uuid[]", "gives": "uuid[]", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [["$note", "$plan", "$eve"]], "gives": ["$note", "$plan"]}
+    {"as": "anna", "call": [["$note", "$plan", "$eve"]], "gives": ["$plan", "$note"]}
   ]},
   "core_may_change": {"file": "access/who-sees.sql", "takes": "x uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$note"], "gives": false},
@@ -144,19 +144,8 @@
     {"as": "anna", "call": ["$plan", true], "gives": null},
     {"as": "eve", "call": ["$plan", true], "refuses": "42501"}
   ]},
-  "core_used": {"file": "records/used.sql", "takes": "ids uuid[]", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_used": {"file": "records/life.sql", "takes": "ids uuid[]", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [["$plan"]], "gives": "?"}
-  ]},
-  "core_used_fill_more": {"file": "records/used.sql", "takes": "ms numeric", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [50], "gives": 0}
-  ]},
-  "core_stale_mark": {"file": "records/used.sql", "takes": "n integer", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": 0},
-    {"as": "olga", "call": [100], "refuses": "42501"}
-  ]},
-  "core_stale_of": {"file": "records/used.sql", "takes": "k text, n integer, after_on date DEFAULT NULL::date, after uuid DEFAULT NULL::uuid", "gives": "TABLE(node uuid, used_on date, stale_since timestamp with time zone)", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "olga", "call": ["Card", 10, null, null], "gives": []},
-    {"as": "anna", "call": ["Card", 10, null, null], "refuses": "42501"}
   ]},
   "core_checked": {"file": "records/life.sql", "takes": "n uuid", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": ["$plan"], "gives": null},
@@ -171,11 +160,7 @@
     {"as": "anna", "call": ["$plan", "$plan"], "refuses": "22023"},
     {"as": "eve", "call": ["$plan", null], "refuses": "42501"}
   ]},
-  "core_events_fill_more": {"file": "work/events.sql", "takes": "ms numeric", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": "?"},
-    {"as": "anna", "call": [100], "refuses": "42501"}
-  ]},
-  "core_events_end": {"file": "work/events.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+  "core_events_end": {"file": "work/events.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": ["fact"], "examples": [
     {"as": "worker", "call": [100], "gives": 0},
     {"as": "anna", "call": [100], "refuses": "42501"}
   ]},
@@ -213,22 +198,22 @@
   "core_write_locks": {"file": "access/guard.sql", "takes": "links jsonb, alone boolean", "gives": "void", "by": "any", "refuses": ["40001"], "writes": [], "examples": [
     {"as": "anna", "call": [[{"kind": 5, "dst": "$folder"}], false], "gives": null}
   ]},
-  "core_receipt": {"file": "records/history.sql", "takes": "rid text, ops text, answer jsonb", "gives": "void", "by": "any", "refuses": ["22023", "42501"], "writes": ["receipt"], "examples": [
+  "core_receipt": {"file": "records/receipts.sql", "takes": "rid text, ops text, answer jsonb", "gives": "void", "by": "any", "refuses": ["22023", "42501"], "writes": ["receipt"], "examples": [
     {"as": "anna", "call": ["request-0001", "<64 hex>", [{"id": "$plan"}]], "gives": null},
     {"as": "anna", "call": ["x", "<64 hex>", []], "refuses": "22023"}
   ]},
-  "core_receipt_of": {"file": "records/history.sql", "takes": "rid text", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_receipt_of": {"file": "records/receipts.sql", "takes": "rid text", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["never-sent-1"], "gives": null},
     {"as": "anna", "first": [["core_receipt", ["request-0001", "<64 hex>", [{"id": "$plan"}]], null]], "call": ["request-0001"], "gives": {"ops": "0000000000000000000000000000000000000000000000000000000000000000", "answer": [{"id": "$plan"}]}}
   ]},
-  "core_sign_record": {"file": "records/history.sql", "takes": "act_hash text, act text, n_ops integer, relayed_by uuid", "gives": "bigint", "by": "any", "refuses": [], "writes": ["fact"], "examples": [
+  "core_sign_record": {"file": "records/signed.sql", "takes": "act_hash text, act text, n_ops integer, relayed_by uuid", "gives": "bigint", "by": "any", "refuses": ["22023"], "writes": ["fact"], "examples": [
     {"as": "anna", "call": ["<64 hex>", "erase", 1, "$anna"], "gives": "?"}
   ]},
-  "core_confirm_record": {"file": "records/history.sql", "takes": "node uuid, choice text, request_rev integer, approves_node uuid, approves_rev integer, approves_sha256 text, type_node uuid, type_rev integer", "gives": "bigint", "by": "any", "refuses": ["22023", "42501"], "writes": ["fact"], "examples": [
+  "core_confirm_record": {"file": "records/signed.sql", "takes": "node uuid, choice text, request_rev integer, approves_node uuid, approves_rev integer, approves_sha256 text, type_node uuid, type_rev integer", "gives": "bigint", "by": "any", "refuses": ["22023", "42501"], "writes": ["fact"], "examples": [
     {"as": {"caller": "anna", "via": "confirm"}, "call": ["$plan", "yes", 1, "$plan", 1, "<64 hex>", "$anna", 1], "refuses": "42501"},
     {"as": {"caller": "eve", "via": "confirm"}, "call": ["$plan", "yes", 1, "$plan", 1, "<64 hex>", "$eve", 1], "refuses": "42501"}
   ]},
-  "core_body_at": {"file": "records/history.sql", "takes": "x uuid, r integer", "gives": "TABLE(b text, h text)", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_body_at": {"file": "records/earlier-texts.sql", "takes": "x uuid, r integer", "gives": "TABLE(b text, h text)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "ben", "call": ["$note", 1], "gives": [{"b": "{\"kind\": \"Note\", \"name\": \"First\"}", "h": "c20710fe1d9e5cc947478e33c2aa1624588b3dfa43e12b3e9ef1ee500a433f6f"}]},
     {"as": "anna", "call": ["$note", 1], "gives": []}
   ]},
@@ -296,9 +281,9 @@
     {"as": "worker", "call": ["$note"], "gives": []},
     {"as": "ben", "call": [], "refuses": "42501"}
   ]},
-  "core_groups_touched": {"file": "work/worker.sql", "takes": "lo numeric, hi numeric, after bigint, upto bigint, scopes uuid[], OUT changed boolean, OUT touched uuid[]", "gives": "record", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "worker", "call": [0, 0, 0, 0, ["$folder"]], "gives": {"changed": false, "touched": []}},
-    {"as": "ben", "call": [0, 0, 0, 0, ["$folder"]], "refuses": "42501"}
+  "core_groups_touched": {"file": "reading/stream-read.sql", "takes": "after bigint, upto bigint, scopes uuid[], OUT changed boolean, OUT touched uuid[]", "gives": "record", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [0, 0, ["$folder"]], "gives": {"changed": false, "touched": []}},
+    {"as": "ben", "call": [0, 0, ["$folder"]], "refuses": "42501"}
   ]},
   "core_run_queue": {"file": "work/runs.sql", "takes": "automation uuid, body jsonb", "gives": "boolean", "by": "worker", "refuses": ["22023", "42501"], "writes": [], "examples": [
     {"as": "worker", "call": ["$note", {"kind": "Work", "trigger": "fact/1"}], "gives": true},
@@ -310,11 +295,6 @@
     {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true]], "call": [60, false], "gives": [{"item": "?", "lease": "?", "until": "?", "body": {"kind": "Work", "trigger": "fact/1"}, "by": "$worker"}]},
     {"as": "worker", "call": [60, true], "gives": []},
     {"as": "anna", "call": [60, false], "refuses": "42501"}
-  ]},
-  "core_run_renew": {"file": "work/runs.sql", "takes": "item uuid, lease uuid, seconds integer", "gives": "timestamp with time zone", "by": "worker", "refuses": ["23514", "42501"], "writes": [], "examples": [
-    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "?lease", 600], "gives": "?"},
-    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "$note", 600], "refuses": "23514"},
-    {"as": "olga", "call": ["$job", "$note", 600], "refuses": "42501"}
   ]},
   "core_run_done": {"file": "work/runs.sql", "takes": "item uuid, lease uuid, result jsonb", "gives": "void", "by": "worker", "refuses": ["23514", "42501"], "writes": ["fact"], "examples": [
     {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "?lease", {"ok": true}], "gives": null},
@@ -330,13 +310,21 @@
     {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run"], "gives": [{"id": "?run", "automation": "$note", "body": {"kind": "Work", "trigger": "fact/1"}, "ended": null}]},
     {"as": "olga", "call": ["$note"], "gives": []}
   ]},
-  "core_runs_of": {"file": "work/runs.sql", "takes": "automation uuid, lim integer", "gives": "TABLE(id uuid, body jsonb, at timestamp with time zone, ended timestamp with time zone, result jsonb, said jsonb, notes jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_runs_of": {"file": "work/runs.sql", "takes": "automation uuid, lim integer", "gives": "TABLE(id uuid, body jsonb, at timestamp with time zone, ended timestamp with time zone, result jsonb, said jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true]], "call": ["$note", 10], "gives": [{"id": "?", "body": {"kind": "Work", "trigger": "fact/1"}, "ended": null}]},
     {"as": "anna", "call": ["$note", 10], "gives": []}
   ]},
   "core_runs_end": {"file": "work/runs.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "worker", "call": [100], "gives": 0},
-    {"as": "olga", "call": [100], "refuses": "42501"}
+    {"as": "olga", "call": [100], "gives": 0},
+    {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
+  "core_declared_applied": {"file": "work/runs.sql", "takes": "hash text DEFAULT NULL::text", "gives": "text", "by": "worker", "refuses": ["42501"], "writes": ["run_kept"], "examples": [
+    {"as": "olga", "call": [null], "refuses": "42501"}
+  ]},
+  "core_run_settle": {"file": "work/runs.sql", "takes": "item uuid", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "olga", "call": ["$note"], "gives": false},
+    {"as": "anna", "call": ["$note"], "refuses": "42501"}
   ]},
   "core_run_due": {"file": "work/due.sql", "takes": "automation uuid, schedule jsonb, made timestamp with time zone", "gives": "TABLE(since timestamp with time zone, slot bigint)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "worker", "call": ["$note", {"every": 60}, "2026-12-26T00:00:00Z"], "gives": [{"since": "?", "slot": null}]},
@@ -346,10 +334,6 @@
     {"as": "worker", "call": ["$note", 1], "gives": null},
     {"as": "olga", "call": ["$note", 1], "refuses": "42501"}
   ]},
-  "core_run_due_fill_more": {"file": "work/due.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": "?"},
-    {"as": "olga", "call": [100], "refuses": "42501"}
-  ]},
   "core_run_kept_at": {"file": "work/due.sql", "takes": "node uuid, slot text", "gives": "TABLE(id bigint, body jsonb, by uuid, at timestamp with time zone)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "worker", "call": ["$note", "run"], "gives": []},
     {"as": "olga", "call": ["$note", "run"], "refuses": "42501"}
@@ -357,28 +341,25 @@
   "core_run_newer": {"file": "work/due.sql", "takes": "node uuid, event bigint, kinds text[]", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "olga", "call": ["$note", 0, null], "gives": "?"}
   ]},
-  "core_stream_restored": {"file": "work/due.sql", "takes": "place numeric", "gives": "boolean", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "olga", "call": [null], "refuses": "42501"}
-  ]},
-  "core_receipts_end": {"file": "records/history.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": ["receipt"], "examples": [
+  "core_tool_sessions_end": {"file": "work/agent-sessions.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": ["tool_session"], "examples": [
     {"as": "worker", "call": [100], "gives": 0},
     {"as": "anna", "call": [100], "refuses": "42501"}
   ]},
-  "core_receipt_fill_more": {"file": "records/history.sql", "takes": "ms numeric", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": ["receipt"], "examples": [
-    {"as": "worker", "call": [50], "gives": 0},
-    {"as": "anna", "call": [50], "refuses": "42501"}
+  "core_receipts_end": {"file": "records/receipts.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["22023", "42501"], "writes": ["receipt"], "examples": [
+    {"as": "worker", "call": [100], "gives": 0},
+    {"as": "anna", "call": [100], "refuses": "42501"}
   ]},
   "core_meters_end": {"file": "work/limits.sql", "takes": "most integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": ["meter"], "examples": [
     {"as": "worker", "call": [100], "gives": 0},
     {"as": "anna", "call": [100], "refuses": "42501"}
   ]},
-  "core_erase_hooks": {"file": "records/erase.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+  "core_erase_hooks": {"file": "erase/set.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": []}
   ]},
-  "core_erase_stop": {"file": "records/erase.sql", "takes": "stop boolean", "gives": "boolean", "by": "any", "refuses": ["23514", "42501"], "writes": ["fact"], "examples": [
+  "core_erase_stop": {"file": "erase/erase.sql", "takes": "stop boolean", "gives": "boolean", "by": "any", "refuses": ["23514", "42501"], "writes": ["fact"], "examples": [
     {"as": "eve", "call": [true], "gives": true}
   ]},
-  "core_erase_self": {"file": "records/erase.sql", "takes": "act_hash text", "gives": "jsonb", "by": "any", "refuses": ["23514", "42501", "54000"], "writes": ["node", "link", "fact"], "examples": [
+  "core_erase_self": {"file": "erase/erase.sql", "takes": "act_hash text", "gives": "jsonb", "by": "any", "refuses": ["23514", "42501", "54000"], "writes": ["node", "link", "fact"], "examples": [
     {"as": "eve", "call": ["<64 hex>"], "gives": {"op": "erase", "hash": "0000000000000000000000000000000000000000000000000000000000000000", "facts": 4, "links": 0, "nodes": 0, "acts_by_others": []}},
     {"as": "olga", "call": ["<64 hex>"], "refuses": "23514"}
   ]},
@@ -391,11 +372,17 @@
   "core_broker_ok": {"file": "operating/settings.sql", "takes": "b uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "olga", "call": ["$olga"], "gives": false}
   ]},
-  "core_setting_defaults": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "runs_keep_days", "fallback": null}, {"key": "answers_keep_days", "fallback": null}, {"key": "meters_keep_days", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}, {"key": "one_setup", "fallback": true}, {"key": "fills_on", "fallback": false}, {"key": "lists_fill_on", "fallback": true}, {"key": "life_used", "fallback": false}, {"key": "find_reads_search_doc", "fallback": false}]}
+  "core_schema": {"file": "operating/classes.sql", "takes": "", "gives": "text", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [], "gives": "whole-1"}
+  ]},
+  "core_setting_defaults": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, type text, fallback jsonb, said text)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "type": "yes-no", "fallback": true, "said": "the worker runs automations"}, {"key": "broker_identity", "type": "id", "fallback": null, "said": "the identity connections are used as; never an operator's"}, {"key": "own_hosts", "type": "hosts", "fallback": [], "said": "this deployment's own serving host names; no package declares one of them"}, {"key": "operator_email", "type": "email", "fallback": null, "said": "the address the first operator was named by at install"}, {"key": "runs_keep_days", "type": "days", "fallback": 2, "said": "days a finished run of an automation is kept (work/runs.sql)"}, {"key": "events_keep_days", "type": "days", "fallback": 2, "said": "days an event that came from outside is kept (work/events.sql)"}, {"key": "change_keep_days", "type": "days", "fallback": 2, "said": "days a day's piece of the change stream is kept (reading/stream.sql)"}, {"key": "answers_keep_days", "type": "days", "fallback": 2, "said": "days the answer to a request is kept for a resend (records/receipts.sql)"}, {"key": "meters_keep_days", "type": "days", "fallback": 2, "said": "days a day's counter is kept after its day (work/limits.sql)"}, {"key": "sessions_keep_days", "type": "days", "fallback": 30, "said": "days an idle session of an agent is kept (work/agent-sessions.sql)"}, {"key": "write_rules_enforce", "type": "classes", "fallback": [], "said": "the classes of session whose declared write rules decide (access/rules.sql)"}]}
   ]},
   "core_settings": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, value jsonb, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "answers_keep_days", "value": null, "fallback": null}, {"key": "broker_identity", "value": null, "fallback": null}, {"key": "fills_on", "value": null, "fallback": false}, {"key": "find_reads_search_doc", "value": null, "fallback": false}, {"key": "life_used", "value": null, "fallback": false}, {"key": "lists_fill_on", "value": null, "fallback": true}, {"key": "meters_keep_days", "value": null, "fallback": null}, {"key": "one_setup", "value": null, "fallback": true}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": null}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "answers_keep_days", "value": null, "fallback": 2}, {"key": "broker_identity", "value": null, "fallback": null}, {"key": "change_keep_days", "value": null, "fallback": 2}, {"key": "events_keep_days", "value": null, "fallback": 2}, {"key": "meters_keep_days", "value": null, "fallback": 2}, {"key": "operator_email", "value": null, "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": 2}, {"key": "sessions_keep_days", "value": null, "fallback": 30}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
+  ]},
+  "core_setting_fits": {"file": "operating/settings.sql", "takes": "t text, v jsonb", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": ["days", 2], "gives": true}
   ]},
   "core_setting_get": {"file": "operating/settings.sql", "takes": "k text", "gives": "jsonb", "by": "operator", "refuses": ["22023", "42501"], "writes": [], "examples": [
     {"as": "olga", "call": ["worker_on"], "gives": {"key": "worker_on", "value": true, "default": true}},
@@ -427,7 +414,7 @@
   "core_kind_waits": {"file": "packages/places.sql", "takes": "b text", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [{"as": "anna", "call": ["{\"kind\": \"Memo\"}"], "gives": false}]},
   "core_may_publish": {"file": "packages/places.sql", "takes": "here uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [{"as": "ben", "call": ["$team"], "gives": true}, {"as": "anna", "call": ["$team"], "gives": false}, {"as": "olga", "call": ["$all"], "gives": true}]},
   "core_place_reader": {"file": "packages/places.sql", "takes": "here uuid", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [{"as": "ben", "call": ["$team"], "gives": null}]},
-  "core_apply": {"file": "packages/release.sql", "takes": "releases json, looked_at text DEFAULT NULL::text, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL::text[], at uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid", "gives": "jsonb", "by": "operator", "refuses": ["22023", "23514", "42501", "55P03"], "writes": ["fact", "link", "node"], "examples": [
+  "core_apply": {"file": "packages/release/apply.sql", "takes": "releases json, looked_at text DEFAULT NULL::text, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL::text[], at uuid DEFAULT '00000000-0000-0000-0000-000000000001'::uuid", "gives": "jsonb", "by": "operator", "refuses": ["22023", "23514", "42501", "55P03"], "writes": ["fact", "link", "node"], "examples": [
     {"as": "olga", "call": [[{"package": "Notes", "scope": "all", "version": "1.0.0", "records": [{"key": "setup:notes/1.0.0", "body": {"kind": "Setup", "shape": "Setup/1", "name": "Notes", "version": 1}, "grants": [{"kind": "see", "holder": "$all"}]}, {"key": "memo:notes", "body": {"kind": "Memo", "about": "@seed:setup:notes/1.0.0"}, "links": [{"kind": "in", "dst_key": "setup:notes/1.0.0"}]}]}], null, true], "gives": {"changes": [{"package": "Notes", "key": "setup:notes/1.0.0", "change": "new"}, {"package": "Notes", "key": "memo:notes", "change": "new"}], "in_the_way": [], "digest": "?", "dry_run": true}},
     {"as": "olga", "call": [[{"package": "Notes", "scope": "all", "version": "1.0.0", "records": [{"key": "setup:notes/1.0.0", "body": {"kind": "Setup", "shape": "Setup/1", "name": "Notes", "version": 1}, "grants": [{"kind": "see", "holder": "$all"}]}, {"key": "memo:notes", "body": {"kind": "Memo", "about": "@seed:setup:notes/1.0.0"}, "links": [{"kind": "in", "dst_key": "setup:notes/1.0.0"}]}]}], null, false, ["new", "gains"]], "gives": {"changes": [{"package": "Notes", "key": "setup:notes/1.0.0", "change": "new"}, {"package": "Notes", "key": "memo:notes", "change": "new"}], "in_the_way": []}},
     {"as": "olga", "call": [[{"package": "Notes", "scope": "all", "version": "1.0.0", "records": [{"key": "setup:notes/1.0.0", "body": {"kind": "Setup", "shape": "Setup/1", "name": "Notes", "version": 1}, "grants": [{"kind": "see", "holder": "$all"}]}, {"key": "memo:notes", "body": {"kind": "Memo", "about": "@seed:setup:notes/1.0.0"}, "links": [{"kind": "in", "dst_key": "setup:notes/1.0.0"}]}]}], "<64 hex>"], "refuses": "23514"},
@@ -441,85 +428,43 @@
     {"as": "olga", "call": ["package:notes", {}], "refuses": "22023"}
   ]},
 
-  "core_release_right_hand": {"file": "packages/release-rights.sql", "takes": "h uuid, n uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_release_right_hand": {"file": "packages/release/rights.sql", "takes": "h uuid, n uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": null, "call": ["$eve", "$team"], "gives": false}
   ]},
   "core_write_enforced": {"file": "access/rules.sql", "takes": "c text", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["open"], "gives": false}
   ]},
-  "core_write_enforce_off": {"file": "access/rules.sql", "takes": "classes text[], reason text", "gives": "jsonb", "by": "operator", "refuses": ["22023", "42501"], "writes": [], "examples": [
-    {"as": "olga", "call": [["plain"], "refuses too much"], "refuses": "42501"},
-    {"as": "anna", "call": [["open"], "because"], "refuses": "42501"},
-    {"as": "olga", "call": [["open"], ""], "refuses": "22023"}
-  ]},
   "core_write_rule_lift": {"file": "access/rules.sql", "takes": "k integer, src uuid, d uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [3, "$anna", "$plan"], "gives": false}
-  ]},
-  "core_write_rule_says(integer,uuid,boolean)": {"file": "access/rules.sql", "takes": "k integer, src uuid, adding boolean", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [5, "$plan", true], "gives": null}
-  ]},
-  "core_write_rule_says(integer,uuid,uuid,boolean)": {"file": "access/rules.sql", "takes": "k integer, src uuid, d uuid, adding boolean", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [5, "$plan", "$folder", true], "gives": null}
   ]},
   "core_write_missing_lifts": {"file": "access/rules.sql", "takes": "v jsonb, kinds text[]", "gives": "text[]", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "olga", "call": [["open"], ["Note"]], "gives": ["open:see:Note"]},
     {"as": "anna", "call": [["open"], ["Note"]], "refuses": "42501"}
   ]},
-  "core_search_fill": {"file": "reading/index-words.sql", "takes": "lim integer", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": "?"}
-  ]},
-  "core_search_doc_fill": {"file": "reading/search-doc.sql", "takes": "lim integer", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": "?"},
-    {"as": "anna", "call": [100], "refuses": "42501"}
-  ]},
-  "core_fills": {"file": "operating/fills.sql", "takes": "", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": "?"}
-  ]},
   "core_change_mark": {"file": "reading/stream.sql", "takes": "", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": "?"}
   ]},
-  "core_search_drain": {"file": "reading/index-words.sql", "takes": "lim integer, ms integer", "gives": "TABLE(nodes uuid[], queued bigint, oldest_s numeric)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "worker", "call": [100, 50], "gives": "?"}
-  ]},
-  "core_change_on": {"file": "reading/stream-read.sql", "takes": "", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [], "gives": false}
-  ]},
-  "core_change_from": {"file": "reading/stream-read.sql", "takes": "lo numeric, OUT after bigint, OUT floor numeric, OUT upto bigint", "gives": "record", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0], "gives": "?"}
-  ]},
-  "core_change_lo": {"file": "reading/stream-read.sql", "takes": "after bigint, floor numeric", "gives": "numeric", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, null], "gives": "?"}
-  ]},
-  "core_change_back": {"file": "reading/stream-read.sql", "takes": "after bigint, floor numeric", "gives": "numeric", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, null], "gives": "?"}
-  ]},
-  "core_change_read": {"file": "reading/stream-read.sql", "takes": "after bigint, hi bigint, floor numeric, nodes uuid[], lim integer", "gives": "TABLE(pos bigint, id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone, upto bigint)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, null, null, null, 10], "gives": "?"}
+  "core_change_read": {"file": "reading/stream-read.sql", "takes": "after bigint, hi bigint, nodes uuid[], lim integer", "gives": "TABLE(pos bigint, id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone, upto bigint)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [0, null, null, 10], "gives": "?"}
   ]},
   "core_change_top": {"file": "reading/stream-read.sql", "takes": "after bigint, lim integer, OUT hi bigint, OUT more boolean", "gives": "record", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "eve", "call": [0, 10], "gives": "?"}
   ]},
-  "core_change_nodes": {"file": "reading/stream-read.sql", "takes": "after bigint, lim integer", "gives": "TABLE(hi bigint, nodes uuid[], whole boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, 10], "gives": "?"}
-  ]},
-  "core_groups_touched_at": {"file": "reading/stream-read.sql", "takes": "after bigint, upto bigint, floor numeric, scopes uuid[], OUT changed boolean, OUT touched uuid[]", "gives": "record", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
-    {"as": "worker", "call": [0, 0, null, ["$folder"]], "gives": {"changed": false, "touched": []}},
-    {"as": "ben", "call": [0, 0, null, ["$folder"]], "refuses": "42501"}
-  ]},
-  "core_tools_moved_at": {"file": "reading/stream-read.sql", "takes": "after bigint, upto bigint", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, 1], "gives": false}
+  "core_change_nodes": {"file": "reading/stream-read.sql", "takes": "after bigint, lim integer", "gives": "TABLE(hi bigint, nodes uuid[], whole boolean)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [0, 10], "gives": "?"},
+    {"as": "eve", "call": [-1, 10], "refuses": "42501"}
   ]},
   "core_change_seq": {"file": "reading/stream.sql", "takes": "lim integer", "gives": "integer", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "call": [100], "gives": "?"}
   ]},
-  "core_change_upkeep": {"file": "reading/stream.sql", "takes": "lim integer", "gives": "TABLE(filled integer, dropped integer)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": "?"}
+  "core_change_upkeep": {"file": "reading/stream.sql", "takes": "", "gives": "integer", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "worker", "call": [], "gives": "?"}
   ]},
   "core_find": {"file": "reading/find.sql", "takes": "kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean, below bigint, up boolean, lim integer, scan integer", "gives": "TABLE(id uuid, seq bigint)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["Note", null, null, null, null, null, false, null, false, 10, 1000], "gives": [{"id": "$plan", "seq": "?"}, {"id": "$note", "seq": "?"}]},
     {"as": "eve", "call": ["Note", null, null, null, null, null, false, null, false, 10, 1000], "gives": []}
   ]},
-  "core_find_sorted": {"file": "reading/find.sql", "takes": "kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean, f text, ah boolean, ae numeric, av text, aseq bigint, up boolean, lim integer, most integer", "gives": "TABLE(id uuid, seq bigint, h boolean, e numeric, v text)", "by": "any", "refuses": ["54000"], "writes": [], "examples": [
+  "core_find_sorted": {"file": "reading/find-sorted.sql", "takes": "kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean, f text, ah boolean, ae numeric, av text, aseq bigint, up boolean, lim integer, most integer", "gives": "TABLE(id uuid, seq bigint, h boolean, e numeric, v text)", "by": "any", "refuses": ["54000"], "writes": [], "examples": [
     {"as": "anna", "call": ["Note", null, null, null, null, null, false, "name", null, null, null, null, true, 10, 5000], "gives": [{"id": "$note", "v": "First"}, {"id": "$plan", "v": "Plan"}]}
   ]},
   "core_search": {"file": "reading/find.sql", "takes": "q text, lim integer", "gives": "SETOF uuid", "by": "any", "refuses": [], "writes": [], "examples": [
@@ -536,11 +481,8 @@
     {"as": "anna", "call": ["$note", 100, null, null, null, null, 10, false], "gives": [{"id": "$plan", "kind": 100, "dir": "in"}]},
     {"as": "eve", "call": ["$note", 100, null, null, null, null, 10, false], "gives": []}
   ]},
-  "core_sight_mark_now": {"file": "access/rights-now.sql", "takes": "x uuid, grp uuid", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_sight_gone": {"file": "reading/rights-on.sql", "takes": "x uuid, grp uuid", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$note", "$team"], "gives": null}
-  ]},
-  "core_sight_gone": {"file": "reading/rights-on.sql", "takes": "x uuid, grp uuid, src text", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": ["$note", "$team", "grants"], "gives": null}
   ]},
   "core_grant_list": {"file": "reading/rights-on.sql", "takes": "x uuid, via boolean, ended boolean, a_dst uuid, a_holder uuid, a_kind smallint, lim integer", "gives": "TABLE(dst uuid, holder uuid, kind smallint, until timestamp with time zone, by uuid, at timestamp with time zone, readable boolean, holder_ended boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "ben", "call": ["$folder", false, false, null, null, null, 10], "gives": [{"dst": "$folder", "holder": "$ben", "kind": 3, "until": null, "by": "$ben"}, {"dst": "$folder", "holder": "$team", "kind": 2, "until": null, "by": "$ben"}]},
@@ -549,13 +491,9 @@
   "core_grant_hidden": {"file": "reading/rights-on.sql", "takes": "x uuid, via boolean, ended boolean", "gives": "TABLE(kind smallint, holder_kind text, n bigint)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$folder", false, false], "gives": [{"kind": 3, "holder_kind": "person", "n": 1}]}
   ]},
-  "core_node_heads": {"file": "reading/heads.sql", "takes": "ids uuid[]", "gives": "TABLE(node uuid, kind text, bytes integer)", "by": "any", "refuses": [], "writes": [], "examples": [
+  "core_node_heads": {"file": "records/life.sql", "takes": "ids uuid[]", "gives": "TABLE(node uuid, kind text, bytes integer)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [["$note", "$plan"]], "gives": [{"node": "$note", "kind": "Note", "bytes": 33}, {"node": "$plan", "kind": "Note", "bytes": 44}]},
     {"as": "eve", "call": [["$note"]], "gives": []}
-  ]},
-  "core_node_page": {"file": "reading/one-record.sql", "takes": "x uuid, before bigint, kinds text[], lim integer", "gives": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, can_change boolean, facts json)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": ["$note", null, null, 10], "gives": [{"id": "$note", "body": "{\"kind\": \"Note\", \"name\": \"First\"}", "rev": 1, "by": "$ben", "can_change": false, "facts": []}]},
-    {"as": "eve", "call": ["$note", null, null, 10], "gives": []}
   ]},
   "core_nodes_read": {"file": "reading/one-record.sql", "takes": "ids uuid[], before bigint, kinds text[], flim integer, lk integer, ek text[], la_dir text, la_kind smallint, la_id uuid, llim integer, lend boolean, gvia boolean, gend boolean, ga_dst uuid, ga_holder uuid, ga_kind smallint, glim integer", "gives": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, can_change boolean, facts json, links json, grants json, grants_hidden json, ended timestamp with time zone)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [["$note"], null, null, 10, null, null, null, null, null, 50, false, false, false, null, null, null, 50], "gives": [{"id": "$note", "body": "{\"kind\": \"Note\", \"name\": \"First\"}", "rev": 1, "by": "$ben", "can_change": false, "facts": [], "ended": null}]},
@@ -564,41 +502,15 @@
   "core_nodes_far": {"file": "reading/one-record.sql", "takes": "nodes uuid[], far uuid[], cap bigint, kinds text[], scan integer", "gives": "TABLE(node uuid, id uuid, body text, rev integer, by uuid, at timestamp with time zone, last_fact json, last_size integer)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [["$note"], ["$folder"], 100000, null, 10], "gives": [{"node": "$note", "id": "$folder", "rev": 1, "by": "$ben", "last_fact": null}]}
   ]},
-  "core_node_ends": {"file": "reading/one-record.sql", "takes": "ids uuid[], cap bigint, kinds text[], scan integer", "gives": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, last_fact json, last_size integer)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [["$note", "$plan"], 100000, null, 10], "gives": [{"id": "$note", "body": "{\"kind\": \"Note\", \"name\": \"First\"}", "rev": 1, "by": "$ben"}, {"id": "$plan", "rev": 1, "by": "$anna"}]}
-  ]},
-  "core_last_facts": {"file": "reading/one-record.sql", "takes": "ids uuid[], kinds text[], scan integer", "gives": "TABLE(node uuid, id bigint, body jsonb, source text, by uuid, at timestamp with time zone)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [["$plan"], ["save"], 10], "gives": []}
-  ]},
   "core_walk_step": {"file": "reading/neighbours.sql", "takes": "x uuid, k smallint, outward boolean, after uuid, lim integer, cap integer", "gives": "TABLE(node uuid, seen boolean, more boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$note", 5, true, null, 10, 1000], "gives": [{"node": "$folder", "seen": true, "more": false}]},
     {"as": "anna", "call": ["$folder", 5, false, null, 10, 1000], "gives": [{"node": "$note", "seen": true, "more": false}]}
   ]},
-  "core_stream_mark": {"file": "reading/changes.sql", "takes": "", "gives": "TABLE(h numeric, t timestamp with time zone)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": "?"}
-  ]},
-  "core_stream_top": {"file": "reading/changes.sql", "takes": "lo numeric, lim integer", "gives": "TABLE(h numeric, t timestamp with time zone, more boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [0, 10], "gives": "?"}
-  ]},
-  "core_stream_cut": {"file": "reading/changes.sql", "takes": "lo numeric, after bigint, lim integer", "gives": "bigint", "by": "any", "refuses": ["22023"], "writes": [], "examples": [
-    {"as": "anna", "call": [0, 0, 10], "gives": null},
-    {"as": "anna", "call": [1000000000000000, 0, 10], "refuses": "22023"}
-  ]},
-  "core_stream_part": {"file": "reading/changes.sql", "takes": "lo numeric, after bigint, upto bigint, nodes uuid[], lim integer", "gives": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)", "by": "any", "refuses": ["22023"], "writes": [], "examples": [
-    {"as": "eve", "call": [0, 0, 1, null, 10], "gives": []},
-    {"as": "eve", "call": [1000000000000000, 0, 1, null, 10], "refuses": "22023"}
-  ]},
-  "core_stream_changes": {"file": "reading/changes.sql", "takes": "lo numeric, lim integer", "gives": "TABLE(hi numeric, nodes uuid[], whole boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": null, "call": [0, 1000], "gives": "?"}
-  ]},
-  "core_stream": {"file": "reading/changes.sql", "takes": "lo numeric, hi numeric, t timestamp with time zone, after bigint, nodes uuid[], lim integer", "gives": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, 1, null, 0, null, 10], "gives": []}
-  ]},
-  "core_claim": {"file": "work/queue.sql", "takes": "queue uuid, seconds integer", "gives": "TABLE(item uuid, lease uuid, until timestamp with time zone)", "by": "any", "refuses": ["42501"], "writes": ["fact"], "examples": [
+  "core_claim": {"file": "work/queue.sql", "takes": "queue uuid, seconds integer", "gives": "TABLE(item uuid, lease uuid, until timestamp with time zone)", "by": "any", "refuses": ["42501"], "writes": ["queue_claimed", "queue_open"], "examples": [
     {"as": "ben", "call": ["$queue", 60], "gives": [{"item": "$job", "lease": "?", "until": "?"}]},
     {"as": "eve", "call": ["$queue", 60], "refuses": "42501"}
   ]},
-  "core_claim_in_order": {"file": "work/queue.sql", "takes": "queue uuid, seconds integer", "gives": "TABLE(item uuid, lease uuid, until timestamp with time zone)", "by": "any", "refuses": ["42501"], "writes": ["fact"], "examples": [
+  "core_claim_in_order": {"file": "work/queue.sql", "takes": "queue uuid, seconds integer", "gives": "TABLE(item uuid, lease uuid, until timestamp with time zone)", "by": "any", "refuses": ["42501"], "writes": ["queue_claimed", "queue_open"], "examples": [
     {"as": "ben", "call": ["$queue", 60], "gives": [{"item": "$job", "lease": "?", "until": "?"}]},
     {"as": "eve", "call": ["$queue", 60], "refuses": "42501"}
   ]},
@@ -612,26 +524,23 @@
     {"as": "ben", "call": ["$job", "?", 600], "refuses": "23514"},
     {"as": "eve", "call": ["$job", "?", 600], "refuses": "42501"}
   ]},
-  "core_release": {"file": "work/queue.sql", "takes": "item uuid, lease uuid", "gives": "boolean", "by": "any", "refuses": ["42501"], "writes": ["fact"], "examples": [
+  "core_release": {"file": "work/queue.sql", "takes": "item uuid, lease uuid", "gives": "boolean", "by": "any", "refuses": ["42501"], "writes": ["queue_open"], "examples": [
     {"as": "ben", "first": [["core_claim", ["$queue", 60], [{"lease": "?lease"}]]], "call": ["$job", "?lease"], "gives": true},
     {"as": "ben", "call": ["$job", "?"], "gives": false},
     {"as": "eve", "call": ["$job", "?"], "refuses": "42501"}
   ]},
-  "core_declared": {"file": "packages/tools.sql", "takes": "sh uuid", "gives": "TABLE(tid uuid, body text, rev integer, sid uuid, shared boolean, tv boolean, landed_seq bigint, sv boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": ["$note"], "gives": []}
-  ]},
-  "core_landed_tools": {"file": "packages/tools.sql", "takes": "", "gives": "TABLE(tid uuid, body text, rev integer, sid uuid, landed_seq bigint, tv boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [], "gives": []}
+  "core_setup_holds": {"file": "packages/tools.sql", "takes": "ids uuid[]", "gives": "SETOF uuid", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [["$note"]], "gives": []}
   ]},
   "core_tool_places": {"file": "packages/tools.sql", "takes": "setups uuid[]", "gives": "TABLE(setup uuid, place uuid, package text, place_body text)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "eve", "call": [["$note"]], "gives": []}
   ]},
-  "core_tools_moved": {"file": "packages/tools.sql", "takes": "lo numeric, hi numeric", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "eve", "call": [0, 1], "gives": false}
+  "core_tools_moved": {"file": "reading/stream-read.sql", "takes": "after bigint, upto bigint", "gives": "boolean", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [0, 1], "gives": false},
+    {"as": "eve", "call": [0, 1], "refuses": "42501"}
   ]},
-  "core_vouch": {"file": "packages/tools.sql", "takes": "n uuid, r integer", "gives": "integer", "by": "operator", "refuses": ["23514", "42501"], "writes": [], "examples": [
-    {"as": "olga", "call": ["$operators", 1], "gives": 1},
-    {"as": "anna", "call": ["$plan", 1], "refuses": "42501"}
+  "core_tools_offered": {"file": "packages/tools.sql", "takes": "", "gives": "TABLE(tid uuid, body text, rev integer, sid uuid, landed_seq bigint, tv boolean, sv boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [], "gives": []}
   ]},
   "core_tool_session_new": {"file": "work/agent-sessions.sql", "takes": "", "gives": "uuid", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": "?"},
@@ -667,8 +576,76 @@
     {"as": "anna", "call": ["$plan", "loop-changes-1"], "refuses": "VX002"},
     {"as": "eve", "call": ["$plan", "loop-changes-1"], "refuses": "42501"}
   ]},
+  "core_budget_spend": {"file": "work/limits.sql", "takes": "nodes integer, ops integer, open boolean, nodes_lim bigint, day_lim bigint", "gives": "boolean", "by": "any", "refuses": ["VX001"], "writes": ["meter"], "examples": [
+    {"as": "anna", "call": [1, 1, false, null, null], "gives": false}
+  ]},
+  "core_sight_due_add": {"file": "work/broker-sight.sql", "takes": "broker uuid, record uuid", "gives": "void", "by": "any", "refuses": ["22023", "42501", "54000"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$worker", "$plan"], "gives": null}
+  ]},
+  "core_sight_due_keep": {"file": "work/broker-sight.sql", "takes": "broker uuid, record uuid", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$worker", "$plan"], "gives": null}
+  ]},
+  "core_sight_due_take": {"file": "work/broker-sight.sql", "takes": "most integer", "gives": "TABLE(person uuid, broker uuid, record uuid)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": "?"},
+    {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
+  "core_sight_due_done": {"file": "work/broker-sight.sql", "takes": "person uuid, broker uuid, record uuid", "gives": "void", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": ["$anna", "$worker", "$plan"], "gives": null},
+    {"as": "anna", "call": ["$anna", "$worker", "$plan"], "refuses": "42501"}
+  ]},
   "core_timing_add": {"file": "operating/timing.sql", "takes": "name text, ms numeric", "gives": "void", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["find", 1.5], "gives": null}
+  ]},
+  "core_code": {"file": "access/signin.sql", "takes": "code text", "gives": "TABLE(adds jsonb, approved jsonb, used boolean)", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_code_adds": {"file": "access/signin.sql", "takes": "code text, adds jsonb, ends timestamp with time zone", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null, null, null], "refuses": "42501"}
+  ]},
+  "core_code_approve": {"file": "access/signin.sql", "takes": "code text, approved jsonb, ends timestamp with time zone", "gives": "TABLE(done boolean, adds jsonb)", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null, null, null], "refuses": "42501"}
+  ]},
+  "core_code_use": {"file": "access/signin.sql", "takes": "code text", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_erased": {"file": "records/tables.sql", "takes": "person uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": ["$anna"], "gives": false}
+  ]},
+  "core_own_delete_due": {"file": "erase/own-deletes.sql", "takes": "start text, person uuid, due timestamp with time zone, mark jsonb", "gives": "void", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null, null, null, null], "refuses": "42501"}
+  ]},
+  "core_own_delete_close": {"file": "erase/own-deletes.sql", "takes": "start text", "gives": "void", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_own_deletes_due": {"file": "erase/own-deletes.sql", "takes": "lim integer", "gives": "TABLE(start text, person uuid, due timestamp with time zone)", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_own_delete_next": {"file": "erase/own-deletes.sql", "takes": "", "gives": "timestamp with time zone", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [], "refuses": "42501"}
+  ]},
+  "core_own_delete_starts": {"file": "erase/own-deletes.sql", "takes": "person uuid", "gives": "TABLE(n bigint, last text)", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_session_end": {"file": "access/signin.sql", "takes": "session text, ends timestamp with time zone", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null, null], "refuses": "42501"}
+  ]},
+  "core_session_ended": {"file": "access/signin.sql", "takes": "session text", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_use_once": {"file": "access/signin.sql", "takes": "key text, ends timestamp with time zone", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null, null], "refuses": "42501"}
+  ]},
+  "core_used_once": {"file": "access/signin.sql", "takes": "key text", "gives": "boolean", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [null], "refuses": "42501"}
+  ]},
+  "core_all": {"file": "access/caller.sql", "takes": "", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [], "gives": "$all"}
+  ]},
+  "core_consents_end": {"file": "access/consent.sql", "takes": "lim integer", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [10], "gives": 0}
+  ]},
+  "core_install_begin": {"file": "packages/apply.sql", "takes": "", "gives": "void", "by": "operator", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": [], "refuses": "42501"}
   ]}
  },
  "tables": {
@@ -680,7 +657,7 @@
   "landed": {"read": true, "insert": [], "update": [], "delete": false},
   "landed_kind": {"read": true, "insert": [], "update": [], "delete": false},
   "landed_name": {"read": true, "insert": [], "update": [], "delete": false},
-  "link": {"read": true, "insert": ["dst", "kind", "src", "until"], "update": ["until"], "delete": true},
+  "link": {"read": true, "insert": ["dst", "kind", "src", "until", "via"], "update": ["until"], "delete": true},
   "link_grant": {"read": true, "insert": [], "update": [], "delete": false},
   "meter": {"read": true, "insert": [], "update": [], "delete": false},
   "node": {"read": true, "insert": ["body"], "update": ["body", "rev"], "delete": false},

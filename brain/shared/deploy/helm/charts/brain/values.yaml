@@ -8,7 +8,7 @@ image:
   pullPolicy: IfNotPresent
   pullSecrets: []    # names of image pull Secrets (production pulls with a named secret)
 api:
-  liveAgentPeople: ""  # LIVE_AGENT_PEOPLE: the one Person id (a lower-case uuid, never the operator) the cloud agent works for (core/api/runs/agent);
+  liveAgentPeople: ""  # LIVE_AGENT_PEOPLE: the one Person id (a lower-case uuid, never the operator) the cloud agent works for (core/api/agent);
                        # "" (default) = the agent is off. On: needs api.operator (or migrate.firstAdmin), broker.enabled and brokerSigningKeyRef below, and the
                        # person's own model connection with their consent
   replicas: 2
@@ -40,7 +40,7 @@ priority:
                            # changing it later means deleting the class first
 # Google sign-in inside brain-api (core/api/signin/round_trip.py). Off by default. On: api.panelOrigin (https) is required, brain-api gains ONE
 # egress rule (TCP 443 to public addresses only), the two Secrets are mounted
-# as files, and every release revision ends every session (BRAIN_SESSION_EPOCH).
+# as files. A release ends no session: only a new epoch, set by the operator, ends every one (BRAIN_SESSION_EPOCH).
 googleSignin:
   enabled: false
   clientId: ""                                          # BRAIN_GOOGLE_CLIENT_ID (not secret)
@@ -52,8 +52,8 @@ googleSignin:
   stepUp: []
   clientSecret: {name: "", key: client_secret}          # Secret holding the Google client secret (BRAIN_GOOGLE_SECRET_FILE)
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
-  sessionSeconds: 43200
-  epoch: ""                                            # BRAIN_SESSION_EPOCH: set per release (a new value ends every session); required when enabled
+  sessionSeconds: 2592000                               # BRAIN_SESSION_SECONDS: a session's life without use (30 days), renewed by use; 90 days at most from its sign-in
+  epoch: ""                                            # BRAIN_SESSION_EPOCH: "" is "1"; the operator sets another value only to end every session at once
   open: ""                                             # BRAIN_OPEN_SIGNIN: "" (unset: off, the core's default 0), "0", "invited" (only the operator's invite list) or "1" (every Google-verified address outside hd); needs enabled
   # More OpenID Connect providers beside it, each with its own client (BRAIN_SIGNIN_PROVIDERS; shared/deploy/signin/README.md). [] (default): none.
   # - {id: acme, name: Acme ID, issuer: https://id.example.com, authUrl: https://id.example.com/authorize, tokenUrl: https://id.example.com/token,
@@ -66,8 +66,8 @@ googleSignin:
 signinLink:
   enabled: false
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
-  sessionSeconds: 43200
-  epoch: ""                                            # BRAIN_SESSION_EPOCH: set per release (a new value ends every session); required when enabled
+  sessionSeconds: 2592000                               # BRAIN_SESSION_SECONDS: a session's life without use (30 days), renewed by use; 90 days at most from its sign-in
+  epoch: ""                                            # BRAIN_SESSION_EPOCH: "" is "1"; the operator sets another value only to end every session at once
   # a person signed in by link has a member's standing; people who signed in with Google before are new, empty persons here;
   # the broker's Gmail and Calendar consent then needs broker.calendarClient (README.md, step 5)
 # brain-broker (chart 0.2.8): Vexa's credential broker, the brain's own; brain-api stands in for the signed-in person (core/api/
@@ -199,6 +199,10 @@ secrets:
                                          # same shape as brain-worker-token); needed with broker.hookFacts or broker.identity; key empty = the default file name
   verifyDsn:  {name: "", key: dsn}         # VERIFY_DSN for the verify CronJob; empty = migrateDsn; the core_verify login is made by core/sql/logins.sql
   dbCa:       {name: "", key: ca.crt}      # the database server's CA: mounted at /keys/dbca; every connection uses sslmode=verify-full
+# The test doors (POST /v1/test-account, /api/auth/test/*): off, so they answer 404. Only the test release sets enabled: true, beside
+# broker.e2e.owner (BRAIN_TEST_E2E_PERSON); with it off the end-to-end account cannot be made.
+testDoors:
+  enabled: false
 devMockSignin:            # STAND ONLY. Never in production: lets the API mint tokens with a stand-in key
   enabled: false
   signerKey: {name: "", key: ""}   # key empty = the template's default file name (no key name in values)

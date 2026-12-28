@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 import urllib.error
 
-from core.api.runs.agent.model_door import ListenerRefused, ResearchError, read_chat, signed
+from core.api.agent.model_door import AgentRefused, ResearchError, read_chat, signed
 
 
 class Broker:
@@ -50,8 +50,8 @@ class ModelDoorTest(unittest.TestCase):
 
     def test_refusals(self):
         for operation, code, reason, error in (
-                ("messages", 409, "budget_exceeded", ListenerRefused), ("chat", 404, "not_found", ListenerRefused),
-                ("chat", 503, "core_unavailable", ListenerRefused), ("chat_tools", 503, "core_unavailable", ListenerRefused),
+                ("messages", 409, "budget_exceeded", AgentRefused), ("chat", 404, "not_found", AgentRefused),
+                ("chat", 503, "core_unavailable", AgentRefused), ("chat_tools", 503, "core_unavailable", AgentRefused),
                 ("web_search", 409, "old_job", ResearchError), ("messages", 409, "unknown words", RuntimeError),
                 ("messages", 500, "budget_exceeded", urllib.error.HTTPError)):
             with self.subTest(operation=operation, code=code, reason=reason), self.assertRaises(error) as raised:
@@ -67,7 +67,7 @@ class ModelDoorTest(unittest.TestCase):
                     lines(done)[:-1], lines({"draft": "Bye"}, done)):
             with self.subTest(bad=bad[:40]), self.assertRaises(ValueError):
                 read_chat(io.BytesIO(bad), lambda text: None)
-        with self.assertRaisesRegex(ListenerRefused, "usage_limit"):
+        with self.assertRaisesRegex(AgentRefused, "usage_limit"):
             read_chat(io.BytesIO(lines({"status": "refused", "reason": "usage_limit"})), drafts.append)
 
     def test_only_offered_tools(self):

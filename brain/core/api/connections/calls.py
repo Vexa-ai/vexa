@@ -1,75 +1,26 @@
 """A call to a person's service: whose connection it is, whether it may be used, and the call.
-What it adds to the core, and nothing else:
-  * the doors under /api/connections (server/routes.py), each mapped to ONE broker route (DOORS below; anything else is 404):
-      human role, the browser's sign-in session only (never a bearer token; a write needs this site's Origin, as at sign-in). An open
-      person's session gets in only to their own connections (the first five) and their own Grant's connect; the rest is the allow-list's:
-        GET  /api/connections                      -> GET  /api/connections
-        POST /api/connections/setup                -> POST /api/setup                       (a provider a declared press names)
-        POST /api/connections/<cid>/authorize      -> POST /api/connections/<cid>/authorize (answers Google's consent URL)
-        POST /api/connections/<cid>/disconnect     -> POST /api/connections/<cid>/disconnect
-        POST /api/connections/<cid>/delete         -> POST /api/connections/<cid>/delete
-        GET  /api/connections/grants               -> GET  /api/sensor-grants
-        POST /api/connections/grants               -> POST /api/sensor-grants               (the person lets their sensors read)
-        POST /api/connections/grants/<gid>/revoke  -> POST /api/sensor-grants/<gid>/revoke
-        POST /api/connections/hooks                -> POST /api/hooks          (a webhook the person receives at /hooks/<hook_id>;
-             the scheme is the broker's; the signing secret goes to the broker's store and never comes back, except a secret the
-             broker generated, answered once)
-        POST /api/connections/hooks/<hid>/revoke   -> POST /api/hooks/<hid>/revoke
-        POST /api/connections/broker-grants/<grant id>/connect -> POST /api/broker-grants/<grant id>/authorize (a
-             Grant's sign-in, started by the person's press; Google's screen is required)
-      a GROUP's hook (automations run as a group's members and cannot sign in; no person-owned
-      hooks): the same two doors and hook-events, with {"owner": <a Group node id>} in the body. "owner" is taken out of the body
-      before it is forwarded; without it every door is the person's own.
-        make: only an OPERATOR'S Group (kind Group, its current revision written by a member of the operator's group: a group a person
-          made or re-kinded themselves never qualifies, so nobody multiplies the per-person cap or makes a hook from a token through a
-          group of their own), by the operator or a holder of live change on it. From the sign-in
-          session only (this site's Origin; its own agent claim, context.BROWSER_CLAIM), as a person's own hook: never a bearer token,
-          with an agent claim or without one (the broker's human role is a person's hand in
-          the browser, not code with nobody in the loop). Each hook made is recorded on the group as a fact by its maker (source
-          "connections", {"kind": "group-hook", "hook_id"}); a hook that cannot be recorded is revoked at once and the make refused.
-        revoke: the operator or a holder of live change on that node, whatever its kind is by then (a re-kinded group's hooks are
-          never stranded); a token with any agent claim may revoke too (revoking only narrows, as at the broker).
-        read (hook-events): the group's members (closure kind 1); owner = the caller itself reads its own hooks;
-          any other owner is refused.
-      The broker sees the group as the actor "group:<id>", a namespace no person's id is in (person ids are bare uuids), so the
-      broker's 20-hook cap counts per group and a group's door never reaches a person's hooks, nor a person's door a group's.
-      Only operator Groups ever get a hook in that namespace, so the read needs membership alone. The secret is made or set as for
-      a person's hook and answered only to the caller; a broker refusal of the body (422) is answered in fixed words, never echoed.
-      Erase (hooks.erase_hooks, before core_erase_self): every group hook the erase would leave live is revoked first, from those
-      records: the hooks the erased person made, and every hook of each group the erase removes (one the person alone holds
-      lasting change on); a revoke the broker does not confirm refuses the erase, nothing erased.
-        GET  /api/connections/<name>/connect       -> a press declared on "all" (connect:<name>):
-             do "setup": POST /api/setup for its provider, POST .../authorize, then 302 to the provider's consent: the person's ONE click;
-             do "hook": POST /api/hooks with its label and scheme, then the declared page shows the hook's URL and secret ONCE.
-             The core names no provider, label or page: they are the declaring package's data (a link, nothing else needed). A GET that
-             writes, so it runs only for a top-level navigation the person made on this origin (Sec-Fetch-Mode navigate, Dest document,
-             Site same-origin, User ?1; no prefetch or prerender); any other navigation gets this origin's page with one Connect press
-             (press.confirm), and writes nothing; Google's consent must prompt: SameSite=Strict alone would let any sibling-domain page
-             send a signed-in person here. After the consent the callback also issues the sensor grant (for the Limits record's
-             grant_days), so the brain may read what was just connected for it; any other consent is not granted by itself.
-      sensors role, any caller of the core but an open person (bearer token or session), for the CALLER's own data only:
-        POST /api/connections/<sensor>             -> POST /api/internal/sensor/<sensor> (owner := the caller: its own data only;
-             a sensor the operator declared; hook-events: its own hooks' verified events after a cursor)
-    The sensors read still needs the person's live grant at the broker: the sensors key alone reads nobody.
-  * Google's redirect after a connection consent: GET /api/auth/callback/google with a broker state (`vxc_` prefix) goes to
-    press.callback instead of the sign-in. It is bound to the browser that started it by a Lax cookie press.bind set at
-    authorize (sealed: the person, their session id, the state's sha256, the time; 600 s, one use), then forwarded to the broker
-    as that person; the broker checks the same person and session it recorded at authorize.
-  * sign-in's part (new_account.account_nodes writes, as the person): what a new account gets (grants.new_account: the declarations),
-    the person's Grant (grants.first_grant), and right after sign-in the Grant's connect (grants.sign_in_next), the one
-    connect that may skip Google's screen, only when Google is asked for identity alone. Its return admits an open person.
-Every assertion's actor is the caller's identity id and its session the sign-in session id (sensors: "core"). Keys: the broker's
-human and sensors role keys (BRAIN_BROKER_HUMAN_KEY_FILE, BRAIN_BROKER_SENSORS_KEY_FILE), and the server presses' key
-(BRAIN_BROKER_PRESS_KEY_FILE, optional: the role the operator's declaration names; server_press.py), read once at start; the signer is
-the contract's code with one role more (assertion.py says which and why). Off (BRAIN_BROKER unset): none of these doors is served, and
-their paths are answered as any other path. Nothing here logs a code, state, token or body.
+
+The doors under /api/connections, each mapped to one broker route (DOORS below; anything else is 404), the keys read once at
+start (configure), the signed call (call), the browser session a door accepts, the declarations and the broker's identity. What
+each door does, and what holds for all of them, is in this folder's README.md («The doors»). Nothing here logs a code, state,
+token or body.
 """
+
+
+import re
+
+UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+NAME = r"[a-z][a-z0-9-]{0,31}"        # a declared press's name (connect:<name>)
+CONNECTION = r"[a-z0-9][a-z0-9_.-]{0,63}"   # broker.v1's connection name
+
+
+DOOR_CALL = re.compile(CONNECTION)   # a call's name: the same form as a connection's
+
 
 import hashlib
 import hmac
 import json
 import re
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -80,17 +31,16 @@ import psycopg
 from core.api import ports
 from core.api.connections import assertion
 from core.api.connections import grants
-from core.api.connections import names
-from core.api.records import batch
+
 from core.api.records import kinds
 from core.api.records import settings
 from core.api.request import errors
+from core.api.request import expiring
 from core.api.request import transaction
 from core.api.signin import admit
 from core.api.signin import binding as signin_binding
 from core.api.signin import config
 from core.api.signin import round_trip
-from core.api.signin import sealed_values
 from core.api.signin import session as signin_session
 
 CFG = None   # configure()'s answer; None: off
@@ -116,14 +66,13 @@ DOORS = (
     ("POST", r"/api/connections/hooks/(%s)/revoke" % HID, "/api/hooks/{0}/revoke", "human"),
     # a Grant's sign-in, started by the person's press: the broker answers the sign-in page's address for exactly
     # that Grant; it refuses a Grant whose writer is not the person who presses. An open person's browser session gets in here too.
-    ("POST", r"/api/connections/broker-grants/(%s)/connect" % names.UUID, "/api/broker-grants/{0}/authorize", "human"),
+    ("POST", r"/api/connections/broker-grants/(%s)/connect" % UUID, "/api/broker-grants/{0}/authorize", "human"),
     ("POST", r"/api/connections/(?!setup$|grants$|hooks$)([a-z][a-z0-9-]{0,40})", "/api/internal/sensor/{0}", "sensors"),
 )
 GROUP = "group:"                      # a group-owned hook's actor at the broker: never a person's id (those are bare uuids)
-GRANT_CONNECT = re.compile(r"/api/broker-grants/%s/authorize" % names.UUID)   # a human door an open person's session may use
+GRANT_CONNECT = re.compile(r"/api/broker-grants/%s/authorize" % UUID)   # a human door an open person's session may use
 OWN_CONNECT = re.compile(r"/api/setup|/api/connections|/api/connections/%s/(?:authorize|disconnect|delete)" % CID)   # a person's own connections, each kept by its owner at the far side: the session's person
-LOCK = threading.Lock()
-USED: dict = {}    # connect states already used (15 min): this process only
+SEEN = expiring.Expiring()   # (what, key): connect states and form tokens used once, in this process only
 
 
 def configure(env=None):
@@ -144,7 +93,8 @@ def configure(env=None):
         try: keys[role] = assertion.load_key(E(k) or "")
         except assertion.KeyUnavailable as e: raise SystemExit("refused: %s: %s" % (k, e)) from e
     if keys["human"] == keys["sensors"]: raise SystemExit("refused: the human and sensors keys must differ (one role, one key)")
-    grants.press_key(E, keys)
+    from core.api.connections import connect_checks   # it imports this file at its top
+    connect_checks.press_key(E, keys)
     sc = config.CFG
     return {"url": url, "keys": keys, "k": hmac.new(sc["k_state"], b"connect", hashlib.sha256).digest(),
             "k_token": hmac.new(sc["k_state"], b"press-token", hashlib.sha256).digest(),
@@ -173,10 +123,6 @@ def state_of(url):
     return v[0] if len(v) == 1 and isinstance(v[0], str) and v[0].startswith("vxc_") else None
 
 
-WHY = {"none": "no_binding", "many": "two_bindings", "shared": "shared_binding"}
-RECORDED: dict = {}                         # (person, state) -> when its fact was last recorded (one an hour, in this process)
-RECORD_SECONDS = 3600
-
 
 def bound_user(person, service, named=False):
     """the signed-in person's own record of the service user -> ("one", user id) | ("none", None) | ("many", None) | ("shared", None).
@@ -198,22 +144,6 @@ def bound_user(person, service, named=False):
     return st, uid
 
 
-def record_refusal(person, st):
-    """the refusal is recorded, not silent: a fact on the person (as the person), at most one an hour per state in this process.
-    -> True when a fact was written now"""
-    kind = WHY[st]
-    now = time.monotonic()
-    with LOCK:
-        if now - RECORDED.get((str(person), kind), -RECORD_SECONDS) < RECORD_SECONDS: return False
-        RECORDED[(str(person), kind)] = now
-        if len(RECORDED) > 10000: RECORDED.clear()
-    try: batch.write(str(person), [{"op": "fact", "node": str(person), "body": {"kind": kind, "door": "connections"}, "source": "connections"}])
-    except Exception:
-        with LOCK: RECORDED.pop((str(person), kind), None)
-        return False
-    return True
-
-
 def call(cfg, role, actor, session, method, path, body=b"", key=None, timeout=20):
     """one signed request to the broker -> (status, answer). No proxy, no redirect followed. key: the role's key when it is not
     cfg["keys"][role] (a server press signs as the role its declaration names, with the press key); timeout: seconds (sign-in waits less)"""
@@ -232,12 +162,9 @@ def call(cfg, role, actor, session, method, path, body=b"", key=None, timeout=20
 
 def the_session(h):
     """(person, session id, address, hd) of the live allow-list sign-in session on this request, or None (session.session is the check)"""
-    sc = config.CFG
-    me = signin_session.session(sc, h)
-    if not me or signin_session.OPEN.v: return None                           # the allow-list only: never an open session
-    s = sealed_values.unseal(sc["k_session"], signin_session.cookies(h).get(sc["session_cookie"]) or "")
-    if s and s.get("pp"): return None                                  # a session signed in with a code starts no connection
-    return (me, s["s"], s.get("e"), s.get("hd")) if s and isinstance(s.get("s"), str) and s["s"] else None
+    s = signin_session.session(config.CFG, h)
+    if not s or s.get("m") != "a" or s.get("pp"): return None          # the allow-list only, and never a session signed in with a code
+    return (s["p"], s["s"], s.get("e"), s.get("hd")) if isinstance(s.get("s"), str) and s["s"] else None
 
 
 def door_session(h):
@@ -247,7 +174,7 @@ def door_session(h):
     if h.headers.get("Authorization") is not None: return None
     me = signin_session.session_caller(h)
     if not me: return None
-    s = sealed_values.unseal(config.CFG["k_session"], signin_session.cookies(h).get(config.CFG["session_cookie"]) or "")
+    s = signin_session.session(config.CFG, h)                     # the one reading of a session: live, its fields checked
     if not (s and isinstance(s.get("s"), str) and s["s"]) or s.get("pp"): return None   # never a session signed in with a code
     return str(me), s["s"], s.get("e"), s.get("hd"), ((s.get("u"),) + ((s["i"],) if s.get("i") else ()) if s.get("m") == "c" else None)
 
@@ -257,7 +184,7 @@ def expected(body, me):
     somebody else is signed in now (another tab's sign-in replaces the browser's one session). A body without it is as before"""
     if "expect" not in body: return
     who = body.pop("expect")
-    if not (isinstance(who, str) and re.fullmatch(names.UUID, who)): raise errors.Fail(400, "expect: the id of the person this page was loaded for")
+    if not (isinstance(who, str) and re.fullmatch(UUID, who)): raise errors.Fail(400, "expect: the id of the person this page was loaded for")
     if who != str(me): raise errors.Fail(409, "somebody else is signed in now: load the page again", reason="session_changed")
 
 
@@ -269,15 +196,25 @@ def opened_ok(sc, c):
 EVERYONE = transaction.ALL   # "all": the reader a public fact is read as
 
 
+def used_before(what, key, seconds):
+    """True when this key of this kind (a connect state, a form token, an app's callback state) was used within `seconds`, or when there
+    is no room to hold it (refused rather than forget another's key); else it is held as used now. One process only: with several
+    replicas a key passes once a replica, which the binding to the person's own session and the provider's one-time code keep to that
+    person."""
+    return not SEEN.add((what, key), time.time() + seconds)
+
+
 def _operator():
     with transaction.tx(transaction.ALL) as c:
-        return c.execute("SELECT CASE WHEN to_regprocedure('core_operator()') IS NULL THEN NULL ELSE core_operator() END").fetchone()[0]
+        return c.execute("SELECT core_operator()").fetchone()[0]
 
 
 def declared():
     """the declarations landed on "all" (core_declarations): {} when none, or when they cannot be read"""
     try: d = settings.declared()
-    except Exception: return {}
+    except (psycopg.Error, errors.Fail) as e:
+        print("declarations: not read now (%s); taken as none" % type(e).__name__, flush=True)
+        return {}
     return d if isinstance(d, dict) else {}
 
 
@@ -287,32 +224,20 @@ def declared_now():
     return d if isinstance(d, dict) else {}
 
 
-def broker_identity():
-    """the broker's identity: the core's own setting broker_identity (core_setting; never the operator's), or None"""
-    try: return broker_identity_now()
-    except Exception: return None
-
-
 def broker_identity_now():
-    """as broker_identity(), but a setting or a check that cannot be read now raises (503): for a caller that would lose something by
-    taking a busy database for no broker"""
+    """the broker's identity: the core's own setting broker_identity (core_setting; never the operator's), when it holds no operator
+    rights (broker_ok_now), or None. A setting or a check that cannot be read now raises (503): a busy base is never "no broker"."""
     b = settings.core_setting("broker_identity")
-    return b if isinstance(b, str) and re.fullmatch(names.UUID, b) and broker_ok_now(b) else None
-
-
-def broker_ok(b):
-    """the broker's identity holds no operator rights (core_broker_ok: never the operator, nor a member of the operator's group or of a
-    group that holds change on "all"), read again at every use, so a later membership stops it; any fault reading it: not ok"""
-    try: return broker_ok_now(b)
-    except Exception: return False
+    return b if isinstance(b, str) and re.fullmatch(UUID, b) and broker_ok_now(b) else None
 
 
 def broker_ok_now(b):
-    """as broker_ok(), but a check that cannot be read now (errors.passes) raises (503) instead of answering not ok; any other error is
-    not ok, as it would be at every try"""
+    """the broker's identity holds no operator rights (core_broker_ok: never the operator, nor a member of the operator's group or of a
+    group that holds change on "all"), read again at every use, so a later membership stops it. A check that cannot be read now
+    (errors.passes) raises (503); any other error is not ok, as it would be at every try"""
     try:
         with transaction.tx(transaction.ALL) as c:
-            r = c.execute("SELECT CASE WHEN to_regprocedure('core_broker_ok(uuid)') IS NULL THEN NULL ELSE core_broker_ok(%s::uuid) END", (b,)).fetchone()
+            r = c.execute("SELECT core_broker_ok(%s::uuid)", (b,)).fetchone()
     except psycopg.Error as exc:
         if errors.passes(exc): raise errors.Fail(503, "busy, retry") from exc
         return False

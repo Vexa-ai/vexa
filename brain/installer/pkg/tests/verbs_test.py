@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 from doubles.releases import StandInBrain                               # noqa: E402
 from pkg import __main__ as command, read, send                         # noqa: E402
-from pkg.install import boundary, checks, kept                          # noqa: E402
+from pkg.install import boundary, checks, in_force as kept, source                  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SMALL = os.path.join(HERE, "small")                                    # the small Base and Shell
@@ -35,7 +35,8 @@ class Verbs(unittest.TestCase):
             self.addCleanup(one.stop)
 
     def run_it(self, *args):
-        """(exit code, what was printed); the seconds it took are kept beside it"""
+        """(exit code, what was printed); the seconds it took are kept beside it. Each run is a run of its own, as a process is."""
+        source.checked.cache_clear()
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(command.send, "HttpBrain", lambda *a, **k: self.brain):
             try:
@@ -321,7 +322,7 @@ class Verbs(unittest.TestCase):
 
     def test_the_seconds_of_each_part_are_said_and_logged(self):
         self.run_it("install", *OPEN)
-        self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d \(\d+ requests, \d+ KB, \d+ rounds, slowest \w+ \d+\.\d\), write \d+\.\d, all \d+\.\d\n$")
+        self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, write \d+\.\d, all \d+\.\d; \d+ requests, \d+ KB, \d+ rounds, slowest \w+ \d+\.\d\n$")
         self.assertEqual(list(self.logged()[-1]["took"]), ["compile", "read", "write"])
 
     def test_an_edited_installer_writes_nothing(self):
@@ -346,7 +347,7 @@ class Verbs(unittest.TestCase):
             with mock.patch.object(self.brain, "apply", side_effect=late):
                 code, out = self.run_it(*args)
             self.assertEqual((code != 0, self.logged()[-1]["ended"]), (True, "bound"), out)
-            self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d \(\d+ requests, \d+ KB, \d+ rounds, slowest \w+ \d+\.\d\), %s \d+\.\d, all \d+\.\d\n$" % part)
+            self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, %s \d+\.\d, all \d+\.\d; \d+ requests, \d+ KB, \d+ rounds, slowest \w+ \d+\.\d\n$" % part)
 
     def test_each_request_is_one_line_in_the_log(self):
         self.run_it("install", *OPEN)

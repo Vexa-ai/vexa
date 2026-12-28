@@ -4,12 +4,14 @@ import json
 import re
 
 from core.api.connections import broker
-from core.api.connections import bytes as connections_bytes
+from core.api.connections import streamed_file
 from core.api.connections import calls
 from core.api.connections import feed
+from core.api.connections import declared_accounts
 from core.api.connections import grants
-from core.api.connections import names
+from core.api.connections import calls as names
 from core.api.connections import own_keys as connections_own_keys
+from core.api.connections import own_services
 from core.api.records import writers
 from core.api.request import errors
 from core.api.request import transaction
@@ -17,6 +19,18 @@ from core.api.signin import binding as signin_binding
 from core.api.signin import config
 from core.api.signin import session
 
+# ---- the door for a named Connection -------------------------------------------------------------
+# POST /api/connections/<connection>         {call, args?, node?, press?}        one broker.v1 request
+# POST /api/connections/<connection>/stream  {call, args?, node, after?}         one held feed for readers
+# The browser's own session only, an allow-list or an open Person's, never a token; a write from this site's own Origin.
+# Without `node` the caller is the owner and the request goes under their own Grant. With it, the node must be one the caller may
+# see, of the kind the settings name, written (its current revision) by a member of the group the settings name; its owner is the
+# Person whose account group holds change on the Collection the node's writer filed it in, and whose one service user record
+# (calls.bound_user: found by its `about` link, written by the identity first_grant names) names the node's user id. A reader makes only
+# the calls the settings name as a reader's, and each is bound to that one node: its args are taken from the node's own body by the
+# settings' binding {arg: field}, never from the reader; a reader who sends any other arg or value is refused. A call that binds nothing
+# (a list over all the owner has) is never a reader's. Whatever fails answers "not found" and sends nothing to the broker. The owner's
+# Grant is found and checked by broker.door_grant.
 DOOR_PRESS = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")   # one press (door_body)
 DOOR_ARG = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 DOOR_PATH = re.compile(r"/api/connections/(%s)(/stream)?" % names.CONNECTION)
@@ -34,10 +48,10 @@ def door_settings():
     d = grants.first_grant()
     if not d: return None
     svc, wr, rc, kd, ck = v.get("service"), v.get("writers"), v.get("reader_calls"), v.get("kind"), v.get("collection")
-    if not (isinstance(ck, str) and re.fullmatch(grants.ENTRY_KEY, ck) and isinstance(kd, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", kd) and isinstance(svc, str) and signin_binding.SERVICE.fullmatch(svc) and isinstance(wr, str) and re.fullmatch(names.UUID, wr)
+    if not (isinstance(ck, str) and re.fullmatch(declared_accounts.ENTRY_KEY, ck) and isinstance(kd, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", kd) and isinstance(svc, str) and signin_binding.SERVICE.fullmatch(svc) and isinstance(wr, str) and re.fullmatch(names.UUID, wr)
             and reader_calls_ok(rc)): return None
     return dict(d, service=svc, kind=kd, writers=wr, reader_calls={x: dict(bd) for x, bd in rc.items()}, collection=ck,
-                bytes_calls=connections_bytes.bytes_settings(v.get("bytes_calls")), bytes_limits=connections_bytes.bytes_limits(v.get("bytes_limits")))
+                bytes_calls=streamed_file.bytes_settings(v.get("bytes_calls")), bytes_limits=streamed_file.bytes_limits(v.get("bytes_limits")))
 
 
 def reader_args(body, bind, sent):
@@ -110,9 +124,7 @@ def door(h, m, p, conn, stream):
     if tid is None: owner = me
     else:
         got = node_owner(me, tid, d, want_body=True)
-        if not got[0]:
-            calls.record_refusal(me, got[1])                         # recorded, at most one an hour
-            return h.send(404, {"error": "not found"})
+        if not got[0]: return h.send(404, {"error": "not found"})
         owner = got[0]
         if owner != me:                                        # a reader: only a reader's call, its args the node's own
             if call not in d["reader_calls"]: return h.send(404, {"error": "not found"})
@@ -121,7 +133,10 @@ def door(h, m, p, conn, stream):
     if not stream:
         st, a = broker.door_request(owner, d["connection"], call, args, d["automation"], d["broker"], press=press, by=me)
         return h.send(st, a)
-    return feed.feed_join(h, me, owner, tid, d, call, args, after)
+    full = own_services.own_slot(me, "stream", own_services.OWN_LIMITS)   # one budget of open streams a person, with the relay doors
+    if full: return h.send(429, {"error": "too many open streams", "limit": full}, headers=[("Retry-After", "5")])
+    try: return feed.feed_join(h, me, owner, tid, d, call, args, after)
+    finally: own_services.own_free(me, "stream")
 
 
 def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
@@ -129,7 +144,7 @@ def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
     own identity in place of a browser session. The node must be one the caller may see, of the settings' kind, owned as node_owner
     finds it (its three conditions); the call must be one of the settings' reader_calls, whoever the caller is (not an
     owner's call that binds nothing: no list over all an owner has, and no write); its args are the node's own body fields by the
-    settings' binding (reader_args, the caller sends none); a refusal is recorded (record_refusal) and answers "not found"; the
+    settings' binding (reader_args, the caller sends none); a refusal answers "not found" (the server's counters count it); the
     request is broker.door_request's, under the owner's Grant, by the caller. pick: a JSON pointer to a list in the answer, then
     after (skip that many) and lim (at most that many, 1..500) slice it; total says how long the list is, next where to go on.
     -> the upstream answer, as the door passes it. A person's own service (a KeyConnection or an OAuthConnection) is own_keys.read's:
@@ -140,9 +155,7 @@ def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
     if not (isinstance(call, str) and names.DOOR_CALL.fullmatch(call) and call in d["reader_calls"]): raise errors.Fail(404, "not found", reason="not_a_reader_call")
     if not (isinstance(tid, str) and re.fullmatch(names.UUID, tid)): raise errors.Fail(400, "node is a node's id")
     got = node_owner(me, tid, d, want_body=True)
-    if not got[0]:
-        calls.record_refusal(me, got[1])
-        raise errors.Fail(404, "not found")
+    if not got[0]: raise errors.Fail(404, "not found")
     args = reader_args(got[2], d["reader_calls"][call], {})
     if args is None: raise errors.Fail(404, "not found")
     st, a = broker.door_request(got[0], d["connection"], call, args, d["automation"], d["broker"], by=me)

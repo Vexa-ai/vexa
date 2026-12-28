@@ -28,6 +28,7 @@ def signed_in(who, g, key, rights):
     with As(w.app, who) as c:
         n = c.execute("SELECT id::text FROM core_node_space_key(%s, %s, %s)", (g, key, J({"kind": "Collection"}))).fetchone()[0]
         for grp, k in rights: c.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (grp, n, k))
+        if key == "calendar": c.execute("SELECT core_account_mark(%s)", (key,))   # sign-in marks a node its declaration in force makes
     return n
 def by_hand(who, g, key): return w.run(who, "SELECT id::text FROM core_node_space_key(%s, %s, %s)", (g, key, J({"kind": "Collection", "name": "mine"})))[0][0]
 apply_ = lambda who, key, *rights: w.run(op, "SELECT core_account_rights(%s, %s::jsonb)", (who, J([{"key": key, "rights": [{"group": g, "kind": k} for g, k in rights]}])))[0][0]
@@ -64,8 +65,9 @@ gS = account(S)
 with As(w.app, S) as c:                                                         # filed by the write that makes it, with no right on it yet
     F = c.execute("SELECT id::text FROM core_node_space_key(%s, 'calendar', %s)", (gS, J({"kind": "Collection"}))).fetchone()[0]
     r = c.execute("SELECT core_account_in(%s, 'calendar', %s)", (S, SHARED)).fetchone()[0]
+    c.execute("SELECT core_account_mark('calendar')")                           # sign-in's mark, in the same write: the mark alone says a declaration made it
 C.add("a node with no right on it is filed by the write that makes it", r == "filed" and filed(F), r)
-C.add("and its filing says a declaration made it: a declared right reaches it", apply_(S, "calendar", *DECLARED) == 2 and has(TEAM, F, CHANGE), w.rows("SELECT src, kind FROM link WHERE dst = %s", (F,)))
+C.add("and its mark says a declaration made it: a declared right reaches it", apply_(S, "calendar", *DECLARED) == 2 and has(TEAM, F, CHANGE), w.rows("SELECT src, kind FROM link WHERE dst = %s", (F,)))
 
 # the mark: sign-in's write marks the record, and a filing or a right that did not come then comes with a later pass
 T = person(w, 6, "a fourth person"); gT = account(T); marks = lambda n: w.one("SELECT count(*) FROM core_declared_node WHERE node = %s", (n,))
@@ -96,9 +98,9 @@ O = signed_in(V, gV, "calendar", [(ZG, SEE)])
 member = lambda: w.run(op, "SELECT core_operator_member(%s)", (Z,))[0][0]
 was = member(); w.unlink(op, Z, OPG, MEMBER)
 C.add("the maker of the group is an operator no more", was is True and member() is False)
-C.add("a right declared later still reaches the record", marks(O) == 0 and apply_(V, "calendar", (ZG, "see"), (LATE, "see")) == 1 and has(LATE, O, SEE))
+C.add("a right declared later still reaches the record", marks(O) == 1 and apply_(V, "calendar", (ZG, "see"), (LATE, "see")) == 1 and has(LATE, O, SEE))
 OTHERS = group(w, M, "made by no operator"); U = person(w, 9, "a sixth person"); gU = account(U); X = signed_in(U, gU, "calendar", [(OTHERS, SEE)])
-C.add("a group by somebody who never was an operator says nothing", apply_(U, "calendar", (LATE, "see")) == 0 and not has(LATE, X, SEE))
+C.add("the mark alone decides: a marked record takes a right declared later, whoever made its groups", apply_(U, "calendar", (LATE, "see")) == 1 and has(LATE, X, SEE))
 for f in ("core_account_made(%s, %s)", "core_right_ended(%s, %s, 3::smallint)"):
     r = w.act(P, "SELECT " + f, (P, E)); C.add("the application does not ask %s itself" % f.split("(")[0], "permission denied" in r, r)
 C.add("the record and the links agree", w.one("SELECT count(*) FROM link_replay_diff") == 0)

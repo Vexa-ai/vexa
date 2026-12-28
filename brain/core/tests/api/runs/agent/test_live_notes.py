@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from core.api.runs.agent.live_notes import Listener, LiveHarness
-from core.api.runs.agent_answers import selection
+from core.api.agent.live_notes import Listener, LiveHarness
+from core.api.agent.answers import selection
 
 MODEL = "claude-sonnet-4-6"
 
@@ -26,7 +26,7 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(selection([default, profile("meetings", person="else")], "me", "meetings"), ("key", "other"))
         self.assertIsNone(selection([default, role, role], "me", "meetings"))
 
-    @patch("core.api.runs.agent.live_notes.signed")
+    @patch("core.api.agent.live_notes.signed")
     def test_auto_claim(self, send):
         keys = SimpleNamespace(sid=lambda name: "group", space_key_id=lambda g,k: k)
         session = SimpleNamespace(new_session=lambda me: "new")
@@ -45,13 +45,13 @@ class LiveTest(unittest.TestCase):
         listener.start_job(job, ("key", MODEL))
         self.assertEqual(claimed, [])
         send.return_value = {"ready":True,"model":MODEL}
-        with patch("core.api.runs.agent.live_notes.threading.Thread") as thread:
+        with patch("core.api.agent.live_notes.threading.Thread") as thread:
             listener.start_job(job, ("key", MODEL))
             self.assertEqual(claimed, ["claim_agent_job"])
             self.assertEqual(thread.call_args.kwargs["args"][5].model, MODEL)
             thread.return_value.start.assert_called_once()
 
-    @patch("core.api.runs.agent.live_notes.time.sleep")
+    @patch("core.api.agent.live_notes.time.sleep")
     def test_live(self, sleep):
         sent, beats, end = [], [], []
         def send(**args):

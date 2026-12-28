@@ -5,7 +5,7 @@ items) is the second class, anything else the first.
     class the order is seq;
   2 the class is parsed, not matched as text: an event whose input nests "trigger":"every/..." is an event; a schedule body written
     with spaces ("trigger": "every/...") is a schedule; a body that is no JSON, or has no trigger, is an event; none is refused;
-  3 open rows that were never classed (sched false, seq NULL) are classed by the claim itself, then ordered;
+  3 open rows that were never classed (sched false, seq NULL) are classed by their rebuild (core_queue_open_rebuild), then ordered;
   4 leases: a leased item is not claimed again while its lease lives; once every item is done claim answers none;
   5 the walk is the index's order: the claim's loop query plans with no Sort over queue_open.
 Acts run as core_app with core.caller set (as brain-api sets it)."""
@@ -47,15 +47,16 @@ C.add("2 the class as stored: parsed, top-level only",
       [w.one("SELECT core_item_sched(%s)", (b,)) for b in (J({"trigger": "every/1"}), '{"trigger": "every/1"}', J({"input": {"trigger": "every/1"}}),
                                                          "every/ trigger", J({"trigger": "fact/1"}), '"trigger"')] == [True, True, False, False, False, False])
 
-Q2 = queue()                                                                    # 3: unclassed rows, then classed by a claim
+Q2 = queue()                                                                    # 3: unclassed rows, then classed by the rebuild
 olds = [work(Q2, "every/3600/1"), work(Q2, "every/3600/2"), work(Q2, "fact/9")]
 w.su.execute("UPDATE queue_open SET sched = false, seq = NULL WHERE queue = %s", (Q2,))
+w.su.execute("SELECT core_queue_open_rebuild()")   # the rebuild core_made_rebuild runs with the door shut
 new_ev = work(Q2, "fact/10")
 i, l = claim(Q2)
 left = w.one("SELECT count(*) FROM queue_open WHERE queue = %s AND seq IS NULL", (Q2,))
 w.run(OWN, "SELECT core_done(%s, %s, '{}'::jsonb)", (i, l))
 rest = drain(Q2, 4)
-C.add("3 rows never classed are classed by the first claim of their queue (none left unclassed), then claimed by class and seq",
+C.add("3 rows never classed are classed by the rebuild (none left unclassed), then claimed by class and seq",
       left == 0 and [i] + rest == [olds[2], new_ev, olds[0], olds[1], None], ([i] + rest, left))
 
 A = work(Q, "every/3600/493002"); B = work(Q, "fact/126")

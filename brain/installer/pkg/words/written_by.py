@@ -12,10 +12,7 @@ def install_only_creates(packages, package, bodies, where):
     """a record of a Type only the install writes (Meta written_by = "install": ViewWords) is made by no tool or automation"""
     for made in bodies:
         kind = made.get("kind") if isinstance(made, dict) else None
-        try:
-            found = packages.find(package, kind) if isinstance(kind, str) else None
-        except Refused:
-            found = None
+        found = packages.seek(package, kind) if isinstance(kind, str) else None
         if found and found.what == "type" and found.spec.meta.get("written_by") == "install":
             raise Refused("%s: only the install writes a %s (seeded, as Installed); a tool or an automation makes none" % (where, kind))
 
@@ -50,7 +47,7 @@ def writers_of(cls, where):
 
 def guarded_kinds(packages, package):
     """{kind: (the package folder that declares it, {its writer tools' names})} for every Type with Meta written_by = [...] in every
-    package the compile can list (pkg.disk's files_of names them all), else in this package and those it uses"""
+    package the compile can list (the packages read.from_disk can read), else in this package and those it uses"""
     packages = getattr(packages.files_of, "index", None) or packages      # one reading for all the targets of a run
     if getattr(packages, "guarded", None) is not None:
         return packages.guarded
@@ -58,10 +55,7 @@ def guarded_kinds(packages, package):
     folders = sorted(listed()) if listed else sorted({package.dir} | set(uses_closure(packages, package)))
     out = {}
     for folder in folders:
-        try:
-            spec = packages.get(folder)
-        except Refused:
-            continue                                       # a package that does not load is refused by its own compile
+        spec = packages.get(folder)                         # a package that does not load stops the compile by its name: its guards hold
         for cls in spec.classes.values():
             if isinstance(cls.meta.get("written_by"), list):
                 out[cls.name] = (folder, {snake(t) for t in writers_of(cls, "%s.%s" % (folder, cls.name))})

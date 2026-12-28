@@ -1,7 +1,7 @@
 """An erase that has begun to end things outside the brain ends erased, also when its transaction dies after the outside step.
 The API's own erase order (connections/hooks.py erase_stopped) runs against the database, with the calls to the broker recorded instead of
 sent. P's erase dies after the broker has ended P's hook and connections; the stop's clock is then moved on past STOP_MINUTES. P stays
-refused by every door, and the delete sweep's pass on P's entry (signin/own_delete.py run_one) erases P, any number of times with the same
+refused by every door, and the delete sweep's pass on P's entry (erase/account_end_sweep.py run_one) erases P, any number of times with the same
 result. An erase that told the broker nothing still lapses: Q is let in again once Q's stop is old. A member of the operator's group,
 whom the sweep does not erase, is refused before anything outside is told."""
 
@@ -16,13 +16,15 @@ sys.path.insert(0, BRAIN)
 
 from core.api.connections import calls
 from core.api.connections import hooks
-from core.api.records import erase as api_erase
-from core.api.signin import own_delete
+from core.api import erase as api_erase
+from core.api.signin import account_end
+from core.api.signin import account_end_sweep
+from core.api.records import keys as records_keys
 from core.tests.api.stand_in import stand_in
 from lc import *
 
 C = Checks(); numbers = {}
-w, op = world("core_erase_holds")
+w, op = world("core_erase_holds"); records_keys.OPERATOR = op   # the API reads the operator from the database at start
 P = person(w, 2, "P"); Q = person(w, 3, "Q")
 g = group(w, op, "a group P is in"); w.link(op, P, g, CHANGE)
 w.run(P, "INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)", (g, J({"kind": "group-hook", "hook_id": "hk_" + "a" * 32}), hooks.HOOK_RECORD))
@@ -71,7 +73,7 @@ def left(who):
     return w.one("SELECT count(*) FROM fact WHERE node = %s AND NOT (source = 'erase' AND body->>'op' = 'erase')", (who,))
 
 
-stand_in(FakeS); calls.CFG = {"stand-in": True}; calls.call = call; own_delete.queue = queued.append
+stand_in(FakeS); calls.CFG = {"stand-in": True}; calls.call = call; account_end.queue = lambda person, h, *when: queued.append({"kind": "delete-due", "person": person, "hash": h})
 
 try: hooks.erase_stopped(P, died, H); r = "ended"
 except psycopg.Error: r = "died"
@@ -81,13 +83,13 @@ C.add("... P is not erased", not erased(w, P))
 C.add("... and stays refused by the doors", door(P) == "refused", door(P))
 later(P)
 C.add("16 minutes later P is still refused: no one comes back half cut off", door(P) == "refused", door(P))
-C.add("... and P's own delete state says it is being deleted", own_delete.own_state(P)[0] == "deleting", own_delete.own_state(P))
+C.add("... and P's own delete state says it is being deleted", account_end.own_state(P)[0] == "deleting", account_end.own_state(P))
 entries = [e for e in queued if e.get("kind") == "delete-due" and e.get("person") == P]
 C.add("... and the delete sweep has P's erase on its queue", [e.get("hash") for e in entries] == [H], queued)
 
 def sweep_pass():
     told.clear()
-    try: return own_delete.run_one(P, H, 0.0), told[:]
+    try: return account_end_sweep.run_one(P, H, 0.0), told[:]
     except Exception as e: return type(e).__name__, told[:]
 first = sweep_pass()
 C.add("the sweep's pass ends the hook and connections again, then erases P", first == (True, ["hooks", "connections"]) and erased(w, P), first)
@@ -101,14 +103,14 @@ C.add("Q stopped, the broker not told yet: Q is refused", door(Q) == "refused" a
 later(Q)
 C.add("16 minutes later Q's stop has lapsed: Q is let in again, as before", door(Q) == "let in", door(Q))
 HQ = "erase-holds:" + Q
-mark = api_erase.stop(Q); own_delete.hold(Q, mark, HQ); later(Q)
+mark = api_erase.stop(Q); account_end.hold(Q, mark, HQ); later(Q)
 C.add("a held stop 16 minutes old still refuses Q", door(Q) == "refused", door(Q))
 taken = api_erase.stop(Q)
 C.add("... and is made anew by the sweep that takes it up, Q refused throughout", taken != mark and door(Q) == "refused", (taken, mark, door(Q)))
 try: api_erase.stop(Q); second = "taken twice"
 except api_erase.UnderWay: second = "under way"
 C.add("... by one sweep only: a second one is told the erase is under way", second == "under way", second)
-own_delete.hold(Q, taken, HQ)
+account_end.hold(Q, taken, HQ)
 holds = w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'signin' AND body->>'kind' = 'delete-run'", (Q,))
 C.add("... and the erase is held once: one hold and one queue entry", holds == 1 and [e.get("hash") for e in queued].count(HQ) == 1, (holds, queued))
 

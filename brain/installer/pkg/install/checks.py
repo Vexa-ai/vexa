@@ -15,6 +15,7 @@ from pkg.read import Refused, core_automations
 from pkg.release import read_alone
 from pkg.words import KIND, contributions_of, names_of
 from .beside import check_beside, joined_keys
+from .in_force import names_in_force
 
 CATALOG = "view.catalog"
 
@@ -67,9 +68,7 @@ def refuse_shared_provider(brain, made):
     if not coming:
         return
     for _, parts in made:
-        record = brain.read("installed:" + json.loads(parts["release.json"])["package"].lower(), here=True)
-        held = brain.read("release:" + record["release"], ended=True, here=True) if record and record.get("release") else None
-        names |= set(((held or {}).get("names") or {}).get("Connection", ()))
+        names |= set(names_in_force(brain, json.loads(parts["release.json"])["package"]).get("Connection", ()))
     for body in brain.every("Connection"):
         provider = (body.get("credential") or {}).get("provider")
         if provider in coming and body.get("name") not in names:
@@ -84,9 +83,10 @@ def refuse_crowding(brain, made):
     types = {"type:" + json.loads(text)["name"]: json.loads(text) for parts in coming.values() for path, text in parts.items()
              if path.startswith("types/") and not path.endswith(".seed.json")}
 
+    in_force = [body for body in brain.every(KIND) if body.get("package") not in coming]
+
     def others_of(package):
-        bodies = [body for body in brain.every(KIND) if body.get("package") not in coming]
-        bodies += [body for name, parts in coming.items() if name != package for body in contributions_of(parts).values()]
+        bodies = in_force + [body for name, parts in coming.items() if name != package for body in contributions_of(parts).values()]
         out = {}
         for body in bodies:
             if isinstance(body.get("part"), dict):
@@ -105,3 +105,6 @@ def provider_of(brain, files_for):
     if len(held) > 1:
         raise Refused("%s is provided by %s on this brain; one package provides it" % (CATALOG, " and ".join(held)))
     return read_alone(held[0].lower(), files_for(held[0].lower())) if held else None
+
+
+#END

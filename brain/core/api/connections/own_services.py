@@ -6,10 +6,10 @@ import threading
 import time
 
 from core.api.connections import broker
-from core.api.connections import bytes as connections_bytes
+from core.api.connections import streamed_file
 from core.api.connections import calls
 from core.api.connections import grants
-from core.api.connections import names
+from core.api.connections import calls as names
 from core.api.connections import reader
 from core.api.request import errors
 from core.api.request import time_bound
@@ -28,11 +28,11 @@ from core.api.request import time_bound
 # no node, no fact, no line with a value or a word. Limits (account.first_grant.own_limits over OWN_LIMITS): open streams, calls and
 # reads per person and per process, the seconds one stream or read may last.
 OWN_PATH = re.compile(r"/api/connections/(%s)/(stream|call|bytes)/(%s)((?:/[A-Za-z0-9_-]{1,128}){1,8})" % (names.CONNECTION, names.DOOR_CALL.pattern))
-OWN_MEDIA = re.compile(r"(audio|video)/[a-z0-9][a-z0-9.+-]{0,63}")   # the bytes door's Content-Type: a media type, else octet-stream
 OWN_LIMITS = {"streams_per_person": 4, "calls_per_person": 4, "bytes_per_person": 2, "per_process": 64,
               "stream_seconds": 14400, "read_seconds": 600, "ceiling": 536870912}
 OWN_OPEN, OWN_LK = {}, threading.Lock()  # type: ignore[var-annotated]
 OWN_RECHECK_S = 15.0
+LINE_BREAK = re.compile(r"\r\n|\r|\n")   # every line break an event stream knows: a far side's "\r" never starts a field
 
 
 def own_calls(v):
@@ -99,7 +99,7 @@ def own_door(h, m, conn, kind, call, values):
     if not ds: return h.send(401, {"error": "sign in first"})
     me, lim, args = ds[0], d["own_limits"], dict(zip(spec["args"], vals, strict=False))
     rng = h.headers.get("Range") if kind == "bytes" else None
-    if rng is not None and not re.fullmatch(connections_bytes.A_RANGE, rng): return h.send(416, {"error": "one byte range"})
+    if rng is not None and not re.fullmatch(streamed_file.A_RANGE, rng): return h.send(416, {"error": "one byte range"})
     full = own_slot(me, kind, lim)
     if full: return h.send(429, {"error": "too many open", "limit": full}, headers=[("Retry-After", "5")])
     try:
@@ -114,27 +114,7 @@ def own_door(h, m, conn, kind, call, values):
 def own_bytes(h, me, d, call, args, rng, lim):
     st, r = broker.door_bytes(me, d["connection"], call, args, rng, d["automation"], d["broker"])
     if st != 200: return h.send(st, r, headers=[("Cache-Control", "private, no-store")])
-    try:
-        h.send_response(r.status)
-        ct = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()   # media only: the far side never serves a page here
-        h.send_header("Content-Type", ct if OWN_MEDIA.fullmatch(ct) else "application/octet-stream")
-        for k in ("Content-Length", "Content-Range", "Accept-Ranges"):
-            v = r.headers.get(k)
-            if v: h.send_header(k, v)
-        for k, v in (("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff"), ("Content-Disposition", "inline"),
-                     ("Connection", "close")): h.send_header(k, v)
-        h.end_headers(); h.close_connection = True; h._status = r.status
-        sent, until = 0, time.monotonic() + lim["read_seconds"]
-        while time.monotonic() < until:
-            chunk = r.read(connections_bytes.BYTES_CHUNK)
-            if not chunk: break
-            sent += len(chunk)
-            if sent > lim["ceiling"]: break
-            h.wfile.write(chunk)
-    except (OSError, ValueError): pass
-    finally:
-        try: r.close()
-        except Exception: pass
+    streamed_file.bytes_pipe(h, r, lim)
 
 
 def own_stream(h, me, d, call, args, lim):
@@ -156,7 +136,7 @@ def own_stream(h, me, d, call, args, lim):
             try: x = json.loads(raw)
             except ValueError: continue
             if not (isinstance(x, dict) and isinstance(x.get("mark"), int) and isinstance(x.get("line"), str)): continue
-            ev = "id: %d\n" % x["mark"] + "".join("data: %s\n" % part for part in x["line"].split("\n")) + "\n"
+            ev = "id: %d\n" % x["mark"] + "".join("data: %s\n" % part for part in LINE_BREAK.split(x["line"])) + "\n"
             h.wfile.write(ev.encode()); h.wfile.flush()
             if time.monotonic() - checked >= OWN_RECHECK_S:
                 checked = time.monotonic()

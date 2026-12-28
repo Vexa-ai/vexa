@@ -6,9 +6,10 @@ item (items.maxLength, items.pattern), as they bound a single string. A plain st
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from where import FULL as PACKAGES                                   # noqa: E402
-from pkg.tools import Input, input_schema                    # noqa: E402
-from pkg.compiler import compile_package                     # noqa: E402
-from pkg.disk import from_disk                               # noqa: E402
+from pkg.words.tool import Input                    # noqa: E402
+from pkg.words.tool_record import input_schema
+from pkg.release import compile_package                     # noqa: E402
+from pkg.read import from_disk                               # noqa: E402
 import json                                                  # noqa: E402
 
 failed = 0

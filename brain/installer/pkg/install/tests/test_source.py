@@ -14,6 +14,8 @@ LINE = 'from pkg import Package\n\npackage = Package("Notes", "1.0.0", uses={})\
 
 class Source(unittest.TestCase):
     def setUp(self):
+        source.checked.cache_clear()
+        self.addCleanup(source.checked.cache_clear)
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         self.top, self.folder = holder.name, os.path.join(holder.name, "notes")
@@ -30,7 +32,8 @@ class Source(unittest.TestCase):
 
     def test_a_clean_tree_is_its_commit(self):
         self.commit()
-        said = source.source_of(self.folder)
+        with mock.patch.object(source.boundary, "packages_only", lambda roots: None):
+            said = source.source_of(self.folder)
         self.assertRegex(said["commit"], "^[0-9a-f]{40}$")
         self.assertIsNone(said["patch_sha256"])
 
@@ -47,18 +50,30 @@ class Source(unittest.TestCase):
         self.assertIsNone(said["commit"])
         self.assertRegex(said["files_sha256"], "^[0-9a-f]{64}$")
 
-    def test_an_edited_installer_says_so(self):
-        with mock.patch.object(source, "head", lambda folder: "c0"), mock.patch.object(source, "patch_of", lambda folder: b"x"):
-            self.assertEqual(source.installer(), "c0+changed")
+    def test_an_edited_installer_says_so_and_may_only_look(self):
+        def edited(roots):
+            raise source.boundary.NotMain("core/x.py differs")
+        with mock.patch.object(source, "head", lambda folder: "c0"), mock.patch.object(source.boundary, "packages_only", edited):
+            self.assertEqual(source.installer().made_by, "c0+changed")
+            self.assertRaises(source.Refused, source.refuse_edited_installer)
+
+    def test_the_installer_is_checked_once_a_run(self):
+        asked = []
+        with mock.patch.object(source, "head", lambda folder: "c0"), mock.patch.object(source.boundary, "packages_only", asked.append):
+            self.commit()
+            source.source_of(self.folder), source.source_of(self.folder), source.refuse_edited_installer()
+        self.assertEqual(len(asked), 1)
 
     def test_a_copy_without_git_says_its_build(self):
-        with mock.patch.object(source, "head", lambda folder: None), mock.patch.object(source.released_copy, "build_of", lambda: "1.0.0"):
-            self.assertEqual(source.installer(), "1.0.0")
+        with mock.patch.object(source, "head", lambda folder: None), mock.patch.object(source.boundary, "packages_only", lambda roots: None), \
+                mock.patch.object(source.released_copy, "build_of", lambda: "1.0.0"):
+            self.assertEqual(source.installer().made_by, "1.0.0")
 
     def test_a_copy_that_differs_from_its_list_is_refused(self):
         def differs():
             raise source.released_copy.Differs("1 files differ")
-        with mock.patch.object(source, "head", lambda folder: None), mock.patch.object(source.released_copy, "build_of", differs):
+        with mock.patch.object(source, "head", lambda folder: None), mock.patch.object(source.boundary, "packages_only", lambda roots: None), \
+                mock.patch.object(source.released_copy, "build_of", differs):
             self.assertRaises(source.Refused, source.installer)
 
 

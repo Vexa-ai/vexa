@@ -8,7 +8,7 @@ process can call them. Each runs as its caller, so it reads only what that calle
 | `worker.schema.json` | per call, its arguments by name (`<name>_call`) and its answer as JSON (`<name>_answer`); `event`: one fact |
 | `golden/accept-*.json`, `golden/refuse-*.json` | calls and answers that must validate and that must not |
 
-## changes (core/api/records/changes.py)
+## changes (core/api/stream/changes.py)
 
 | Call | Answers |
 |---|---|
@@ -26,4 +26,4 @@ ending where `cut` says, and keeps its place as the transaction and the last fac
 ## How it is checked
 
 `shared/checks/gates/contractgoldens`, offline: every golden gets its verdict from the schema; the arguments the schema names are those the
-functions of core/api/records/changes.py take; and each accepted answer, given to it as a database answer, comes back as it stands.
+functions of core/api/stream/changes.py take; and each accepted answer, given to it as a database answer, comes back as it stands.

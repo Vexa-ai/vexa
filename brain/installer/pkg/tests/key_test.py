@@ -4,9 +4,9 @@ value where a step names the record: NAME(copy(...)) is read as {"key": copy(...
 what compiles is the dict written out by hand. python3 installer/pkg/tests/key_test.py"""
 import ast, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import automations as A
-from pkg import load as L
-from pkg.load import Refused
+from pkg.words import automation as A
+from pkg.words.readers import read_package
+from pkg.read import Refused
 
 failed = 0
 def check(name, ok, *why):
@@ -24,7 +24,7 @@ class Charge(Automation):
 TAIL = '\npackage = Package("T", "1.0.0")\n'
 
 def load(steps, keys="", imports=", Key"):
-    return L.load("t", {"package.py": (HEAD % imports + keys + AUTO % steps + TAIL).encode()})
+    return read_package("t", {"package.py": (HEAD % imports + keys + AUTO % steps + TAIL).encode()})
 
 def steps_of(package):
     return ast.dump(package.automations["Charge"].lines["steps"], include_attributes=False)
@@ -62,7 +62,7 @@ check("3c by=own_identity(), on the Key or on the call: the identity the package
       and body_of(load('do.link(src="record", dst=ACCOUNT(copy(record.user), via="person", by=own_identity()), kind=109)', KEYS))[0]["dst"]["by"] == "@identity:automations:t")
 BARE = ('"""t"""\nfrom pkg import Package, Automation, do, fact_on, Key\n' + KEYS
         + (AUTO % 'do.set_field(on=CHARGE("x"), field="a", value="b")').replace('seed("operator:concern/t")', '"@seed:operator:concern/t"') + TAIL)
-check("4 a package with Keys and no seed() of its own needs no seed import", body_of(L.load("t", {"package.py": BARE.encode()}))
+check("4 a package with Keys and no seed() of its own needs no seed import", body_of(read_package("t", {"package.py": BARE.encode()}))
       == [{"action": "set_field", "on": {"key": "x", "space": "@seed:t:group", "prefix": "charge"}, "field": "a", "value": "b"}])
 check("4a a Key line is no named list", load('do.set_field(on=CHARGE("x"), field="a", value="b")', KEYS).lists == {})
 

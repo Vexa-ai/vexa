@@ -1,97 +1,103 @@
-"""done_static.py · five properties of the core that a grep can prove. No database, no network. Each line it prints carries the check's
-number:
-  13 the core knows no package: core/api and core/sql name no package kind, tool, fixed package key, account content (account.new,
-     first_grant), automation number or depth, outside the allow-list in done_static.json (file, word, how many times)
-  25 no core module past 600 lines: every core/api and core/sql file over 600 lines is on the shrink-only list in done_static.json, at or
-     below its recorded size; the list may only shrink
-  40 every table has a class: a CREATE TABLE in core/sql (steps apart) has a row in core_table_class() (core/sql/operating/classes.sql), unless
-     it is on the list "unclassed"; a row of core_table_class() names a table that exists
-  41 only listed functions read history: a function in core/sql that reads fact (or fact_all) is on the list "reads_fact"
-  42 no lock is brain-wide by a bare number: an advisory lock taken with numbers only is on the list "bare_locks"
-  43 every fill asks core_fill_may first: a function whose name ends in fill or fill_more calls it, unless it is on the list
-     "fills_unasked" with the reason it needs none
-     The lists of 40, 41, 42 and 43 may only shrink: a name on one that no longer holds is a failure, so it is taken off.
-Scoreboard mode (default): prints each line PASS / OPEN (a known, listed debt) / FAIL (new: a file grew, a new name appeared), exits 1
-only on FAIL, so a regression fails the run and the remaining debt shows without failing on it. --strict: OPEN fails too.
---record writes the present numbers as the lists."""
-import os, re, sys, json
+"""done_static.py · what a grep can prove of the core, without a database: one line a check, each PASS or FAIL.
+  short    no file of core/api or core/sql is past 600 lines: a file a person reads whole
+  class    every table core/sql makes has its class in core_table_class() (core/sql/operating/classes.sql), and every class names a table.
+           A table in a schema of its own that the program making it drops itself (the carry's lists, carry_from.*) is no table of a base
+  history  only the functions in READS_HISTORY read fact: current state is read where it is kept, never out of history
+  locks    an advisory lock taken by a bare number is one of LOCKS, each naming what it holds still
+  fills    there is no fill: no function of core/sql is named …fill or …fill_more
+  kinds    the core names no package kind (core/api and core/sql): a package's words live in the package, but KINDS_NAMED
+A list here only says what is true now: a name that is found and not listed fails, and so does one listed and no longer found.
+Upgrade steps (core/sql/steps) are not scanned: a new brain is not made of them. Exit 1 on any FAIL."""
+import os, re, sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-CORE = [os.path.join(REPO, "core", "api"), os.path.join(REPO, "core", "sql")]
 LIMIT = 600
-STRICT = "--strict" in sys.argv[1:]
-LISTS = os.path.join(os.path.dirname(__file__), "done_static.json")   # the shrink-only list and the allow-list
-# words the core must not know (check 13): package kinds, package tools, fixed package keys, account contents, numbers and depth
-WORDS = [r"\bMeeting\b", r"\bTranscript\b", r"\bVexaUser\b", r"\bCalendar\b", r"\bBillingAccount\b", r"\bCharge\b", r"\bCredit\b",
-         r"\bTicket\b", r"\bCard\b", r"account\.new", r"first_grant", r"\bin_depth\b", r"worker:automations"]
-
-def files():
-    for d in CORE:
-        for root, dirs, fs in os.walk(d):
-            if d.endswith("sql") and "steps" in dirs: dirs.remove("steps")          # upgrade steps are not scanned: they are not what a new brain is made of
-            for f in sorted(fs):
-                if f.endswith((".py", ".sql")) and not f.endswith("_test.py"): yield os.path.join(root, f)
-
-def rel(p): return os.path.relpath(p, REPO)
-
-CLASSES = os.path.join(REPO, "core", "sql", "operating", "classes.sql")
-TABLE = re.compile(r"^CREATE (?:UNLOGGED )?TABLE (?:IF NOT EXISTS )?(?:public\.)?([a-z_0-9]+)", re.M)
+TABLE = re.compile(r"^CREATE (?:UNLOGGED )?TABLE (?:IF NOT EXISTS )?(?:public\.)?([a-z_0-9]+)(?![a-z_0-9.])", re.M)
 CLASSED = re.compile(r"^\s*\('([a-z_0-9]+)', '(?:truth|now|work|made)'", re.M)
 FUNC = re.compile(r"^CREATE (?:OR REPLACE )?FUNCTION (?:public\.)?([a-z_0-9.]+)\(.*?\$([a-z_]*)\$(.*?)\$\2\$", re.M | re.S)
 READS_FACT = re.compile(r"\b(?:FROM|JOIN)\s+(?:public\.)?(?:fact|fact_all)\b", re.I)
 LOCK = re.compile(r"advisory_(?:xact_)?lock(?:_shared)?\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)")
+KINDS = [r"\bMeeting\b", r"\bTranscript\b", r"\bVexaUser\b", r"\bCalendar\b", r"\bBillingAccount\b", r"\bCharge\b", r"\bCredit\b",
+         r"\bTicket\b", r"\bCard\b"]
 
-def sql_texts(): return [(p, open(p, encoding="utf-8", errors="replace").read()) for p in files() if p.endswith(".sql")]
+KINDS_NAMED = {   # a file that may name one package kind, with why
+    "core/api/agent/live_notes.py \\bMeeting\\b": "the cloud agent beside the core: its work is notes of a live meeting",
+}
+READS_HISTORY = {   # the functions that may read fact, each with why history is its answer
+    "consent_open_set": "a consent is opened by its facts",
+    "core_apply_in_events": "a release applied, told by its facts",
+    "core_cap_charge": "what a cap already charged",
+    "core_change_read": "the change stream itself",
+    "core_consent_open_from_facts": "a made table's rebuild",
+    "core_end_cascade": "an end follows the record's history",
+    "core_end_halves": "the other half of a tie's history",
+    "core_erase_hooks": "an erase takes every fact",
+    "core_erase_locked": "an erase takes every fact",
+    "core_erase_self": "an erase takes every fact",
+    "core_erase_stop": "an erase takes every fact",
+    "core_erased": "what an erase left",
+    "core_events_end": "outside events are facts",
+    "core_filing_stale": "a filing's own statements",
+    "core_groups_touched": "the worker's window over the stream",
+    "core_hand_acts": "whose hand acted, by the facts",
+    "core_item_done": "a queue item's result is a fact",
+    "core_key_check": "a key's own statements",
+    "core_kind_warn": "what a kind's writes said",
+    "core_made_here": "the facts a release made",
+    "core_node_end_from_facts": "a made table's rebuild",
+    "core_node_key_from_facts": "a made table's rebuild",
+    "core_node_rev_check": "earlier texts against their edits",
+    "core_nodes_far": "a reader asks a record's history",
+    "core_nodes_read": "a reader asks a record's history",
+    "core_queue_open_check": "a made table's check",
+    "core_queue_open_rebuild": "a made table's rebuild",
+    "core_rec_facts": "the record's own history, asked for",
+    "core_release_marks": "a release's own statements",
+    "core_release_stage": "a release's own statements",
+    "core_report.size_rows": "the report counts history",
+    "core_report.verify_report": "the report counts history",
+    "core_right_end_from_facts": "a made table's rebuild",
+    "core_right_end_redo": "a made table's rebuild",
+    "core_run_newer": "the worker's window over the stream",
+    "core_sight_left": "sight a carry or erase left",
+    "core_stranded": "records whose writer is gone",
+    "core_table_late": "the report's look at ends",
+    "core_tools_moved": "the worker's window over the stream",
+    "fact_append_only": "the guard of fact itself",
+    "fact_rights_gone": "the guard of fact itself",
+    "pg_temp.stream_place": "the stream's place, asked once",
+}
+LOCKS = {   # bare advisory lock numbers, each with what it holds still
+    "7001": "member ties: who joins a group",
+    "7005": "filings: what is filed where",
+    "7110": "kind 110 ties of a release",
+    "7120": "the stream mark's upkeep, one at a time",
+}
 
-def tables(): return {m.group(1) for _, t in sql_texts() for m in TABLE.finditer(t)}
-def classed(): return set(CLASSED.findall(open(CLASSES).read())) if os.path.exists(CLASSES) else set()
-def fact_readers(): return {m.group(1) for _, t in sql_texts() for m in FUNC.finditer(t) if READS_FACT.search(m.group(3))}
-def unasked_fills(): return {m.group(1) for _, t in sql_texts() for m in FUNC.finditer(t)
-                             if re.search(r"fill(_more)?$", m.group(1)) and "core_fill_may(" not in m.group(3)}
-def bare_locks(): return {",".join(x for x in m.groups() if x) for _, t in sql_texts() for m in LOCK.finditer(t)}
+def files():
+    for d in (os.path.join(REPO, "core", "api"), os.path.join(REPO, "core", "sql")):
+        for root, dirs, fs in os.walk(d):
+            dirs[:] = [x for x in dirs if x != "steps" and not x.startswith((".", "__"))]
+            yield from (os.path.join(root, f) for f in fs if f.endswith((".py", ".sql")))
 
-def shrink_only(row, check, present, listed, what):
-    """present: names the check finds; listed: the list. Found and listed: OPEN. Found, not listed: FAIL. Listed, not found: FAIL."""
-    for n in sorted(present): row("OPEN" if n in listed else "FAIL", check, "%s %s%s" % (what, n, "" if n in listed else ", not on the list"))
-    for n in sorted(set(listed) - present): row("FAIL", check, "%s is on the list and holds no more: take it off" % n)
+def listed(found, known):
+    return "found, not listed: %s; listed, not found: %s" % (sorted(found - set(known)), sorted(set(known) - found))
 
-def main():
-    lists = json.load(open(LISTS)) if os.path.exists(LISTS) else {"oversize": {}, "names": {}}
-    rows, fail = [], False
-    def row(state, done, what):
-        nonlocal fail
-        rows.append((state, done, what)); fail |= state == "FAIL" or (STRICT and state == "OPEN")
-    for p in files():
-        n = sum(1 for _ in open(p, encoding="utf-8", errors="replace"))
-        cap = lists["oversize"].get(rel(p))
-        if n <= LIMIT: state = "PASS" if cap is None else "FAIL"   # a file back under the limit must leave the list (it only shrinks)
-        elif cap is None: state = "FAIL"
-        else: state = "OPEN" if n <= cap else "FAIL"
-        if state != "PASS": row(state, 25, "%s: %d lines (limit %d%s)" % (rel(p), n, LIMIT, "" if cap is None else ", listed at %d" % cap))
-    for p in files():
-        text = open(p, encoding="utf-8", errors="replace").read()
-        for wd in WORDS:
-            k = len(re.findall(wd, text))
-            if not k: continue
-            cap = lists["names"].get("%s %s" % (rel(p), wd))
-            row("OPEN" if cap is not None and k <= cap else "FAIL", 13, "%s names %s %d time(s)%s" % (rel(p), wd, k, "" if cap is None else ", listed at %d" % cap))
-    have, known = tables(), classed()
-    shrink_only(row, 40, have - known, lists.get("unclassed", []), "a table with no class:")
-    for n in sorted(known - have): row("FAIL", 40, "core_table_class() names %s, which no file makes" % n)
-    shrink_only(row, 41, fact_readers(), lists.get("reads_fact", []), "a function that reads history:")
-    shrink_only(row, 42, bare_locks(), lists.get("bare_locks", []), "an advisory lock by a bare number:")
-    shrink_only(row, 43, unasked_fills(), lists.get("fills_unasked", {}), "a fill that does not ask core_fill_may:")
-    for state, done, what in rows: print("%-4s check %d · %s" % (state, done, what))
-    o, f_ = sum(1 for r in rows if r[0] == "OPEN"), sum(1 for r in rows if r[0] == "FAIL")
-    print("done_static: %d open (known debt), %d new (fail)%s" % (o, f_, ", strict" if STRICT else ""))
-    if "--record" in sys.argv[1:]:   # write the present numbers as the lists (in a reviewed change only: the lists may only shrink after this)
-        out = {"oversize": {rel(p): sum(1 for _ in open(p, encoding="utf-8", errors="replace")) for p in files()
-                            if sum(1 for _ in open(p, encoding="utf-8", errors="replace")) > LIMIT},
-               "names": {"%s %s" % (rel(p), wd): len(re.findall(wd, open(p, encoding="utf-8", errors="replace").read()))
-                         for p in files() for wd in WORDS if re.search(wd, open(p, encoding="utf-8", errors="replace").read())},
-               "unclassed": sorted(tables() - classed()), "reads_fact": sorted(fact_readers()), "bare_locks": sorted(bare_locks()),
-               "fills_unasked": lists.get("fills_unasked", {})}
-        json.dump(out, open(LISTS, "w"), indent=1, sort_keys=True); print("recorded", LISTS); return 0
-    return 1 if fail else 0
-
-if __name__ == "__main__": sys.exit(main())
+texts = {p: open(p, encoding="utf-8", errors="replace").read() for p in files()}
+sql = [t for p, t in texts.items() if p.endswith(".sql")]
+funcs = [(m.group(1), m.group(3)) for t in sql for m in FUNC.finditer(t)]
+long_ = sorted("%s (%d)" % (os.path.relpath(p, REPO), t.count("\n")) for p, t in texts.items() if t.count("\n") > LIMIT)
+tables = {m.group(1) for t in sql for m in TABLE.finditer(t)}
+classed = set(CLASSED.findall(texts.get(os.path.join(REPO, "core", "sql", "operating", "classes.sql"), "")))
+readers = {n for n, body in funcs if READS_FACT.search(body)}
+locks = {",".join(x for x in m.groups() if x) for t in sql for m in LOCK.finditer(t)}
+fills = sorted(n for n, _ in funcs if re.search(r"fill(_more)?$", n))
+kinds = sorted("%s %s" % (os.path.relpath(p, REPO), w) for p, t in texts.items() for w in KINDS if re.search(w, t))
+rows = [("short", not long_, "past %d lines: %s" % (LIMIT, ", ".join(long_))),
+        ("class", tables == classed, "no class: %s; a class with no table: %s" % (sorted(tables - classed), sorted(classed - tables))),
+        ("history", readers == set(READS_HISTORY), listed(readers, READS_HISTORY)),
+        ("locks", locks == set(LOCKS), listed(locks, LOCKS)),
+        ("fills", not fills, "a fill: %s" % fills),
+        ("kinds", set(kinds) == set(KINDS_NAMED), listed(set(kinds), KINDS_NAMED))]
+for name, ok, why in rows: print("%s %s%s" % ("PASS" if ok else "FAIL", name, "" if ok else " · " + why))
+sys.exit(0 if all(ok for _, ok, _ in rows) else 1)

@@ -3,7 +3,7 @@ Later files override earlier ones key by key (helm's -f order), so the productio
   python3 shared/deploy/proofs/capacity.py my-values.yaml my-pooler.yaml
 
 Direct (pooler off): core_app = (replicas + surge) x (pool.max + 1), the 1 being each API process's change listener
-(core/api/records/listener.py); database = core_app + jobs + spare.
+(core/api/stream/listener.py); database = core_app + jobs + spare.
 Pooler on (templates/pooler.yaml): core_app = the largest of the three apiVia steps: direct (as above; the pooler
 has no clients yet), the switch (the old pods' replicas x (pool.max + 1) still direct + pooler.replicas x poolSize) and the
 pooler's own rolling update ((pooler.replicas + 1) x poolSize). Through the pooler the API's pools cost the database nothing, but

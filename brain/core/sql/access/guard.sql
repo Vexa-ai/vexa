@@ -23,7 +23,7 @@ BEGIN
   END IF;
   IF NEW.rev <> OLD.rev + 1 THEN     -- also catches an edit that states no revision (NEW.rev = OLD.rev)
     RAISE EXCEPTION 'stale edit: it expects revision %, the current one is % (an edit must SET rev = expected + 1)', NEW.rev - 1, OLD.rev
-      USING ERRCODE = '23514', CONSTRAINT = 'node_rev';         -- the API answers it as stale_revision (C3a)
+      USING ERRCODE = '23514', CONSTRAINT = 'node_rev';         -- the API answers it as stale_revision
   END IF;
   NEW.by := public.core_caller(); NEW.at := now();
   RETURN NEW;
@@ -76,7 +76,7 @@ CREATE FUNCTION core_keeps_place(h uuid, n uuid DEFAULT NULL) RETURNS boolean LA
 BEGIN RETURN EXISTS (SELECT 1 FROM public.core_place p WHERE p.keeper = h AND (n IS NULL OR p.id = n)); END$$;
 
 -- The erase in progress, one row for its own transaction: while it is there the guards below let that erase delete and rewrite what it
--- takes away, and nothing else. Only core_erase_self writes it (records/erase.sql), and deletes it before it returns; nobody else may
+-- takes away, and nothing else. Only core_erase_self writes it (erase/erase.sql), and deletes it before it returns; nobody else may
 -- read or write it. last_change: the erase is deleting links, so a record may lose its last change right for a moment.
 CREATE TABLE core_erasing (xid xid8 PRIMARY KEY, person uuid NOT NULL, last_change boolean NOT NULL);
 ALTER TABLE core_erasing ENABLE ROW LEVEL SECURITY;
@@ -91,12 +91,13 @@ BEGIN
     IF EXISTS (SELECT 1 FROM public.node WHERE id = OLD.dst) AND NOT EXISTS (
          SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind = 3 AND l.until IS NULL
             AND NOT public.core_keeps_place(l.src, l.dst)
-            AND (l.src = '00000000-0000-0000-0000-000000000001'
+            AND (l.src = public.core_all()
                  OR EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = i.id)
-                              AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = i.id AND e.source = 'erase' AND e.body->>'op' = 'erase')
+                              AND NOT public.core_erased(i.id)
                               AND (NOT public.core_keeps_place(i.id) OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = OLD.dst AND c.holder = i.id)))
                  OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = l.src AND m.kind = 1 AND NOT public.core_keeps_place(m.src)))) THEN
-      RAISE EXCEPTION 'node % would be left with no change link held by anyone who can act', OLD.dst USING ERRCODE = '23514';
+      RAISE EXCEPTION 'node % would be left with no change link held by anyone who can act', OLD.dst
+        USING ERRCODE = '23514', CONSTRAINT = 'last_change';     -- the name a sweep keeps the link by (access/lost-rights.sql)
     END IF;
   END IF;
   RETURN NULL;
@@ -127,23 +128,25 @@ BEGIN
   IF TG_OP = 'INSERT' THEN r := NEW;
   ELSIF TG_OP = 'DELETE' THEN r := OLD; op := 'end';
   ELSE
-    IF NEW.until IS NOT DISTINCT FROM OLD.until THEN RETURN NEW; END IF;
+    IF NEW.via IS DISTINCT FROM OLD.via THEN   -- the permission a sight was given through is said once, when it is given
+      RAISE EXCEPTION 'the permission a see link names is not changed' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.until IS NOT DISTINCT FROM OLD.until THEN RETURN NEW; END IF;   -- core_app may update until alone (records/tables.sql): nothing else moved
     r := OLD; op := CASE WHEN NEW.until IS NOT NULL AND (OLD.until IS NULL OR NEW.until < OLD.until) THEN 'end' ELSE 'renew' END;
+    IF op = 'renew' THEN r.until := NEW.until; END IF;          -- a renewal is judged with the end it asks (core_laws)
   END IF;
-  -- Under the core's own mark (a sweep, or an account's record filed by its declaration in access/joining.sql) the caller's rights are not
-  -- asked: what ends, ends. What is added still keeps the laws that hold whoever asks: nothing is made public, and no group is filed.
-  IF current_setting('core.sweep', true) = '1' AND (pg_trigger_depth() > 1 OR EXISTS (SELECT 1 FROM public.core_sweeping p WHERE p.xid = pg_current_xact_id())) THEN
+  -- Under the core's own mark (core_sweeping: a sweep, or an account's record filed by its declaration in access/joining.sql), which only
+  -- the owner writes, the caller's rights are not asked: what ends, ends. What is added still keeps the laws that hold whoever asks:
+  -- nothing is made public, and no group is filed.
+  IF EXISTS (SELECT 1 FROM public.core_sweeping p WHERE p.xid = pg_current_xact_id()) THEN
     IF op = 'end' THEN RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END; END IF;
     a := public.core_laws(op, r);
+    IF a.allowed IS NULL THEN RAISE EXCEPTION 'the laws gave no answer' USING ERRCODE = '42501'; END IF;
     IF NOT a.told THEN RETURN NEW; END IF;
   ELSE
     a := public.core_decide(op, r, pg_trigger_depth() = 1, true);
   END IF;
-  -- a right to change with an end makes no right on the record last longer than it
-  IF a.allowed AND TG_OP = 'UPDATE' AND op = 'renew' AND r.kind IN (2, 3) AND public.core_change_end(r.dst) < 'infinity'::timestamptz
-     AND (NEW.until IS NULL OR NEW.until > public.core_change_end(r.dst)) THEN
-    RAISE EXCEPTION 'a right to change that ends gives no more time than it has' USING ERRCODE = '42501';
-  END IF;
+  -- a.allowed is never NULL from the laws: they raise first (here and in core_decide); only core_rules may say «no rule speaks», a pass
   IF NOT a.allowed THEN
     IF a.told THEN RAISE EXCEPTION '%', a.reason USING ERRCODE = '42501'; END IF;
     RAISE EXCEPTION 'caller % may not % this link (% -%-> %)', me, CASE WHEN op = 'end' THEN 'end' ELSE 'add' END, r.src, r.kind, r.dst
@@ -159,6 +162,15 @@ BEGIN
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END$$;
 CREATE TRIGGER link_rights BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH ROW EXECUTE FUNCTION link_rights();
+
+-- The search's ties: a see or change grant between two records falls in one of 256 buckets, each an advisory lock under one key. A write
+-- or an erase takes the buckets of the grants it adds or ends, in their order, so two of them never wait on each other in a circle.
+CREATE FUNCTION core_grant_tie(s uuid, d uuid) RETURNS int LANGUAGE sql IMMUTABLE AS $$   -- no SET: inlined
+  SELECT hashtext(s::text || ':' || d::text) & 255 $$;
+CREATE FUNCTION core_grant_ties_lock(ties int[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(20261122, y.b) FROM (SELECT DISTINCT t AS b FROM unnest(ties) t WHERE t IS NOT NULL ORDER BY 1) y;
+END$$;
 
 -- The locks a write will need, all at its start and always in one order, so that no two writes wait for each other in a circle: member links
 -- (7001), `in` links (7005), landings (7110), the rows of the nodes it grants on or files in, by id, and the search index's locks, by number.
@@ -206,9 +218,8 @@ BEGIN
       RAISE EXCEPTION 'a record this write grants on became a collection meanwhile: start again' USING ERRCODE = '40001';
     END IF;
   END LOOP;
-  PERFORM pg_advisory_xact_lock(20261122, b)
-     FROM (SELECT DISTINCT (hashtext(x.src::text || ':' || x.dst::text) & 255) AS b FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint)
-            WHERE x.kind IN (2, 3) AND x.src IS NOT NULL AND x.dst = ANY (seen) ORDER BY 1) y;
+  PERFORM public.core_grant_ties_lock(ARRAY(SELECT public.core_grant_tie(x.src, x.dst) FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint)
+                                              WHERE x.kind IN (2, 3) AND x.src IS NOT NULL AND x.dst = ANY (seen)));
 END$$;
 
 -- The brain-wide ones only, for a write that names no more than its kinds of link and the nodes it grants on: 7005 alone.
@@ -229,11 +240,22 @@ END$$;
 
 -- ---- Facts are append-only
 -- For every role, the owner included; the application has no privilege for it either.
--- The one way through is an erase, for its own transaction (core_erasing above).
+-- Two ways through: an erase, for its own transaction (core_erasing above), and the end of an outside event past its term
+-- (events_keep_days, work/events.sql), which is a notice from a service and no knowledge.
 CREATE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_LEVEL = 'ROW' AND EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  -- An outside event past its term (work/events.sql, core_events_end): one no record names goes; one a record names as its cause is cut
+  -- to its head, once, and keeps every column but its body. Nothing else is ever deleted or changed.
+  IF TG_LEVEL = 'ROW' AND left(OLD.source, 7) = 'broker:' AND OLD.body->>'kind' = 'hook' AND NOT OLD.body ? 'ended'
+     AND OLD.at < public.core_events_since() THEN
+    IF NOT EXISTS (SELECT 1 FROM public.fact c WHERE c.body->'cause' ? 'event' AND c.body->'cause'->'event' = to_jsonb(OLD.id)) THEN
+      IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;                  -- no record names it: it goes
+    ELSIF TG_OP = 'UPDATE' AND NEW.body = public.core_event_head(OLD.body) AND to_jsonb(NEW) - 'body' = to_jsonb(OLD) - 'body' THEN
+      RETURN NEW;                                                   -- a record names it: cut to its head, nothing else
+    END IF;
   END IF;
   RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514';
 END$$;

@@ -8,7 +8,6 @@ import unittest
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BRAIN = os.path.dirname(os.path.dirname(PKG))
 sys.path.insert(0, os.path.dirname(PKG))
-NAMES_KEPT = "old_names.py"          # for tests written against older names: it looks inside by design
 
 
 def order():
@@ -49,7 +48,7 @@ def sources():
         for directory, dirs, names in os.walk(top):
             dirs[:] = [one for one in dirs if one not in ("tests", "__pycache__")]
             for name in names:
-                if name.endswith(".py") and name != NAMES_KEPT:
+                if name.endswith(".py"):
                     parts = ["pkg", *os.path.relpath(directory, PKG).split(os.sep)] if top == PKG and directory != PKG else ["pkg"] if top == PKG else []
                     yield os.path.join(directory, name), parts[1] if len(parts) > 1 else None, parts
 

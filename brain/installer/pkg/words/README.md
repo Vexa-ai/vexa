@@ -17,6 +17,8 @@ class SetNextStep(Tool):
 
 becomes a record at the key `tool:starter/set_next_step`.
 
+The Shell's Package line may say `joined={"ui/shell.js": ["ui/a.js", "ui/b.js"]}`: at install each such file is made from its sources in that order, each after a comment line with its name, and only the joined file is served.
+
 ## The tree
 
 ```

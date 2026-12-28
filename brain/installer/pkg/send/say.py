@@ -7,8 +7,8 @@ import os
 import time
 from collections import Counter
 
-from .plain import brief, tell
-from .warn import end_of, ends, warnings
+from .request import brief, tell
+from .warn import end_of, ends, said_later
 
 NEXT = {
     "needs": "install the package that declares {name} in the same command",
@@ -27,7 +27,7 @@ def say(answer, changes=(), names=None):
     names = names or {}
     lines = [note for change in changes for note in change.notes]
     lines += ["%s %s: %s" % (SIGN[one["change"]], one["package"], names.get(one["key"], one["key"])) for one in answer.changes]
-    lines += warnings(changes, {(one["package"], one["key"]): one["change"] for one in answer.changes if one["change"] != "gone"})
+    lines += said_later(changes, {(one["package"], one["key"]): one["change"] for one in answer.changes if one["change"] != "gone"})
     lines += ends(changes, answer)
     lines += [whose_access(one, names) for one in answer.access]
     lines += ["%s: %d of %d records do not fit%s" % (one["kind"], one["misfits"], one["records"], ": " + brief(one["why"]) if one["why"] else "")
@@ -48,7 +48,7 @@ def say(answer, changes=(), names=None):
 def say_before(changes):
     """For a write that nobody looks at first: what would follow from each record, as far as it is new or changed"""
     lines = [note for change in changes for note in change.notes]
-    lines += warnings(changes, {(change.package, record["key"]): "new" for change in changes for record in change.records})
+    lines += said_later(changes, {(change.package, record["key"]): "new" for change in changes for record in change.records})
     lines += [end_of(change) for change in changes if not change.records]
     if lines:
         tell("as far as it is new or changed on this brain:", *lines)
@@ -81,8 +81,11 @@ def refusal(refused) -> list[str]:
     return [refused.why, "  " + step] if step and "{" not in step else [refused.why]
 
 
+LOGGED = 1000              # lines the install log keeps: the latest
+
+
 def log(home, changes, answer, ended, took, group=None):
-    """One line for each request, in <home>/installs.jsonl: when, which packages and versions, the digest, how it ended, and the
+    """One line for each request, in <home>/installs.jsonl, the latest LOGGED of them: when, which packages and versions, the digest, how it ended, and the
     seconds of each part of the work (`took`; `all` of them together). `group`: where, when it was not for everyone."""
     line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "packages": {c.package: c.version for c in changes},
             "digest": answer.digest if answer else None, "changed": len(answer.changes) if answer else None, "ended": ended,
@@ -90,5 +93,9 @@ def log(home, changes, answer, ended, took, group=None):
     if group:
         line["group"] = group
     os.makedirs(home, mode=0o700, exist_ok=True)
-    with os.fdopen(os.open(os.path.join(home, "installs.jsonl"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as f:
-        f.write(json.dumps(line) + "\n")
+    path = os.path.join(home, "installs.jsonl")
+    with os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+", encoding="utf-8") as f:
+        lines = f.readlines()[-(LOGGED - 1):] + [json.dumps(line) + "\n"]
+        f.seek(0)
+        f.writelines(lines)
+        f.truncate()

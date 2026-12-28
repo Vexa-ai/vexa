@@ -5,9 +5,9 @@ import re
 
 from pkg.read import BASE, Refused, assigned_name, body_lines, literal, seeded_literal
 from .grant import read_grants, set_once
-from .names import collection_ref, hyphenated, layer_of_package, setup_key, setup_version
+from .names import collection_ref, hyphenated, layer_of_package, setup_key
 from .page import view_words_on
-from .part import add, named_in, seed
+from .part import SEEN_BY_ALL, add, add_to_setup, named_in, seed
 from .screen import tree_ok
 from .type import type_body
 
@@ -84,7 +84,7 @@ def public_of(parts):
                   and "all" in (json.loads(c).get("see") or []))
 
 
-# what a ViewWords may say (Packages' must 4): page overrides words and the Waits only / not_on, never a component, a field or a
+# what a ViewWords may say: page overrides words and the Waits only / not_on, never a component, a field or a
 # fact kind; layers name their own fact kinds (facts), so the Shell has none of its own (Packages' must 1)
 VIEW_WORDS_PAGE = {"frame", "sections"}                       # frame props, and overrides of the page's sections by their title
 VIEW_WORDS_FRAME = {"chip_on", "chip_words"}                   # who the state chip waits on, and its words
@@ -196,8 +196,6 @@ def add_seeded(packages, package, parts):
         word = (package.vocab.get(spec["inside"]) or (None,))[0]
         if word != "Collection" or package.dir == BASE:
             raise Refused("%s: inside = %s, which is no Collection of this package's own" % (where, spec["inside"]))
-        if spec.get("public") and spec.get("once"):     # load refuses it too: a public record is the package's, every install
-            raise Refused("%s: public = True only without once" % where)
         add(parts, "records/%s.json" % hyphenated(name), dict({"kind": found.name}, **body),
             dict(seed("record:%s/%s" % (package.dir, hyphenated(name)), 39, see=("all",) if spec.get("public") else (),
                       inside=[collection_ref(packages, package, spec["inside"])]),
@@ -211,16 +209,15 @@ def add_declarations(package, parts, declared, holds):
     it offers no tool or kind."""
     if not declared and not holds:
         return
-    if "setup.json" in parts:
-        setup = json.loads(parts["setup.json"])
-    else:
-        setup = {"kind": "Setup", "name": package.line["name"], "version": setup_version(package)}
-    holds = list(holds) + named_in(declared)                 # every id a declaration names is held (core row 5: landing refuses one that is not)
-    if holds:
-        setup["holds"] = sorted(set(holds))
-    add(parts, "setup.json", setup, seed(setup_key(package), 35))
+    holds = list(holds) + named_in(declared)                 # every id a declaration names is held (landing refuses one that is not)
+    add_to_setup(parts, package, holds=sorted(set(holds)))
     inside = ["@seed:" + setup_key(package)]
+    files = {}
+    for key in declared:
+        other = files.setdefault(key.replace("/", "_"), key)
+        if other != key:
+            raise Refused("%s declares %s and %s, which make one file: name one of them otherwise" % (package.dir, other, key))
     for key in sorted(declared):
         add(parts, "declarations/%s.json" % key.replace("/", "_"), {"kind": "GlobalDeclaration", "shape": "GlobalDeclaration/1",
             "key": key, "value": declared[key]},
-            seed("declaration:%s/%s/%s" % (package.dir, package.line["version"], key), 42, inside=inside))
+            seed("declaration:%s/%s/%s" % (package.dir, package.line["version"], key), 42, inside=inside, see=SEEN_BY_ALL))

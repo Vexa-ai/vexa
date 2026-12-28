@@ -33,7 +33,7 @@ def request(rid, dry, what, sent=None):
 
 
 def once(caller, run, rid=None, dry=False, what=None):
-    """a write door outside write() (claim, done, vouch, erase, the two-press act): run(c) gives its answer in one transaction, kept
+    """a write door outside write() (claim, done, erase, the two-press act): run(c) gives its answer in one transaction, kept
     as write() keeps one: a resend is answered from the receipt, marked replayed; a dry run rolls back, marked dry_run; an answer of
     None (a claim that took nothing) keeps no receipt. A psycopg error goes on to the door's own db_fail."""
     rid, dry, sent = request(rid, dry, what)

@@ -52,9 +52,14 @@ access/
   guard.sql         stops every write of a link and asks the decision
   walls.sql         the second check, under every query
   joining.sql       how a person joins a group, and what a new account starts with
-  lost-rights.sql   what ends when a person loses a right, by a hand or by the clock, and the sight that ends with the permission it was given through
+  lost-rights.sql   what ends when a person loses a right, by a hand or by the clock: the sweep reads only `hand`
+  sight.sql         the sight a see link gives through a permission (link.via) ends with that permission
+  right-ends.sql    when each right was taken away or ran out (rows made from the facts), and where the clock of lapses stands
   saved.sql         an answered write is on the disk: no login can switch that off
 ```
+
+who-sees.sql, sight.sql and saved.sql stay three files because they load at three places in sql/order: who-sees before the walls,
+which read it; sight after node_end and link_grant, whose rows it reads and ends; saved where sql/order puts it.
 
 ## What always holds
 
@@ -70,3 +75,8 @@ access/
 They decide before the database is asked, so a program that writes past the API writes past them: whose permission an automation acts by
 (`grant_checks`, `grant_problem`), what is written for a person stays in their account (`account_checks`), and what a tool's step may
 touch (`grant_ops`, `step_limits`).
+
+## Also in this folder
+
+- `consent.sql` The consents that hold now: one row for each consent to join a group that is not used and has not run out, so that a join reads the
+- `signin.sql` What may be used once: the state of a sign-in that came back from its provider, an OAuth code, the state of a connector's sign-in.

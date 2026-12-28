@@ -9,14 +9,20 @@ from lib import *
 from api_text import api_text
 
 def consts(f):
-    return {n.targets[0].id: n.value.value for n in ast.parse(api_text(*f)).body if isinstance(n, ast.Assign)
-            and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)}
-SRV, MCP = consts(("request", "records")), consts(("tools", "mcp"))
+    """every text the API's modules name at their top: a constant, or one put together from constants before it (NODES_READ)"""
+    d = {}
+    for n in ast.parse(api_text(*f)).body:
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            try: v = eval(compile(ast.Expression(n.value), "api", "eval"), {"__builtins__": {}}, dict(d))
+            except Exception: continue
+            if isinstance(v, str): d[n.targets[0].id] = v
+    return d
+SRV = MCP = consts(("records", "tools", "mcp"))   # the statements as served, wherever they live
 def count_sql(d):   # server.count_sql, from the served constants
     if d == "in": return SRV["COUNT_SQL"].format(a="src", b="dst", fast="false", fastx="false")
     return SRV["COUNT_SQL"].format(a="dst", b="src", fast=SRV["COUNT_FAST"].format(t="l"), fastx=SRV["COUNT_FAST"].format(t="x"))
 COUNT, COUNT_OUT = count_sql("in"), count_sql("out")
-DECLARED = MCP["DECLARED_CALL"]   # the tool list as served (core_declared); MCP["DECLARED"] is the plain statement
+DECLARED = MCP["OFFERED"]   # the one list of tools offered, as served (core_tools_offered, decision 10)
 N = int(os.environ.get("PLAN_BUDGET_N", "20000"))
 
 su, app = fresh_db("core_plan_budget"); w = World("core_plan_budget", su, app); C = Checks()
@@ -37,17 +43,20 @@ reserved = w.one("SELECT r.source FROM core_reserved_source r ORDER BY 1 LIMIT 1
 BIG = mk(A, {"kind": "Card", "name": "big"})
 su.execute("SET session_replication_role = replica")
 su.execute("""INSERT INTO fact (node, body, source, by) SELECT %s, jsonb_build_object('kind', (ARRAY['note','stage','run'])[1 + g %% 3], 'g', g),
-                (ARRAY['plain','core','core:rule','consent','confirm',%s,'worker'])[1 + g %% 7], %s FROM generate_series(1, 2000) g""", (BIG, reserved, A))
+                (ARRAY['plain','core','core:rule','consent','sign',%s,'worker'])[1 + g %% 7], %s FROM generate_series(1, 2000) g""", (BIG, reserved, A))
 su.execute("""INSERT INTO fact (node, body, source, by) SELECT n::uuid, jsonb_build_object('kind', (ARRAY['note','stage','next'])[1 + g %% 3], 'g', g),
                 'plain', %s FROM unnest(%s::text[]) n, generate_series(1, 5) g""", (A, own[:200]))
 su.execute("SET session_replication_role = origin")
-WLO = w.one("SELECT pg_snapshot_xmin(pg_current_snapshot())::text::numeric")
+def sequence():
+    while w.run(None, "SELECT core_change_seq(10000)")[0][0] > 0: pass
+sequence(); WLO = w.one("SELECT core_change_mark()")
 HID = [mk(B, {"kind": "Card", "hidden": i}) for i in range(100)]
 su.execute("SET session_replication_role = replica")
 su.execute("""INSERT INTO fact (node, body, source, by) SELECT n::uuid, jsonb_build_object('kind', 'note', 'g', g), 'plain', %s
                 FROM unnest(%s::text[]) n, generate_series(1, 5) g""", (A, own[200:300] + HID))
 su.execute("SET session_replication_role = origin")
-WHI = w.one("SELECT pg_snapshot_xmin(pg_current_snapshot())::text::numeric")
+su.execute("INSERT INTO change_in (id, node) SELECT f.id, f.node FROM fact f WHERE f.node = ANY(%s::uuid[]) ON CONFLICT DO NOTHING", (own[200:300] + HID,))   # the writers' trigger, skipped above
+sequence(); WHI = w.one("SELECT core_change_mark()")
 
 def filler(n):
     """n nodes nobody may see and n `in` links among them, written past the triggers (session_replication_role): database size only"""
@@ -75,13 +84,12 @@ ROUTES = [   # route, statement, args, budget (buffers) for a 10k-grant owner
     ("whoami own space (SPACE)", SRV["SPACE"], {"me": A, "h": [A, G], "gone": False}, 2500),
     ("/v1/count, 10k links in", COUNT, {"n": COL, "k": 5, "gone": False}, 160000),   # 16 per counted link: each other end is checked once, exactly
     ("/v1/count, the owner's 10k change grants out", COUNT_OUT, {"n": A, "k": 3, "gone": False}, 40000),   # live grants of the caller's side: no per-link check
-    ("MCP tool list (core_declared)", DECLARED, {"sh": SH}, 3000),
-    ("node page, 2,000 facts, kinds asked (core_node_page)", SRV["NODE_PAGE"], {"n": BIG, "before": None, "kinds": ["stage", "spend"], "flim": 50}, 1500),
-    ("node page, default 50 facts (core_node_page)", SRV["NODE_PAGE"], {"n": BIG, "before": None, "kinds": None, "flim": 50}, 600),
-    ("node page, newest fact of a 2,000-fact node (core_node_page)", SRV["NODE_PAGE"], {"n": BIG, "before": None, "kinds": None, "flim": 1}, 60),
-    ("node ends, 200 ends with last facts (core_node_ends)", SRV["NODE_ENDS_FN"], {"ids": own[:200], "cap": 8 << 20, "lfk": ["stage", "next"], "lfscan": 200}, 8000),
-    ("stream window, 1,000 facts on 200 nodes (core_stream)", "SELECT * FROM core_stream(%(lo)s, %(hi)s, now(), 0, NULL, 1000)", {"lo": WLO, "hi": WHI}, 6000),
-    ("MCP landed tools", "SELECT * FROM core_landed_tools()", {}, 1500),
+    ("MCP tool list (core_tools_offered)", DECLARED, {}, 3000),
+    ("node page, 2,000 facts, kinds asked (core_nodes_read)", SRV["NODES_READ"], {"ids": [BIG], "before": None, "kinds": ["stage", "spend"], "flim": 50, "lk": None, "ek": None, "la_dir": None, "la_kind": None, "la_id": None, "llim": 50, "lend": False, "gvia": False, "gend": False, "ga_dst": None, "ga_holder": None, "ga_kind": None, "glim": 50}, 1500),
+    ("node page, default 50 facts (core_nodes_read)", SRV["NODES_READ"], {"ids": [BIG], "before": None, "kinds": None, "flim": 50, "lk": None, "ek": None, "la_dir": None, "la_kind": None, "la_id": None, "llim": 50, "lend": False, "gvia": False, "gend": False, "ga_dst": None, "ga_holder": None, "ga_kind": None, "glim": 50}, 600),
+    ("node page, newest fact of a 2,000-fact node (core_nodes_read)", SRV["NODES_READ"], {"ids": [BIG], "before": None, "kinds": None, "flim": 1, "lk": None, "ek": None, "la_dir": None, "la_kind": None, "la_id": None, "llim": 50, "lend": False, "gvia": False, "gend": False, "ga_dst": None, "ga_holder": None, "ga_kind": None, "glim": 50}, 66),   # one statement now carries the meter and the filed-in read too (one round trip fewer): 66, not 60
+    ("far ends, 200 nodes with last facts (core_nodes_far)", SRV["NODES_FAR"], {"nodes": [COL], "far": own[:200], "cap": 8 << 20, "lfk": ["stage", "next"], "lfscan": 200}, 8000),
+    ("stream page, 1,000 facts on 200 nodes (core_change_read)", "SELECT * FROM core_change_read(%(lo)s, %(hi)s, NULL, 1000)", {"lo": WLO, "hi": WHI}, 6000),
     ("MCP initialize (SETUPS)", MCP["SETUPS"], None, 1500),     # executed with no parameters, as mcp.instructions does
 ]
 runs = {}
@@ -94,11 +102,11 @@ def without_index():
     """the tool list's plain statement without the node_tool index (dropped in a transaction that is rolled back): a number to compare with"""
     su.execute("BEGIN"); su.execute("DROP INDEX node_tool"); su.execute("SET LOCAL ROLE core_app")
     su.execute("SELECT set_config('core.caller', %s, true)", (A,)); su.execute("SET LOCAL jit = off")
-    p = su.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + MCP["DECLARED"], {"sh": SH}).fetchone()[0][0]; su.execute("ROLLBACK")
+    p = su.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + DECLARED).fetchone()[0][0]; su.execute("ROLLBACK")
     return p["Plan"].get("Shared Hit Blocks", 0) + p["Plan"].get("Shared Read Blocks", 0), p["Execution Time"]
 before = without_index()
 print("DECLARED at %d nodes, 10k-grant owner: the plain statement without node_tool %d buffers %.1f ms; core_declared %d buffers %.1f ms"
-      % (total, before[0], before[1], runs["MCP tool list (core_declared)"][1][0], runs["MCP tool list (core_declared)"][1][1]), flush=True)
+      % (total, before[0], before[1], runs["MCP tool list (core_tools_offered)"][1][0], runs["MCP tool list (core_tools_offered)"][1][1]), flush=True)
 for name, sql, a, budget in ROUTES:
     (b1, t1), (b2, t2) = runs[name]
     C.add("%s: within %d buffers over %d nodes" % (name, budget, total), b2 <= budget, "%d buffers, %.1f ms" % (b2, t2))
@@ -121,12 +129,10 @@ for name, *_ in ROUTES:
     C.add("%s: no executed sequential scan over 20,000 rows of node, link, fact or closure" % name, not scans, scans)
     if name in INTENDED:
         C.add("%s: the plan reads %s" % (name, " or ".join(INTENDED[name])), any(x in PLANS[name] for x in INTENDED[name]), PLANS[name][:300])
-# what brain-api offers (mcp.declared): the kept rows of the tool list (landed on the caller's side as it sees it, or the operator's
-# parent) and core_landed_tools (a setup landed on a group the caller is in); the owner made G but is not in it
+# what brain-api offers: core_tools_offered, the one list (a setup landed on a group the caller is in); the owner made G but is not in it
 def offered(who):
     with As(app, who) as c:
-        kept = {json.loads(r[1])["name"] for r in c.execute(DECLARED, {"sh": SH}).fetchall() if r[6] is not None or r[7]}
-        return kept | {json.loads(r[0])["name"] for r in c.execute("SELECT body FROM core_landed_tools()").fetchall()}
+        return {json.loads(r[1])["name"] for r in c.execute(DECLARED).fetchall()}
 nb, na = offered(B), offered(A)
 C.add("the member is offered the 20 tools landed on its group", len(nb) == 20, sorted(nb)[:5])
 C.add("...and the owner, who made the group but is not in it, none", len(na) == 0, sorted(na)[:5])

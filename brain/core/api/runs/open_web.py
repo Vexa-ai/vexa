@@ -29,7 +29,8 @@ import time
 import urllib.parse
 
 from core.api import ports
-from core.api.request import public_address
+from core.api.language import forms
+from core.api.request import context
 
 MAX_BYTES = 1 << 20
 REDIRECTS = 2
@@ -43,7 +44,7 @@ try:   # the image library, when this process has one: its own pixel cap set onc
 except ImportError: _Image = None
 ANCHORS = 200
 AGENT = "Mozilla/5.0 (compatible; fetch/1.0)"
-KEEP_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "application/pdf", "text/plain")
+KEEP_TYPES = forms.KEEP_TYPES
 KEEP_DEFAULT = ("image/png", "image/jpeg", "image/webp", "image/gif")
 
 
@@ -52,8 +53,8 @@ class Blocked(Exception):
 
 
 def public(ip):
-    """True only for an address on the open internet (core/api/request/public_address.py)."""
-    return public_address.public(ip)
+    """True only for an address on the open internet (core/api/request/context.py)."""
+    return context.public(ip)
 
 
 def _resolve(host):

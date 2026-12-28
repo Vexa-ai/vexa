@@ -1,5 +1,5 @@
 """Conditions use the value's ops: a when's condition may be an op tree {op, args}
-over the fixed op set of core/api/language/ops/shape.py, evaluated by value(), the one evaluator; it holds only when its value is true.
+over the fixed op set of core/api/language/shape.py, evaluated by value(), the one evaluator; it holds only when its value is true.
 Each existing comparison form gives the same result written as an op tree, over records of every type; the guard (always on) refuses a
 65-node condition and answers one past it false; find's where (predicate.v1) takes none; the path readers (fact_only, toolsession) see
 an op tree's paths."""
@@ -13,7 +13,7 @@ sys.path.insert(0, BRAIN)
 from core.api.language import check as language_check
 from core.api.language import clock
 from core.api.language import forms
-from core.api.language.ops import bounds
+from core.api.language import op_size
 from core.api.language import values
 from core.api.language import when
 from core.api.tools import offer
@@ -116,7 +116,7 @@ check("or(a non-bool, true) is absent", values.value(op("or", "x", True), {}) ==
 # the two security repros: a deny guard over data that is missing, or past the list cap, is never met
 deny = op("not", op("or", op("in", "blocked", g("record.tags")), op("eq", g("record.state"), "banned")))
 check("deny guard: tags missing is not met", not H(deny, {"record": {"state": "ok"}}))
-check("deny guard: blocked past the list cap is not met", not H(deny, {"record": {"tags": ["x"] * bounds.LIST_TOP + ["blocked"], "state": "ok"}}))
+check("deny guard: blocked past the list cap is not met", not H(deny, {"record": {"tags": ["x"] * op_size.LIST_TOP + ["blocked"], "state": "ok"}}))
 check("deny guard: clean tags is met, blocked is not", H(deny, {"record": {"tags": ["x"], "state": "ok"}}) and not H(deny, {"record": {"tags": ["blocked"], "state": "ok"}}))
 
 def refused(w, ops=forms.OPS):

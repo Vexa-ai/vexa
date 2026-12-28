@@ -2,15 +2,13 @@
 
 import datetime
 import time
-import traceback
 
 from core.api.language import check
 from core.api.language import clock
 from core.api.language import forms
-from core.api.language import triggers as language_triggers
+from core.api.language import when_written as language_triggers
 from core.api.records import keys as records_keys
 from core.api.records import nodes as records_nodes
-from core.api.records import pace
 from core.api.request import errors
 from core.api.runs import fan_out
 from core.api.runs import chain as runs_chain
@@ -19,10 +17,9 @@ from core.api.runs import loading
 from core.api.runs import outcomes
 from core.api.runs import rows
 from core.api.runs import state as runs_state
-from core.api.runs import steps as runs_steps
+from core.api.runs import step_kinds as runs_steps
 from core.api.runs import triggers
 
-SCHED: dict = {"ms": None, "at": None, "running": False}   # the last pass
 # the error words of a refused listing; for any other failure it is the exception's type name
 SCHEDULE_WORDS = ("limits", "walk_failed", "not_member", "scope")
 EMPTY_RUN_SECONDS = 3600   # a for_each slot that finds no node files a run (items 0), unless the newest run is such a one younger than this
@@ -44,13 +41,13 @@ def tick(w):
     with w.reading:   # a read under way ends first
         if not w.caught_up or w.waits: w.put_off = True; return
     t0 = time.monotonic()
-    with runs_state.CL: SCHED["running"] = True
+    with runs_state.CL: runs_state.SCHED["running"] = True
     try: w.schedules()
-    except Exception:
+    except Exception as x:
         with runs_state.CL: figures.PHASES["schedules"] += 1; runs_state.C["errors"] += 1
-        print("worker: the schedules pass failed (counted: %d)" % figures.PHASES["schedules"], flush=True); traceback.print_exc()
+        print("worker: the schedules pass failed: %s (counted: %d)" % (type(x).__name__, figures.PHASES["schedules"]), flush=True)
     finally:
-        with runs_state.CL: SCHED["ms"] = round((time.monotonic() - t0) * 1000); SCHED["at"] = clock.now_text(); SCHED["running"] = False
+        with runs_state.CL: runs_state.SCHED["ms"] = round((time.monotonic() - t0) * 1000); runs_state.SCHED["at"] = clock.now_text(); runs_state.SCHED["running"] = False
 
 
 class Schedules:
@@ -59,7 +56,6 @@ class Schedules:
         """trigger.retry (seconds): after a failed or refused run the slot runs again each `retry` seconds, until a run is done (which
         clears run_failed) or the next slot comes. No retry declared: none."""
         r = records_nodes.body_of(a)["trigger"].get("retry")
-        if runs_state.EVERYWHERE and r and not fe: s.ran_elsewhere(a, e, slot, t0)
         f = s.run_failed.get(a["id"])
         if forms.is_int(r) and r > 0 and not fe and f is not None and t0 - f >= r and s.retried.get(a["id"]) != (slot, int(t0 // r)):
             s.retried[a["id"]] = (slot, int(t0 // r))
@@ -78,10 +74,9 @@ class Schedules:
         then is the slot marked."""
         t0, end = time.time(), time.monotonic() + SCHEDULES_S
         autos = s.autos   # one copy: load() on another thread may replace s.autos
-        order = list(autos); at = getattr(s, "sched_at", None); s.sched_at = None
+        order = list(autos); at = s.sched_at; s.sched_at = None
         if at in autos: k = order.index(at); order = order[k:] + order[:k]   # from where the last pass stopped, round once
         left_ = s.fe_left
-        s.fill_due()
         for k, aid in enumerate(order):
             if k and time.monotonic() >= end: s.sched_at = aid; break   # the pass's time is up: the next one goes on here
             a = autos[aid]
@@ -111,7 +106,7 @@ class Schedules:
                         nids, why = fan_out.FanOut.for_each_list(s, a, fe, slot)
                         if why:   # refused: the slot queues none, and says why once
                             s.slots[a["id"]] = (e, slot); s.schedule_refused(a, slot, why[1], why[0]); continue
-                        by = (getattr(s, "fe_by", None) or {}) if fe.get("grant") else {}
+                        by = s.fe_by if fe.get("grant") else {}
                         todo = [(nid, by.get(nid)) for nid in nids]   # with each node its person (for_each.grant), whom the item names
                         # The share's place in the listing, on each of its items: restore_each() rebuilds fe_pos from it after a restart.
                         info = {"from": pos0, "next": s.fe_pos.get(a["id"]), "last": nids[-1] if nids else None}
@@ -134,8 +129,7 @@ class Schedules:
             except Exception as x:   # this automation's slot is refused, and the next go on
                 runs_state.bump("errors")
                 why = "the schedule could not %s: %s" % ("queue its items" if listed else "list its nodes", type(x).__name__)
-                # the exception's text: in the log only
-                print("worker: schedule %s: %s: %s" % (a.get("id"), why, str(x)[:120]), flush=True)
+                print("worker: schedule %s: %s %s" % (a.get("id"), why, getattr(x, "sqlstate", None) or ""), flush=True)
                 waits = None   # True while a listing refused for now waits for its next try; False once it is past its last
                 if slot is not None and not listed: waits = s.not_listed(a["id"], e, slot, t0, x)
                 elif took and listed:   # queueing failed: the same share next time, not before a minute
@@ -171,18 +165,9 @@ class Schedules:
         s.enqueue(a, "every/%s/%d" % (e, was), inp, 1, s.fresh("every:%s/%d" % (a["id"], was), records_nodes.body_of(a)["run_as"]))
         print("worker: schedule %s: slot %d queued %d s late" % (a["id"], was, inp["late"]), flush=True)
 
-    def fill_due(s):
-        """The rows of schedules made before their table, a batch a pass, until none is left, each batch DRAIN_REST times its own length
-        after the last (records/pace.py). A failure is tried on the next pass."""
-        if getattr(s, "due_filled", False) or time.monotonic() < getattr(s, "due_fill_at", 0.0): return
-        t = time.monotonic()
-        try: s.due_filled = rows.due_fill(s.wid, 500) is None
-        except Exception as x: runs_state.bump("errors"); print("worker: the schedules' rows were not filled: %s" % type(x).__name__, flush=True)
-        s.due_fill_at = time.monotonic() + pace.DRAIN_REST * (time.monotonic() - t)
-
     def slot_ran(s, aid, b, word, e, starts, at):
         """The slot a run fact b is of: its item's input.slot when the item is of this schedule, else the slot of its time"""
-        ib = records_nodes.body_of(rows.read(s.wid, s.op, b["item"]) or {}) if isinstance(b.get("item"), str) and b["item"] != aid else {}
+        ib = records_nodes.body_of(rows.read(s.wid, b["item"]) or {}) if isinstance(b.get("item"), str) and b["item"] != aid else {}
         inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
         mine = ib.get("automation") == aid and str(ib.get("trigger", "")).startswith("%s/%s/" % (word, e)) and forms.is_int(inp.get("slot"))
         return inp["slot"] if mine else starts(at)
@@ -209,18 +194,23 @@ class Schedules:
                 s.restored.discard(aid); s.unread[aid] = n + 1; s.retry_at[aid] = t0 + runs_state.BUSY_WAITS[n]; return False
         s.unread.pop(aid, None); return True
 
+    def kept_run(s, aid):
+        """The newest run the worker kept of the automation, as its body (slots «run» and «run idle» of run_kept, work/runs.sql); {} when none"""
+        ks = [k for k in (rows.kept_at(s.wid, aid, slot) for slot in ("run", "run idle")) if k and isinstance(k["body"], dict)]
+        return max(ks, key=lambda k: k["id"])["body"] if ks else {}
+
     def restore(s, a, e, slot, fe):
         """Rebuilds a schedule's state after a restart, the first time this process reads it: which slot ran, and whether its run failed.
         Both are kept in memory; without this a restarted worker would not retry a failed slot until the next one. For a for_each schedule,
         restore_each() does it. Else only a schedule that declares trigger.retry needs it.
 
-        The state comes from the automation's newest run fact: the slot it ran for (its item's input.slot, else the slot of its time), how
+        The state comes from the automation's newest kept run (kept_run): the slot it ran for (its item's input.slot, else the slot of its time), how
         it ended and when. For this slot, refused or failed: the slot is marked and run_failed is that time, so the retry goes on at the
-        same pace, each under a key of its own. Done: the slot is marked and does not run again. No fact for this slot, or a read that
+        same pace, each under a key of its own. Done: the slot is marked and does not run again. No run kept for this slot, or a read that
         fails: nothing is changed, and the slot is queued under its own key, where an item already there runs once. A read refused for now
         raises, and nothing is changed.
 
-        Not rebuilt: a run fact that the automation's node refused (filed on the item instead), and a slot whose queueing failed before the
+        Not rebuilt: a slot whose queueing failed before the
         restart, which runs under its first retry key."""
         aid = a["id"]; s.restored.add(aid)
         r = records_nodes.body_of(a)["trigger"].get("retry")
@@ -229,8 +219,7 @@ class Schedules:
         if fe: return s.restore_each(a, word, e, slot, starts)
         if not (forms.is_int(r) and r > 0): return
         try:
-            fs = (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts") or []
-            b = fs[0].get("body") if fs and isinstance(fs[0].get("body"), dict) else {}
+            b = s.kept_run(aid)
             at = clock.epoch(b.get("at"))
             if at is None or b.get("state") not in ("done", "failed", "refused"): return
             if s.slot_ran(aid, b, word, e, starts, at) != slot: return
@@ -239,59 +228,47 @@ class Schedules:
             else: s.run_failed[aid] = at
         except Exception as x:
             errors.raise_busy(x)
-            runs_state.bump("errors"); print("worker: schedule %s: its retry state was not rebuilt: %s: %s" % (aid, type(x).__name__, str(x)[:120]), flush=True)
-
-    def ran_elsewhere(s, a, e, slot, t0):
-        """How the slot's run ended, when another process may have run it: read again from the automation's newest run, once a minute at
-        most."""
-        aid = a["id"]
-        if s.asked.get(aid, 0) > t0: return
-        s.asked[aid] = t0 + 60; kept = s.slots.pop(aid, None)
-        try: s.restore(a, e, slot, None)
-        except errors.Fail: runs_state.bump("errors")   # not read now: read again in a minute
-        if kept is not None: s.slots.setdefault(aid, kept)
+            runs_state.bump("errors"); print("worker: schedule %s: its retry state was not rebuilt: %s %s" % (aid, type(x).__name__, getattr(x, "sqlstate", None) or ""), flush=True)
 
     def restore_each(s, a, word, e, slot, starts):
         """restore() for a for_each schedule: rebuilds its slot and its place in the listing (fe_pos), so that a restarted worker does not
         list every such schedule again at once, each from its start.
 
-        They come from the newest run fact's item: its input.slot, and input.fe, the share's place in the listing (from, next, and its last
+        They come from the newest kept run's item: its input.slot, and input.fe, the share's place in the listing (from, next, and its last
         node). This slot, and its last node's item is queued, or it was the slot's empty run: the slot is marked and not listed again, and
         fe_pos goes on at next. This slot, and its last node is not queued (stopped halfway): fe_pos is from, so the listing gives the same
-        share, and the items already queued write nothing. An older slot: fe_pos is next, and this slot is listed. No such fact, or a read
+        share, and the items already queued write nothing. An older slot: fe_pos is next, and this slot is listed. No kept run, or a read
         that fails: listed from the start. A read refused for now raises, and nothing is changed."""
         aid = a["id"]
         try:
-            fs = (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts") or []
-            b = fs[0].get("body") if fs and isinstance(fs[0].get("body"), dict) else {}
+            b = s.kept_run(aid)
             at = clock.epoch(b.get("at"))
             if at is None or b.get("state") not in ("done", "failed", "refused"): return
             if b.get("items") == 0 and not b.get("item"):   # the slot's empty run: it listed and found none
                 if b["state"] == "done" and starts(at) == slot: s.slots[aid] = (e, slot)
                 return
             if not isinstance(b.get("item"), str) or b["item"] == aid: return
-            ib = records_nodes.body_of(rows.read(s.wid, s.op, b["item"]) or {}); inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
+            ib = records_nodes.body_of(rows.read(s.wid, b["item"]) or {}); inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
             fi = inp.get("fe")
             if not (ib.get("automation") == aid and str(ib.get("trigger", "")).startswith("%s/%s/" % (word, e)) and forms.is_int(inp.get("slot"))
                     and isinstance(fi, dict)) or inp["slot"] > slot: return
             pos = fi.get("next")
             if inp["slot"] == slot:
                 last = fi.get("last")
-                if isinstance(last, str) and rows.read(s.wid, s.op, records_keys.key_id(s.wid, "work:%s/%s/%s/%d/%s" % (aid, word, e, slot, last))): s.slots[aid] = (e, slot)
+                if isinstance(last, str) and rows.read(s.wid, records_keys.key_id(s.wid, "work:%s/%s/%s/%d/%s" % (aid, word, e, slot, last))): s.slots[aid] = (e, slot)
                 else: pos = fi.get("from")   # stopped halfway: the same share again
             if isinstance(pos, list): s.fe_pos[aid] = tuple(pos)   # none: from the start
         except Exception as x:
             errors.raise_busy(x)
-            runs_state.bump("errors"); print("worker: schedule %s: its for_each state was not rebuilt: %s: %s" % (aid, type(x).__name__, str(x)[:120]), flush=True)
+            runs_state.bump("errors"); print("worker: schedule %s: its for_each state was not rebuilt: %s %s" % (aid, type(x).__name__, getattr(x, "sqlstate", None) or ""), flush=True)
 
     def empty_run(s, a, slot):
-        """Files one run for a for_each slot that found no matching node: it queues no item, so no run fact would say that it ran. The run
-        is done, ok, with items 0, wrote 0 and no item. None is filed when the automation's newest run fact is itself an empty one younger
+        """Files one run for a for_each slot that found no matching node: it queues no item, so no run would say that it ran. The run
+        is done, ok, with items 0, wrote 0 and no item. None is filed when the automation's newest kept run is itself an empty one younger
         than EMPTY_RUN_SECONDS. A failure here is counted and logged, not raised."""
         aid = a["id"]; t0 = time.time()
         try:
-            fs = (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts") or []
-            b = fs[0].get("body") if fs and isinstance(fs[0].get("body"), dict) else {}
+            b = s.kept_run(aid)
             at = clock.epoch(b.get("at")) if b.get("items") == 0 else None
             if at is not None and t0 - at < EMPTY_RUN_SECONDS: return
             t = datetime.datetime.fromtimestamp(t0, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
@@ -299,7 +276,7 @@ class Schedules:
                                 "wrote": 0, "rev": a["rev"] if forms.is_int(a.get("rev")) and a["rev"] >= 1 else 1},
                    runs_chain.item_cause(aid, a.get("rev"), aid, 1, chain=s.fresh("every:%s/%d" % (aid, slot), records_nodes.body_of(a)["run_as"])))
         except Exception as x:
-            runs_state.bump("errors"); print("worker: schedule %s: its empty run was not filed: %s: %s" % (aid, type(x).__name__, str(x)[:120]), flush=True)
+            runs_state.bump("errors"); print("worker: schedule %s: its empty run was not filed: %s %s" % (aid, type(x).__name__, getattr(x, "sqlstate", None) or ""), flush=True)
 
     def schedule_refused(s, a, slot, why, error, busy=False):
         """Says that a schedule slot queued nothing it should have: one refused run on the automation per (revision, error, slot). error:
@@ -313,7 +290,7 @@ class Schedules:
             s.last_run(a["id"], {"automation_rev": a["rev"]}, a["id"], "refused", why, None,
                        runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("schedule:%s/%s" % (a["id"], slot), s.op)), error=error)
         except Exception as x:
-            runs_state.bump("errors"); print("worker: schedule %s: its refused run was not filed: %s: %s" % (a.get("id"), type(x).__name__, str(x)[:120]), flush=True)
+            runs_state.bump("errors"); print("worker: schedule %s: its refused run was not filed: %s: %s" % (a.get("id"), type(x).__name__, getattr(x, "sqlstate", None) or ""), flush=True)
 
     def due_lead(s, me, d, nid, b, seen, top):
         """A due lead {on, field, default}: the whole seconds in `field` of the node `on` names (the record, or one it names, as a require

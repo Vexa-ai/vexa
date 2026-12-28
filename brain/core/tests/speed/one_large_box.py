@@ -51,10 +51,10 @@ C.add("cgrant equals its rebuild", w.one("SELECT core_cgrant_check()") == 0)
 # core/sql/reading/changes.sql: the change listener's poll reads its window through fact_tx, whatever the size of fact. It runs several
 # times a second in every API process, so it must not walk the facts. Here: the poll of a window with nothing new in it, [hi, hi), the
 # case of every idle tick. Line: a few index pages, not a share of the table's pages.
-nf = w.one("SELECT count(*) FROM fact"); pages = w.one("SELECT pg_relation_size('fact') / 8192"); hi = w.one("SELECT hi FROM core_stream_changes(NULL, 1)")
-pl = su.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT * FROM core_stream_changes(%s, 1000)", (hi,)).fetchone()[0][0]["Plan"]
+nf = w.one("SELECT count(*) FROM fact"); pages = w.one("SELECT pg_relation_size('fact') / 8192"); hi = w.one("SELECT hi FROM core_change_nodes(NULL, 1)")
+pl = su.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT * FROM core_change_nodes(%s, 1000)", (hi,)).fetchone()[0][0]["Plan"]
 blocks = pl.get("Shared Hit Blocks", 0) + pl.get("Shared Read Blocks", 0); numbers["changes_poll_blocks"] = blocks; numbers["facts"] = nf
-C.add("the listener's poll (core_stream_changes) of an empty window reads at most 20 blocks with %d facts (%d pages) in the table" % (nf, pages),
+C.add("the listener's poll (core_change_nodes) of an empty window reads at most 20 blocks with %d facts (%d pages) in the table" % (nf, pages),
       nf > 20000 and pages > 200 and blocks <= 20, blocks)
 finish("one_large_box", C, "a grant on a node with no content: %d sequential scans of link_other; a batch of %d nodes %.2f s before the box, %.2f s after (%.2fx)" %
        (numbers["link_other_seq_scans"], BATCH, before, after, numbers["ratio"]), numbers,

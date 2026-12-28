@@ -5,8 +5,8 @@ Run from brain/: python3 installer/pkg/tests/view_total_test.py"""
 import ast, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]
-from pkg.view import total_read
-from pkg.load import Refused
+from pkg.words.view import total_read
+from pkg.read import Refused
 
 failed = 0
 def check(name, good, why=None):

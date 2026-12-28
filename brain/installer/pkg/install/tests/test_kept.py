@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
-from pkg.install import kept                                            # noqa: E402
+from pkg.install import in_force                                            # noqa: E402
 from pkg.read import Refused                                            # noqa: E402
 
 FILES = {"package.py": "v1", "ui/large.js": "x" * 5000, "ui/small.css": "a{}"}
@@ -31,7 +31,7 @@ def release(version, files, **more):
 
 def recorded(brain, version, files, before):
     record = {"key": "release:Notes@" + version, "body": release(version, files)}
-    return kept.only_what_differs(brain, record, before and {"release": "Notes@" + before})["body"]
+    return in_force.only_what_differs(brain, record, before and {"release": "Notes@" + before})["body"]
 
 
 class Differs(unittest.TestCase):
@@ -44,7 +44,7 @@ class Differs(unittest.TestCase):
         self.assertEqual(body["files"], {"package.py": "v1", "ui/small.css": "b{}"})
         self.assertEqual((body["base"], body["same"]), ("release:Notes@1.0.0", {"ui/large.js": sha(FILES["ui/large.js"])}))
         brain.bodies["release:Notes@1.0.1"] = body
-        self.assertEqual(kept.files_of(brain, "Notes@1.0.1", "d1.0.1"), {path: text.encode() for path, text in files.items()})
+        self.assertEqual(in_force.files_of(brain, "Notes@1.0.1", "d1.0.1"), {path: text.encode() for path, text in files.items()})
 
     def test_never_a_chain(self):
         brain = Brain(**{"1_0_0": release("1.0.0", FILES)})
@@ -64,20 +64,23 @@ class Differs(unittest.TestCase):
                                  ("no base there", None, good),
                                  ("a file kept twice", whole, dict(good, files=dict(good["files"], **{"ui/small.css": "a{}"})))):
             with self.subTest(name), self.assertRaises(Refused):
-                kept.files_of(Brain(**{"1_0_0": base, "1_0_1": body}), "Notes@1.0.1", "d1.0.1")
+                in_force.files_of(Brain(**{"1_0_0": base, "1_0_1": body}), "Notes@1.0.1", "d1.0.1")
 
     def test_a_release_that_is_not_the_one_in_force_is_refused(self):
         with self.assertRaises(Refused):
-            kept.files_of(Brain(**{"1_0_0": release("1.0.0", FILES)}), "Notes@1.0.0", "another digest")
+            in_force.files_of(Brain(**{"1_0_0": release("1.0.0", FILES)}), "Notes@1.0.0", "another digest")
 
 
 class Types(unittest.TestCase):
     def asked(self, old, new):
         class Held(Brain):
+            def ahead(self, keys):
+                self.asked_ahead = keys
+
             def read(self, key, ended=False, here=False):
                 return old if key == "type:Note" else None
         parts = {"release.json": json.dumps({"digest": "d"}), "types/note.json": json.dumps({"name": "Note", **new})}
-        return kept.check_types(Held(), parts, "notes")
+        return in_force.check_types(Held(), parts, "notes")
 
     def test_a_field_that_goes_is_said_one_inside_a_shape_too(self):
         old = {"fields": {"text": {}, "owner": {}, "words": {"shape": [{"where": {}, "text": {}}]}}}

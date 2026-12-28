@@ -17,7 +17,9 @@ def learn_key(caller, key, space):
     """a key presented again for a node whose key is not kept: core_key_learn keeps it once (nothing when already kept)"""
     try:
         with transaction.tx(caller) as c: c.execute("SELECT core_key_learn(%s, %s)", (key, space))
-    except (psycopg.Error, errors.Fail): pass                     # a key not kept now comes back when it is presented again
+    except psycopg.errors.InsufficientPrivilege: pass             # not the caller's to keep: kept when its owner presents it
+    except (psycopg.Error, errors.Fail) as e:                       # kept when it is presented again; said, so a fault is seen
+        print("keys: a key was not kept (%s)" % type(e).__name__, flush=True)
 
 
 def key_find(caller, key):
@@ -47,9 +49,7 @@ def fid(n):
     x = "%012x7%s8%s" % (1700000000000 + n, h[13:16], h[17:32])
     return "%s-%s-%s-%s-%s" % (x[:8], x[8:12], x[12:16], x[16:20], x[20:])
 
-SEED_NS = uuid.UUID("6f1d3c52-2a7e-5b8e-9c41-0b7e5d1a2c33")
-OPERATOR = fid(1)   # the operator: brain-api sets it at start from the database (core_operator(), named at install); this default
-                    # is the test fixture's root, for offline tests only
+OPERATOR = None     # the operator: brain-api sets it at start from the database (core_operator(), named at install); unset, no seed key is read
 KEY_NS = "4f6b1f6e-6c1a-4c55-9a0b-1d2b7e7c0b12"
 
 

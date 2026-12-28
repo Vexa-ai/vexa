@@ -1,4 +1,4 @@
-"""What stands beside a plan file (pkg/schema/ledger.py): what was sent, the lock, and the plan itself, whole or not there.
+"""What stands beside a plan file (pkg/moves/sent.py): what was sent, the lock, and the plan itself, whole or not there.
 
     python3 installer/pkg/tests/ledger_test.py
 """
@@ -11,8 +11,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import again_test                                                        # noqa: E402
-from pkg.schema import ledger, steps                                     # noqa: E402
-from pkg.schema.to_link import Unfit                                     # noqa: E402
+from pkg.moves import sent as ledger, batches                                     # noqa: E402
+from pkg.moves.to_link import Unfit                                     # noqa: E402
 
 LINK = {"op": "link", "src": "a", "dst": "b", "kind": 103}
 
@@ -50,11 +50,11 @@ class Files(unittest.TestCase):
 
     def test_a_plan_is_there_whole_or_not_at_all(self):
         with mock.patch.object(json, "dump", side_effect=OSError("the disk is full")), self.assertRaises(OSError):
-            steps.keep({"a": 1}, self.path)
+            batches.keep({"a": 1}, self.path)
         self.assertEqual(os.listdir(self.folder), [])
-        steps.keep({"a": 1}, self.path)
+        batches.keep({"a": 1}, self.path)
         with self.assertRaisesRegex(Unfit, "there already"):
-            steps.keep({"a": 2}, self.path)
+            batches.keep({"a": 2}, self.path)
         with open(self.path) as f:
             self.assertEqual(json.load(f), {"a": 1})
         self.assertEqual((os.listdir(self.folder), os.stat(self.path).st_mode & 0o777), (["plan.json"], 0o600))

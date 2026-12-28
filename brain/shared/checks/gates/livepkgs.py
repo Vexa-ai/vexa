@@ -43,8 +43,8 @@ def compiled(root):
     except (OSError, ValueError, KeyError):
         pass
     sys.path.insert(0, os.path.join(os.path.abspath(root), "installer")); sys.dont_write_bytecode = True
-    from pkg.disk import from_disk
-    from pkg.compiler import compile_package
+    from pkg.read import from_disk
+    from pkg.release import compile_package
     D = from_disk(pk)
     files, failures = [], []
     for name in sorted(D.names()):

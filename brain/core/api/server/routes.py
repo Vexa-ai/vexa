@@ -3,6 +3,8 @@
 import re
 from collections import namedtuple
 
+from core.api.test_doors import doors as test_doors   # the one live import of the test doors: their routes and their hour
+
 # ---- the served doors: ONE table per origin ------------------------------------------------------------------------------
 # H._route and W.route dispatch from these rows and from nothing else. shared/checks/gates/seal reads them (with the generic tools, the
 # operations, the signed acts and AUTH) and compares them, both ways, with the sealed contract shared/contracts/api.v1: a row that is
@@ -19,51 +21,52 @@ ROUTES = (                                     # the main origin (H), before /v1
                           "signin.pair.pair_approve", "signin.pair_pages.pair_html", "signin.pair.pair_approver", "signin.attach.attach_proof", "signin.attach.attach_start",
                           "signin.attach.attach_seen", "signin.attach.attach_bind", "signin.credentials.credential_of", "signin.pair._pair_route", "H.shell", "H.at_api")),
     Route(ALLM, "exact", ("/panel", "/app"), "shell", ("records.settings.declared",)),
-    Route(ALLM, "prefix", ("/panel/connect/",), "own_page", ("connections.own_keys.page", "connections.own_keys._scope", "connections.own_keys._scope_result", "connections.own_keys.broker_sees", "connections.own_keys.form", "connections.own_keys.record", "connections.own_keys.teams", "connections.own_keys.doc",
-          "connections.calls.door_session", "connections.calls.call", "connections.own_keys._door_sign_in", "connections.own_keys._door_session", "connections.own_keys._door_key",
-          "connections.own_keys._door_save", "H.shell")),
+    Route(ALLM, "prefix", ("/panel/connect/",), "own_page", ("connections.own_keys.page", "connections.own_keys._scope", "connections.own_keys._scope_result", "connections.broker_sight.sees", "connections.key_form.form", "connections.own_keys.record", "connections.own_keys.teams", "connections.connect_page.doc",
+          "connections.calls.door_session", "connections.calls.call", "connections.own_keys._door_sign_in", "connections.own_keys._door_session", "connections.key_form.door_key",
+          "connections.key_form.door_save", "H.shell")),
     Route(ALLM, "prefix", ("/panel/",), "shell", ("records.settings.declared",)),
-    Route(ALLM, "prefix", ("/dev/",), "dev", ("server.dev_signin.DEV_SIGNIN",)),
+    Route(ALLM, "prefix", ("/dev/",), "dev", ("signin.session.DEV_SIGNIN",)),
     Route(ALLM, "exact", ("/mcp",), "mcp", ()),
     Route(ALLM, "exact", ("/mcp/",), "mcp", ()),   # a row of its own, so the guard's id of the door stays h:mcp
     Route(("GET",), "exact", ("/ops/counters",), "at_ops", ("server.counters.serve",)),
     Route(ALLM, "exact", ("/api/auth/providers", "/api/auth/signin/google", "/api/auth/callback/google", "/api/auth/callback/own", "/api/auth/signout",
-                              "/api/auth/test/new", "/api/auth/test/switch", "/api/auth/test/back", "/api/auth/test/enter", "/api/auth/test/delete",
                               "/api/auth/delete", "/api/auth/delete/cancel", "/api/auth/link"), "auth",
           ("signin.session.answer", "signin.round_trip.start", "signin.round_trip.callback", "signin.round_trip.exchange", "signin.admit.admitted", "signin.admit.person_of", "signin.sealed_values.safe_callback",
            "signin.attach.attach_back", "signin.credentials.credential_of", "signin.credentials.unused",
-           "signin.round_trip.cookie", "signin.session.strict", "signin.accounts_for_tests.test_door", "signin.accounts_for_tests.test_redeem", "signin.accounts_for_tests.test_delete", "signin.link.redeem", "signin.round_trip.own_delete_door", "H.at_api", "signin.new_account.provider_person", "mcp.auth.is_mine", "mcp.auth.callback", "connections.calls.is_connect", "connections.press.callback", "connections.own_apps.callback")),
+           "signin.round_trip.cookie", "signin.session.strict", "signin.link.redeem", "signin.round_trip.own_delete_door", "H.at_api", "signin.new_account.provider_person", "oauth.auth.is_mine", "oauth.auth.callback", "connections.calls.is_connect", "connections.connect_page.callback", "connections.own_apps.callback")),
+    Route(ALLM, "exact", ("/api/auth/test/new", "/api/auth/test/switch", "/api/auth/test/back", "/api/auth/test/enter", "/api/auth/test/delete"), "auth_test",
+          ("signin.session.refused", "signin.session.same_site_write", "test_doors.accounts_for_tests.test_door", "test_doors.accounts_for_tests.test_redeem", "test_doors.accounts_for_tests.test_delete", "H.at_api")),
     Route(ALLM, "prefix", ("/api/auth/signin/",), "auth_added", ("signin.config.added_path", "signin.session.answer", "signin.round_trip.start", "signin.config.every", "signin.config.doors",
           "signin.provider.added", "signin.provider._entry", "H.at_api")),
     Route(ALLM, "prefix", ("/api/auth/callback/",), "auth_added", ("signin.config.added_path", "signin.session.answer", "signin.round_trip.callback", "signin.round_trip.exchange", "signin.config.every",
           "signin.config.through", "signin.config.doors", "signin.config.issuer_of", "signin.admit.open_id", "H.at_api")),
     Route(("GET",), "exact", ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server",
           "/.well-known/oauth-authorization-server/api/oauth", "/.well-known/openid-configuration/api/oauth"), "oauth_root",
-          ("mcp.auth.well_known", "mcp.auth.prm", "mcp.auth.asm", "H.at_root")),
-    Route(ALLM, "prefix", ("/api/oauth/",), "oauth", ("mcp.auth.answer", "mcp.auth.authorize", "mcp.auth.token", "mcp.auth.register",
-          "mcp.auth_clients.client_of", "mcp.auth_clients.redirect_ok", "mcp.auth_tokens.pkce_ok", "mcp.auth_tokens.person_ok", "mcp.auth_tokens.unseal", "mcp.auth.tokens",
-          "mcp.auth.revoke", "mcp.auth_clients.cimd", "mcp.auth_clients.is_cimd", "mcp.auth_clients.public", "mcp.auth_clients.pinned_get", "mcp.auth_clients.registered", "H.at_api")),
-    Route(ALLM, "exact", ("/api/connections",), "connect", ("connections.press.answer", "connections.calls.door_of", "connections.calls.call", "H.at_api")),
-    Route(ALLM, "prefix", ("/api/connections/",), "connect", ("connections.press.answer", "connections.calls.door_of", "connections.calls.call",
-          "connections.calls.state_of", "connections.calls.the_session", "connections.press.connect", "connections.press.consent", "connections.press.gate",
-          "connections.hooks.hook", "connections.press.presses", "connections.press.confirm", "connections.hooks.group_hook", "connections.press.may_own",
+          ("oauth.auth.well_known", "oauth.auth.prm", "oauth.auth.asm", "H.at_root")),
+    Route(ALLM, "prefix", ("/api/oauth/",), "oauth", ("oauth.auth.answer", "oauth.auth.authorize", "oauth.auth.token", "oauth.auth.register",
+          "oauth.clients.client_of", "oauth.clients.redirect_ok", "oauth.tokens.pkce_ok", "oauth.tokens.person_ok", "oauth.tokens.unseal", "oauth.auth.tokens",
+          "oauth.auth.revoke", "oauth.clients.cimd", "oauth.clients.is_cimd", "oauth.clients.public", "oauth.clients.pinned_get", "oauth.clients.registered", "H.at_api")),
+    Route(ALLM, "exact", ("/api/connections",), "connect", ("connections.connect_page.answer", "connections.calls.door_of", "connections.calls.call", "H.at_api")),
+    Route(ALLM, "prefix", ("/api/connections/",), "connect", ("connections.connect_page.answer", "connections.calls.door_of", "connections.calls.call",
+          "connections.calls.state_of", "connections.calls.the_session", "connections.connect_page.connect", "connections.connect_page.consent", "connections.connect_page.gate",
+          "connections.hooks.hook", "connections.connect_page.presses", "connections.connect_page.confirm", "connections.hooks.group_hook", "connections.connect_page.may_own",
           "connections.hooks.member_of", "connections.reader.door", "connections.reader.door_settings", "connections.reader.node_owner", "connections.reader.door_body",
           "connections.feed.feed_join", "connections.calls.door_session", "connections.own_services.own_door", "connections.own_services.own_settings", "connections.own_services.own_stream",
-          "connections.own_services.own_bytes", "connections.press._answer_doors", "connections.press._session_press", "H.at_api")),
-    Route(ALLM, "prefix", ("/press/",), "server_press", ("connections.server_press.press", "connections.server_press.server_presses", "connections.server_press.presser",
-          "connections.server_press.press_token", "connections.server_press.press_form", "connections.server_press.target_of", "connections.server_press.request_of", "connections.server_press.answered",
-          "connections.server_press.pressed", "connections.server_press.shown", "connections.server_press.form_csp", "connections.calls.call", "H.at_root")),
-    Route(ALLM, "prefix", ("/api/",), "at_api", ("server.web_paths.web_route",)),
+          "connections.own_services.own_bytes", "connections.connect_page._answer_doors", "connections.connect_page._session_press", "H.at_api")),
+    Route(ALLM, "prefix", ("/press/",), "server_press", ("connections.connect_checks.press", "connections.connect_checks.server_presses", "connections.connect_checks.presser",
+          "connections.connect_checks.press_token", "connections.connect_checks.press_form", "connections.connect_checks.target_of", "connections.connect_checks.request_of", "connections.connect_checks.answered",
+          "connections.connect_checks.pressed", "connections.connect_checks.shown", "connections.connect_checks.form_csp", "connections.calls.call", "H.at_root")),
+    Route(ALLM, "prefix", ("/api/",), "at_api", ("pages.web_paths.web_route",)),
 )
-ROOT = Route(ALLM, "else", ("/",), "at_root", ("H.root_answer", "H.shell_map", "H.by_path", "server.web_paths.web_target", "records.settings.declared", "server.web_paths.one_segment"))   # any other unversioned path
+ROOT = Route(ALLM, "else", ("/",), "at_root", ("H.root_answer", "H.shell_map", "H.by_path", "pages.web_paths.web_target", "records.settings.declared", "pages.web_paths.one_segment"))   # any other unversioned path
 WROUTES = (   # the webapp's origin (W, WEBAPP_PORT)
     Route(ALLM, "exact", ("/panel", "/app", "/mcp"), "to_main", ()),
     Route(ALLM, "version", (r"^/v\d+(/|$)",), "to_main", ()),
-    Route(ALLM, "prefix", ("/dev/",), "webdev", ("W.host", "server.web_paths.web_host", "records.settings.declared")),
-    Route(ALLM, "exact", ("/.well-known/vexa-host",), "host_ask", ("server.web_paths.web_host", "records.settings.declared")),
-    Route(ALLM, "prefix", ("/api/",), "web_api", ("server.web_paths.web_route", "W.web_caller", "W.web_token", "W.host", "server.web_paths.web_host", "records.settings.declared")),
+    Route(ALLM, "prefix", ("/dev/",), "webdev", ("W.host", "pages.web_paths.web_host", "records.settings.declared")),
+    Route(ALLM, "exact", ("/.well-known/vexa-host",), "host_ask", ("pages.web_paths.web_host", "records.settings.declared")),
+    Route(ALLM, "prefix", ("/api/",), "web_api", ("pages.web_paths.web_route", "W.web_caller", "W.web_token", "W.host", "pages.web_paths.web_host", "records.settings.declared")),
 )
-WROOT = Route(ALLM, "else", ("/",), "web_get", ("W.web_path", "W.host", "server.web_paths.web_target", "records.settings.declared", "server.web_paths.web_host", "server.web_paths.host_target", "server.web_paths.host_bytes"))
+WROOT = Route(ALLM, "else", ("/",), "web_get", ("W.web_path", "W.host", "pages.web_paths.web_target", "records.settings.declared", "pages.web_paths.web_host", "pages.web_paths.host_target", "pages.web_paths.host_bytes"))
 CROUTES = (                                    # the confirm origin (C, CONFIRM_ORIGIN): nothing else is served there
     Route(("GET",), "prefix", ("/r/",), "c_view", ("signin.confirm.at_view", "signin.confirm.read", "signin.confirm.answer_of", "signin.confirm.view", "signin.confirm.label_of",
           "signin.confirm.bound", "signin.confirm.session_caller")),
@@ -76,7 +79,7 @@ CROOT = Route(ALLM, "else", ("/",), "c_none", ("signin.confirm.at_none",))
 
 # A Door is a row under /v1: matched on the first segment (call), the method and the number of segments (arity; None: any, the
 # rest ignored). auth: none (no token read), optional (a token if sent, else "all"), required (401 without one; checked before
-# the row runs, after NOT_BUILT), connector (required, and the MCP connector's token counts too) or session (the sign-in cookie only, from
+# the row runs), connector (required, and the MCP connector's token counts too) or session (the sign-in cookie only, from
 # this site itself: H.own_site, then 401 without one). `doors` are the requests the row is for ("METHOD path"); query, body and out name
 # the fields (a trailing ? = may be absent); status is the answer on success.
 Door = namedtuple("Door", "name call methods arity auth run doors query body out status")
@@ -137,8 +140,6 @@ V1 = (
          ("item", "lease", "until", "body", "rev", "replayed?", "dry_run?"), (200, 204)),
     Door("done", "done", ("POST",), None, "required", "v_done", ("POST /v1/done",), (), ("item", "lease", "result?", "request_id?", "dry_run?", "expect?"),
          ("item", "done", "replayed?", "dry_run?"), (200,)),
-    Door("vouch", "vouch", ("POST",), None, "required", "v_vouch", ("POST /v1/vouch",), (), ("node", "rev", "request_id?", "dry_run?", "expect?"),
-         ("node", "rev", "vouched", "replayed?", "dry_run?"), (200,)),
     Door("setting", "setting", ("POST",), None, "required", "v_setting", ("POST /v1/setting",), (), ("key", "value", "reason?", "request_id?", "dry_run?", "expect?"),
          ("key", "value?", "before?", "after?", "effect_s?", "replayed?", "dry_run?"), (200,)),
     Door("setting-get", "setting", ("GET",), None, "required", "v_setting_get", ("GET /v1/setting",), ("key",), (), ("key", "value", "default", "missing?"), (200,)),
@@ -161,7 +162,7 @@ AUTH = (("bearer", "Authorization: Bearer <b64url payload>.<b64url Ed25519 signa
                     "Google sign-in (GET /api/auth/callback/google); read only on /v1 doors whose auth is required and only with no "
                     "Authorization header; a write needs this site's Origin; carries the agent claim «browser»"),
         ("connector", "/mcp, and the /v1 doors whose auth is «connector»: Authorization: Bearer vxa.<HMAC-SHA256 seal of {p, e, hd, c, aud, x}>, "
-                      "issued by POST /api/oauth/token (mcp/auth.py) after a Google sign-in; the person must still be admitted; carries the agent "
+                      "issued by POST /api/oauth/token (oauth/auth.py) after a Google sign-in; the person must still be admitted; carries the agent "
                       "claim «connector». A test token (POST /v1/test-account): the same form, sealed {p, m: t, w, n, o, aud, gi, x}, its "
                       "test person while the owner's credential o (its ids only) lives and neither is erased, 1 h at most"),
         ("confirm-session", "the confirm origin only (CONFIRM_ORIGIN; rows CROUTES): Cookie __Host-brain-confirm (brain-confirm on "
@@ -177,22 +178,22 @@ AUTH = (("bearer", "Authorization: Bearer <b64url payload>.<b64url Ed25519 signa
 SEAL_PINS = ("H.route", "H._route", "H.do_OPTIONS", "H.send_error", "H.caller", "H.jbody", "H.mcp", "W.route", "W.do_OPTIONS",
              "server.routes.pick", "server.routes.door", "server.app.main", "request.caller_tokens.verify", "request.caller_tokens.check", "request.caller_tokens.agent_of", "mcp.endpoint.handle", "tools.call.call_tool", "records.signed.verify_press",
              "signin.session.session_caller", "signin.session.session", "signin.config.configure",
-             "mcp.auth_tokens.bearer_caller", "mcp.auth.configure", "connections.calls.configure",
+             "oauth.tokens.bearer_caller", "oauth.auth.configure", "connections.calls.configure",
              "C.route", "C.do_OPTIONS", "signin.confirm.configure", "signin.confirm.session_caller", "signin.confirm.same_origin_post",
              # helpers split out of the pinned door functions, pinned with them
-             "connections.grants.press_key", "connections.reader.reader_calls_ok", "connections.reader.door_refusal", "connections.reader.owner_node",
+             "connections.connect_checks.press_key", "connections.reader.reader_calls_ok", "connections.reader.door_refusal", "connections.reader.owner_node",
              "connections.reader.group_owners", "connections.feed.feed_get", "connections.feed.feed_right", "connections.hooks.hook_read",
-             "connections.hooks.hook_write", "connections.press.state_invalid", "connections.press.state_reused", "connections.press.grant_read",
-             "connections.server_press.press_input", "connections.press._answer_doors", "connections.hooks.answer_body", "connections.press._session_press",
-             "connections.hooks.sensor_actor", "connections.server_press.answered_ok", "connections.server_press.press_ok", "connections.server_press.server_press_ok",
-             "connections.server_press.server_number_ok", "connections.server_press.server_target_ok", "signin.confirm._check_origin", "signin.confirm._check_port",
+             "connections.hooks.hook_write", "connections.connect_page.state_invalid", "connections.connect_page.state_reused", "connections.connect_page.grant_read",
+             "connections.connect_checks.press_input", "connections.connect_page._answer_doors", "connections.hooks.answer_body", "connections.connect_page._session_press",
+             "connections.hooks.sensor_actor", "connections.connect_checks.answered_ok", "connections.connect_page.press_ok", "connections.connect_checks.server_press_ok",
+             "connections.connect_checks.server_number_ok", "connections.connect_checks.server_target_ok", "signin.confirm._check_origin", "signin.confirm._check_port",
              "signin.confirm._session_keys", "signin.confirm._read_bound", "signin.confirm._read_freed", "signin.confirm._view_info", "signin.confirm._view_state",
-             "mcp.auth_clients._cimd_addrs", "mcp.auth_clients._cimd_doc", "mcp.auth._grant_code", "mcp.auth._grant_refresh", "connections.own_apps._callback_valid",
+             "oauth.clients._cimd_addrs", "oauth.clients._cimd_doc", "oauth.auth._grant_code", "oauth.auth._grant_refresh", "connections.own_apps._callback_valid",
              "connections.own_apps._callback_used", "connections.own_apps._callback_failed", "connections.own_keys._door_sign_in", "connections.own_keys._door_session",
-             "connections.own_keys._door_key", "connections.own_keys._door_save", "connections.own_keys._read_check", "connections.own_keys._read_signed", "signin.config.cfg_origin",
+             "connections.key_form.door_key", "connections.key_form.door_save", "connections.own_keys._read_check", "connections.own_keys._read_signed", "signin.config.cfg_origin",
              "signin.config.cfg_lists", "signin.config.cfg_people", "signin.config.cfg_door", "signin.config.cfg_keys", "signin.config.cfg_open", "signin.config.cfg_added", "signin.session.signout", "signin.session.mode_live",
              "signin.round_trip.state_bad", "signin.round_trip.state_used", "signin.pair._pair_route", "signin.pair.pair_take", "signin.pair.pair_session",
-             "signin.accounts_for_tests.redeem_link", "signin.accounts_for_tests.redeem_owner", "signin.accounts_for_tests.redeem_use")
+             "test_doors.accounts_for_tests.redeem_link", "test_doors.accounts_for_tests.redeem_owner", "test_doors.accounts_for_tests.redeem_use")
 
 
 def pick(rows, m, p):

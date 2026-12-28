@@ -19,14 +19,18 @@
       `x-sql` is the file with its live body; a writer's body names the shape's source, its op and every key the shape requires (a
       writer that is handed the body of the fact: `x-called-by`, its caller, names the rest in the call); every key a writer's jsonb_build_object
       names is a property of one of its shapes; `cause` is the object fact_cause adds (each of its forms), and fact_cause checks each key any form requires.
-  the keys of a release (shared/contracts/api.v1/release.keys.json), against core/sql/packages/apply.sql and release*.sql:
+  the keys of a release (shared/contracts/api.v1/release.keys.json), against core/sql/packages/apply*.sql and release/*.sql:
     * its words are exactly those a key begins with there, but for the texts that are no key (NO_KEY); a `small` one is made of a name in
       small letters each time it is made, and no other is; the `folder` words are those core_apply_folder is asked for, and
       `folder_form` is the form it reads.
-Exit 1 names every difference."""
+Exit 1 names every difference.
+
+  contractcode [ROOT] --write   makes sql.v1's functions, tables and sequences again from schema.seal.json and core/sql (after
+  `seal schema`, on a fresh install), and record.v1's x-sql from where each writer lives; keeps their words, then checks as above."""
 import hashlib, json, os, re, sys
 
-ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+ARGS = [a for a in sys.argv[1:] if a != "--write"]
+ROOT = ARGS[0] if ARGS else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 SQLV1 = "shared/contracts/sql.v1/sql.schema.json"
 RECV1 = "shared/contracts/record.v1/record.schema.json"
 KEYS = "shared/contracts/api.v1/release.keys.json"
@@ -174,7 +178,8 @@ def release_keys(root):
     """what release.keys.json says of the keys the core finds the records of a release by, and core/sql does not"""
     con, bad = json.load(open(os.path.join(root, KEYS))), []
     folder = os.path.join(root, "core", "sql", "packages")
-    text = {f: nocomment(open(os.path.join(folder, f), encoding="utf-8").read()) for f in sorted(os.listdir(folder)) if re.fullmatch(r"apply\.sql|release.*\.sql", f)}
+    files = [f for f in sorted(os.listdir(folder)) if re.fullmatch(r"apply.*\.sql", f)] + ["release/" + f for f in sorted(os.listdir(os.path.join(folder, "release"))) if f.endswith(".sql")]
+    text = {f: nocomment(open(os.path.join(folder, f), encoding="utf-8").read()) for f in files}
     made, forms = {}, set()                      # {word: whether a name in small letters follows, at each place it stands}
     for f, sql in text.items():
         for word, any_, small in re.findall(r"'(?:@seed:)?([a-z][a-z-]*):(%?)'(\s*\|\|\s*lower\()?", sql):
@@ -242,7 +247,24 @@ def check(root):
     return len(code["functions"]), len(code["tables"]), len(shapes), keys, bad + wrong
 
 
+def write(root):
+    """sql.v1 as the code says it: its three lists from read_code, every other key of the file as it was"""
+    code, _ = read_code(root)
+    path = os.path.join(root, SQLV1)
+    con = json.load(open(path))
+    con["x-functions"], con["x-tables"], con["x-sequences"] = code["functions"], code["tables"], code["sequences"]
+    with open(path, "w") as f: json.dump(con, f, indent=1, ensure_ascii=False); f.write("\n")
+    # record.v1's x-sql follows the file where its writer's live body is now (a move of a file changes nothing else of a shape)
+    path, fns = os.path.join(root, RECV1), bodies(root)
+    rec = json.load(open(path))
+    for d in rec["$defs"].values():
+        files = {v[0] for v in named(fns, d.get("x-writer"))} if d.get("x-writer") else set()
+        if len(files) == 1 and d.get("x-sql") not in files: d["x-sql"] = files.pop()
+    with open(path, "w") as f: json.dump(rec, f, indent=1, ensure_ascii=False); f.write("\n")
+
+
 if __name__ == "__main__":
+    if "--write" in sys.argv[1:]: write(ROOT)
     nf, nt, ns, nk, bad = check(ROOT)
     for b in bad: print("  RED " + b)
     print("contract code: sql.v1 %d functions, %d tables; record.v1 %d shapes; %d keys of a release; %d wrong" % (nf, nt, ns, nk, len(bad)))

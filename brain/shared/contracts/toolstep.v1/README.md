@@ -131,7 +131,7 @@ An `edit` step may compute what it writes and what it checks from the record it 
 - **Where.** A value of the edit's `set`, and a patch entry's `set` or `is`, may be a computed value; a patch entry
   `{"check": <computed>, "say": "<1 to 200 characters>"}` (say optional) is a guard. Nowhere else: an op-shaped value in any
   other place (a create's body, a fact, a nested object of a set value) is plain data, as before.
-- **A computed value** is an op tree `{"op", "args"}` of automation.v1's op set (core/api/language/ops: the same ops, the
+- **A computed value** is an op tree `{"op", "args"}` of automation.v1's op set (core/api/language: the same ops, the
   same arities, the same guard of 64 nodes and 8 ops deep, the same cost limit as it runs; no new op), less `get`, or a field leaf
   `{"$field": "<name>"}`. Its args are op trees, field leaves, and any value a step may carry: `$in`, `$open`, `{"now": "time"}`,
   literals. A value the caller sends is data in the tree, not ops.

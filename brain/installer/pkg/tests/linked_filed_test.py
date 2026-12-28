@@ -1,13 +1,14 @@
 """linked_filed_test.py · a linked column (Shell view.linked) may name the core's Filed link: the compiler writes "in", which the
-Shell reads by link_kind=in (Shell 2.3.5); a LinkKind with a code still compiles to its code, and any other core-only one is refused.
+Shell reads by link_kind=in; a LinkKind with a code still compiles to its code, and any other core-only one is refused.
 Run from brain/: PYTHONPATH=. python3 installer/pkg/tests/linked_filed_test.py"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES
-from pkg import disk
-from pkg.compiler import linked_link_of, Packages
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.words.type import linked_link_of
+from pkg.release import Packages
+from pkg.read import Refused
 
 fails = []
 
@@ -17,7 +18,7 @@ def check(name, ok, got=None):
     if not ok: fails.append(name)
 
 
-pk = Packages(disk.from_disk(PACKAGES))
+pk = Packages(from_disk(PACKAGES))
 pkg = pk.get("spaces")
 got = linked_link_of(pk, pkg, "Filed", "test")
 check("Filed compiles to \"in\"", got == "in", got)

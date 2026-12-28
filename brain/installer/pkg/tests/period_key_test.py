@@ -3,8 +3,8 @@ compiles to {"period": true[, "prefix": "<text>"}], only under every() of whole 
 for_each may then act (one record per slot). Checked against the core's own checker in this tree."""
 import ast, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
-from pkg import automations as A
-from pkg.load import Refused
+from pkg.words import automation as A
+from pkg.read import Refused
 
 failed = 0
 def check(name, ok, *why):

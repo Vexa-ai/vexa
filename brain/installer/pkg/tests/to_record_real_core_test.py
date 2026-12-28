@@ -14,8 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from to_link_real_core_test import Person                                # noqa: E402
 from fresh_brain import FreshBrain, tool                                 # noqa: E402
 from to_link_test import written                                         # noqa: E402
-from pkg.schema import to_record                                         # noqa: E402
-from pkg.schema.records import body_of                                   # noqa: E402
+from pkg.moves import to_record                                         # noqa: E402
+from pkg.moves.records import body_of                                   # noqa: E402
 
 LINK = 179
 

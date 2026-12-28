@@ -5,9 +5,9 @@ import json, os, sys, copy
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.dirname(os.path.abspath(__file__))]
 from where import FULL  # noqa: E402
-from pkg import disk
-from pkg.compiler import compile_package
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
 
 failed = 0
 def check(what, ok, why=""):
@@ -15,7 +15,7 @@ def check(what, ok, why=""):
     failed += not ok
     print("ok  " if ok else "FAIL", what, "" if ok else why)
 
-S = disk.from_disk(FULL)
+S = from_disk(FULL)
 parts = compile_package(S, "people")
 entry = [json.loads(v) for k, v in parts.items() if k.startswith("types/Person.json")][0]
 lv = entry["list_view"]["linked"]["last_met"]
@@ -49,7 +49,7 @@ def refused(old, new):   # People with one change, built from a copy, once for e
         try:
             shutil.copytree(FULL, os.path.join(tmp, "packages"))
             open(os.path.join(tmp, "packages", "2_people", "package.py"), "w").write(t[:i] + new + t[i + len(old):])
-            try: compile_package(disk.from_disk(os.path.join(tmp, "packages")), "people"); return False
+            try: compile_package(from_disk(os.path.join(tmp, "packages")), "people"); return False
             except Refused: pass
         finally: shutil.rmtree(tmp)
     return True

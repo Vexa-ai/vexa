@@ -21,9 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, OPEN, SAMPLES, TESTS
 
 from pkg import install, send
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
-from pkg.load import Refused
+from pkg.release import compile_package
+from pkg.read import from_disk
+from pkg.read import Refused
 from in_memory import brain_with, changed, look, put
 
 CONTRIB = os.path.join(TESTS, "contrib")

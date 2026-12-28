@@ -1,4 +1,4 @@
-"""The mover for a value that becomes a fact (pkg/schema/to_fact.py), on the stand-in brain.
+"""The mover for a value that becomes a fact (pkg/moves/to_fact.py), on the stand-in brain.
 
     python3 installer/pkg/tests/to_fact_test.py
 """
@@ -10,9 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from to_link_test import Brain, state, written                           # noqa: E402
-from pkg.schema import to_fact                                           # noqa: E402
-from pkg.schema.records import Late                                      # noqa: E402
-from pkg.schema.to_link import Unfit                                     # noqa: E402
+from pkg.moves import to_fact                                           # noqa: E402
+from pkg.moves.records import Late                                      # noqa: E402
+from pkg.moves.to_link import Unfit                                     # noqa: E402
 
 COUNT = {"type": "Shop", "field": "staff", "fact": "headcount", "as": "count", "with": {"note": "staff_note"}, "set": {}, "holds": "number"}
 

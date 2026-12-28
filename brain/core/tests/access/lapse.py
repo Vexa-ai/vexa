@@ -1,5 +1,5 @@
-"""A right that runs out is on the record of both ends, once. No row changes when a time passes, so nothing is written at that moment: the
-worker's clock writes it at its next turn."""
+"""A right that runs out gives nothing from that moment and its row stays, with its end; the end is on the record of both ends, once.
+No row changes when a time passes, so nothing is written at that moment: the worker's clock writes it at its next turn."""
 from lc import *
 
 C = Checks(); numbers = {}
@@ -55,5 +55,23 @@ while sum(got) < 31 and len(got) < 6: got += turns(2)
 C.add("two workers that have just started write each such end once", sum(got) == 31 and all(len(told(n)) == 1 for n in many + [quiet]), got)
 C.add("and once: nothing is left for the next", turns(2) == [0, 0])
 
-finish("lapse", C, "a right that runs out is on the record of both ends once the worker's clock has run", numbers,
+# ---- a right whose time is up gives nothing from that moment; its row stays, and the same right can be given again
+P2 = person(w, 12, "P2"); Z2 = person(w, 13, "Z2"); M = person(w, 14, "a member"); G = group(w, P2, "a group"); w.join(P2, M, G)
+note, seen, team = (new(w, P2, {"kind": "Note", "text": t}) for t in ("change", "see", "for the group"))
+until = lambda who, n, kind: w.must(P2, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, %s, now() + interval '1 second')", (who, n, kind))
+until(Z2, note, CHANGE); until(Z2, seen, SEE); until(G, team, CHANGE)
+reads = lambda who, n: len(w.run(who, "SELECT 1 FROM node WHERE id = %s", (n,)))
+C.add("while they run, they hold", w.may(Z2, note, CHANGE) and reads(Z2, seen) == 1 and w.may(M, team, CHANGE))
+time.sleep(1.5)
+C.add("then the holder neither changes nor sees", not w.may(Z2, note, CHANGE) and not w.may(Z2, note) and not w.may(Z2, seen))
+C.add("nor does a member of a group that held one", not w.may(M, team, CHANGE) and not w.may(M, team))
+C.add("the walls say the same", (reads(Z2, note), reads(Z2, seen), reads(M, team)) == (0, 0, 0))
+r = w.act(Z2, "UPDATE node SET body = 'x', rev = 2 WHERE id = %s", (note,))
+C.add("an edit changes nothing", w.one("SELECT rev FROM node WHERE id = %s", (note,)) == 1, r)
+r = w.act(Z2, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (M, note)); C.add("and the holder gives nobody a right", r != "done", r)
+C.add("the rows stay, with their end", w.one("SELECT count(*) FROM link WHERE until <= now() AND src IN (%s, %s)", (Z2, G)) == 3)
+r = w.act(P2, "UPDATE link SET until = now() + interval '1 hour' WHERE src = %s AND dst = %s", (Z2, note))
+C.add("the owner gives the same right again", r == "done" and w.may(Z2, note, CHANGE), r)
+
+finish("lapse", C, "a right that runs out gives nothing at once, and is on the record of both ends once the clock has run", numbers,
        "one fresh database; end times one second ahead; the clock called as the running service calls it")

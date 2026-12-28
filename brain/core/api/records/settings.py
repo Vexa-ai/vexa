@@ -17,33 +17,34 @@ PANEL_ORIGIN = ""  # the panel's origin, set at start (server/app.py)
 DECL_TTL_S = 5.0
 _DECL = [{}, 0.0]
 SETTING_TTL_S = 5.0
-WRITE_CLASSES = ("automation", "task", "elevated", "connector", "open", "plain")  # request/context.py session_class's answers; core_write_enforce_off's list
 _SETTINGS = [{}, 0.0, {}]   # in effect, read at, the defaults
 _DEPLOYS = [None, 0.0]     # the deploy's broker while the database allows it, read at
 
 
 def declared():
-    """{key: value} of every declaration landed on "all" (core_declarations()); {} on a database without it"""
+    """{key: value} of every declaration landed on "all" (core_declarations())"""
     if time.monotonic() - _DECL[1] < DECL_TTL_S: return _DECL[0]
     try:
-        with transaction.tx(transaction.ALL) as c:
-            if not c.execute("SELECT to_regprocedure('core_declarations()') IS NOT NULL").fetchone()[0]: d = {}
-            else: d = {k: v for k, v in c.execute("SELECT key, value FROM core_declarations()").fetchall()}
-    except psycopg.Error as exc: raise errors.Fail(503, "busy, retry") from exc
+        with transaction.tx(transaction.ALL) as c: d = dict(c.execute("SELECT key, value FROM core_declarations()").fetchall())
+    except psycopg.Error as exc: raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc
     _DECL[0], _DECL[1] = d, time.monotonic()
     return d
+
+
+def drop_declared():
+    """the declarations are read again at the next ask (the change listener named "all", or lost a tick)"""
+    _DECL[1] = 0.0
 
 
 def core_settings(defaults=False):
     """{key: value} of every core setting (core_settings()): the value an operator set, or its default (code,
     core_setting_defaults()) when none is set. Changed only by the operator through core_setting_set (POST /v1/setting), in effect
-    within SETTING_TTL_S; {} on a database without it. defaults: the coded defaults"""
+    within SETTING_TTL_S. defaults: the coded defaults"""
     if time.monotonic() - _SETTINGS[1] >= SETTING_TTL_S:
         try:
             with transaction.tx(transaction.ALL) as c:
-                has = c.execute("SELECT to_regprocedure('core_settings()') IS NOT NULL").fetchone()[0]
-                rows = c.execute("SELECT key, coalesce(value, fallback), fallback FROM core_settings()").fetchall() if has else []
-        except psycopg.Error as exc: raise errors.Fail(503, "busy, retry") from exc
+                rows = c.execute("SELECT key, coalesce(value, fallback), fallback FROM core_settings()").fetchall()
+        except psycopg.Error as exc: raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc
         _SETTINGS[0], _SETTINGS[2], _SETTINGS[1] = ({k: v for k, v, _ in rows if v is not None}, {k: d for k, _, d in rows if d is not None},
                                                     time.monotonic())
     return _SETTINGS[2] if defaults else _SETTINGS[0]

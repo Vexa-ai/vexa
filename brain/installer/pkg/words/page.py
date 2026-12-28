@@ -2,7 +2,7 @@
 import re
 
 from . import catalog
-from pkg.corepath import core_kinds
+from pkg import core_kinds
 from pkg.read import Refused
 from .contract import Misfit, _data, misfit
 from .link import link_code_of
@@ -101,7 +101,7 @@ def views_by_type(package):
 
 
 def record_types(packages, package):
-    """every Type with records in every package the compile can list (pkg.disk's files_of names them all): what a View's
+    """every Type with records in every package the compile can list (the packages read.from_disk can read): what a View's
     links(..., kind="<Type>") may name with no import, beside the core's own kinds. None when the compile cannot list them (an install, its packages read
     one by one from the brain): the author's compile, which lists them all, has checked the name"""
     packages = getattr(packages.files_of, "index", None) or packages      # one reading for all the targets of a run
@@ -112,10 +112,7 @@ def record_types(packages, package):
         return None
     out = set()
     for folder in sorted(listed()):
-        try:
-            spec = packages.get(folder)
-        except Refused:
-            continue                                       # a package that does not load is refused by its own compile
+        spec = packages.get(folder)                         # a package that does not load stops the compile by its name
         out.update(c.name for c in spec.classes.values() if not c.meta.get("abstract"))
     packages.record_types = out                            # once a compile
     return out

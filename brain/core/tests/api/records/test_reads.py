@@ -54,16 +54,12 @@ C.add("malformed input opens to nothing", all(SEAL.open("find", x) is None for x
 C.add("a non-object cursor is a 400, not a crash", status(lambda: sealing.unseal(SEAL.seal("find", [1, 2]), "Q", "find")) == 400)
 
 legacy = Fernet(OLD.encode()).encrypt(json.dumps({"q": "Q", "p": 3}).encode()).decode()
-C.add("a Fernet cursor of the build before still opens", SEAL.open("find", legacy) == {"q": "Q", "p": 3})
-C.add("a Fernet cursor under an unknown key does not open", sealing.Seal(NEW).open("find", legacy) is None)
-import time
-stale = Fernet(OLD.encode()).encrypt_at_time(json.dumps({"q": "Q", "p": 4}).encode(), int(time.time()) - sealing.Seal.FERNET_TTL - 60).decode()
-C.add("a Fernet cursor older than FERNET_TTL does not open", SEAL.open("find", stale) is None)
+C.add("a cursor of another form (Fernet) does not open, under the key too: the caller reads again from the start", SEAL.open("find", legacy) is None)
 import contextlib, io
 err = io.StringIO()
 with contextlib.redirect_stderr(err): TYPO = sealing.Seal(NEW, "not-a-fernet-key")
 C.add("a malformed BRAIN_CURSOR_KEY_PREV is left out with a log line, not a failed start",
-      len(TYPO.gcm) == 1 and len(TYPO.old) == 1 and "BRAIN_CURSOR_KEY_PREV" in err.getvalue() and TYPO.open("find", TYPO.seal("find", {"p": 2})) == {"p": 2})
+      len(TYPO.gcm) == 1 and "BRAIN_CURSOR_KEY_PREV" in err.getvalue() and TYPO.open("find", TYPO.seal("find", {"p": 2})) == {"p": 2})
 
 C.add("rotation: a cursor sealed under the previous key opens when it is BRAIN_CURSOR_KEY_PREV", ROTATED.open("find", c) == {"q": "Q", "p": 7})
 C.add("rotation: without the previous key it does not", sealing.Seal(NEW).open("find", c) is None)

@@ -2,7 +2,7 @@
 Covers a churn fixture, concurrent writers, refusals, a group of 20,000, a chain, and both kinds mixed, with uuid ids, rules,
 record and walls all on. Compared two ways: core_closure_check() (the one-step check, with counts, which does not grow with
 parallel routes) and an independent walk in this file that computes every path count from the links alone."""
-import os, random, time, threading
+import os, random, re, time, threading
 import psycopg
 from lib import *
 
@@ -77,20 +77,45 @@ C.add("two kinds: closure equals the independent walk, each kind from its own li
 C.add("two kinds: cycle attempts were exercised for each kind", cyc[1] > 0 and cyc[5] > 0, cyc)
 mixed = sum(1 for (k, n, a) in truth if k == 1 and (5, a, n) in truth)
 C.add("two kinds: no loop mixes the kinds (a group is never filed in a collection)", mixed == 0, "%d such pairs" % mixed)
-app.execute("DELETE FROM link WHERE kind IN (1, 5)")
+try:
+    while app.execute("DELETE FROM link WHERE (src, kind, dst) IN (SELECT src, kind, dst FROM link WHERE kind IN (1, 5) LIMIT 100)").rowcount:   # in pieces, by the link's key: link is partitioned by kind, and a ctid names a row only within its partition
+        pass
+except psycopg.Error as e:   # the refusal's own reason, so a red names it: the link, what T may do on its ends, and the decision's own words
+    m = re.search(r"\(([0-9a-f-]{36}) -1-> ([0-9a-f-]{36})\)", e.diag.message_primary or "")
+    why = None
+    n_ = re.search(r"node ([0-9a-f-]{36})", e.diag.message_primary or "")
+    if n_ and not m:
+        x = n_.group(1)
+        why = dict(change_links=w.rows("SELECT src::text, by::text, until FROM link WHERE dst = %s AND kind = 3", (x,)),
+                   creators=w.rows("SELECT holder::text FROM core_creator WHERE node = %s", (x,)), t=str(T))
+    if m:
+        a, b = m.group(1), m.group(2)
+        why = dict(link_there=w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 1", (a, b)),
+                   t_sees=w.run(T, "SELECT core_may_see(%s), core_may_see(%s), core_may_change(%s), core_may_change(%s)", (a, b, a, b))[0],
+                   creators=w.rows("SELECT node::text, holder::text FROM core_creator WHERE node = ANY(%s::uuid[])", ([a, b],)),
+                   change_links=w.one("SELECT count(*) FROM link WHERE dst = ANY(%s::uuid[]) AND kind = 3", ([a, b],)),
+                   operator_group=w.one("SELECT core_operator_group()::text"),
+                   under_operator_group=w.one("SELECT count(*) FROM closure WHERE node = %s AND kind = 1 AND anc = core_operator_group()", (b,)))
+    raise SystemExit("refused removing both kinds: %s / DETAIL: %s / CONTEXT: %s / %s" % (e.diag.message_primary, e.diag.message_detail, e.diag.context, why))
 C.add("both kinds removed: closure empty", w.one("SELECT count(*) FROM closure") == 0)
 
 # --- 3. 8 concurrent writers, 2,000 operations each, both kinds, on 400 nodes so that they collide
-other = {"n": 0}
+other = {"n": 0, "again": 0}
+def again(c, sql, e, ends):   # 40001 is the closure's «start again»: begun again alone, as the API does (api/records/kinds.py write_locks, records/batch.py)
+    try: return c.execute(sql, e)
+    except psycopg.errors.SerializationFailure: other["again"] += 1
+    with c.transaction():
+        c.execute("SELECT core_write_locks(%s::jsonb, true)", (json.dumps([{"src": e[0], "dst": e[1], "kind": e[2], "ends": ends}]),))
+        return c.execute(sql, e)
 def writer(seed):
     c = w.session(T); r = random.Random(seed); mine = set()
     for _ in range(2000):
         if mine and r.random() < 0.45:
-            c.execute(DEL, mine.pop())
+            again(c, DEL, mine.pop(), True)
         else:
             k_ = r.choice((MEMBER, IN)); o_ = 0 if k_ == MEMBER else 200   # groups and filed nodes kept apart
             e = (M[o_ + r.randrange(200)], M[o_ + r.randrange(200)], k_)
-            try: c.execute(ADD, e); mine.add(e)
+            try: again(c, ADD, e, False); mine.add(e)
             except (psycopg.errors.CheckViolation, psycopg.errors.UniqueViolation): pass
             except psycopg.Error as x: other["n"] += 1; print("writer error", repr(x)[:200], flush=True)
     c.close()
@@ -100,9 +125,10 @@ ts = [threading.Thread(target=writer, args=(100 + i,)) for i in range(8)]
 conc_s = time.perf_counter() - t0
 d3 = diff(); ok3 = same()
 C.add("8 concurrent writers x 2,000 operations, both kinds: 0 differences, closure equals the independent walk, no other error (no deadlock)",
-      d3 == 0 and ok3 and other["n"] == 0, "differences %d, other errors %d, %d links, %d closure rows, %.0f operations a second" %
-      (d3, other["n"], w.one("SELECT count(*) FROM link WHERE kind IN (1, 5)"), w.one("SELECT count(*) FROM closure"), 16000 / conc_s))
-app.execute("DELETE FROM link WHERE kind IN (1, 5)")
+      d3 == 0 and ok3 and other["n"] == 0, "differences %d, other errors %d, %d started again, %d links, %d closure rows, %.0f operations a second" %
+      (d3, other["n"], other["again"], w.one("SELECT count(*) FROM link WHERE kind IN (1, 5)"), w.one("SELECT count(*) FROM closure"), 16000 / conc_s))
+while app.execute("DELETE FROM link WHERE (src, kind, dst) IN (SELECT src, kind, dst FROM link WHERE kind IN (1, 5) LIMIT 100)").rowcount:   # in pieces, by the link's key: link is partitioned by kind, and a ctid names a row only within its partition
+    pass
 
 # --- 4. the database maintains it: no way round for the application role
 a, b, c3, d4 = M[10], M[11], M[12], M[13]
@@ -114,7 +140,7 @@ for name, sql, expect in [
     ("disable triggers", "ALTER TABLE link DISABLE TRIGGER ALL", "must be owner"),
     ("switch triggers off for its session", "SET session_replication_role = replica", "permission denied"),
     ("change the depth setting", "UPDATE core_setting SET val = 1", "permission denied"),
-    ("call the repair", "SELECT core_closure_repair()", "permission denied"),
+    ("call the repair", "SELECT core_closure_rebuild()", "permission denied"),
     ("call the check", "SELECT core_closure_check()", "permission denied"),
     ("write a member link into the member partition directly", "INSERT INTO link_member (src, dst, kind) VALUES ('%s', '%s', 1)" % (a, b), "permission denied")]:
     C.refused("the application role cannot " + name, lambda sql=sql: app.execute(sql), expect)
@@ -128,18 +154,24 @@ for k, nm in ((MEMBER, "member"), (IN, "in")):
     C.refused("a %s link into 'all' is refused" % nm, lambda k=k: app.execute(ADD, (a, ALL, k)), "implicit")
     C.refused("a %s link to itself is refused" % nm, lambda k=k: app.execute(ADD, (a, a, k)), nm + " cycle")
 C.refused("a 3-step member cycle is refused", lambda: app.execute(ADD, (c3, a, MEMBER)), "member cycle")
-C.refused("the same three nodes closed with an `in` link: refused (a group is never filed in a collection)", lambda: app.execute(ADD, (c3, a, IN)), "may not add")
+C.refused("the same three nodes closed with an `in` link: refused (a group is never filed in a collection)", lambda: app.execute(ADD, (c3, a, IN)), "never filed in a collection")   # the decision's own words (sql/access/decision.sql:166)
 C.add("multi-row INSERT kept closure right", diff() == 0)
 app.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (a, c3))
 C.add("a link that is neither member nor in does not touch closure", diff() == 0 and w.one("SELECT count(*) FROM closure") == 3)
-# one lock per kind: an open member write does not hold up an `in` write; it does hold up another member write
+# one lock per kind, keyed per tie (sql/records/nesting.sql:20-23, 43-53): an open member write holds up neither an `in` write nor a member
+# write of other records; it holds up a member write of the same two records
 hold = w.session(T); hold.execute("BEGIN"); hold.execute("SELECT set_config('core.caller', %s, true)", (T,)); hold.execute(ADD, (M[20], M[21], MEMBER))
 t = time.perf_counter(); app.execute(ADD, (M[22], M[23], IN)); in_ms = (time.perf_counter() - t) * 1000
 res = {}
 def second():
-    c = w.session(T); c.execute(ADD, (M[24], M[25], MEMBER)); c.close(); res["done"] = time.perf_counter()
+    c = w.session(T)
+    try: c.execute(ADD, (M[21], M[20], MEMBER))
+    except psycopg.Error as x: res["refused"] = x.sqlstate          # once the first commits it is a cycle
+    c.close(); res["done"] = time.perf_counter()
+o = w.session(T); t = time.perf_counter(); o.execute(ADD, (M[24], M[25], MEMBER)); other_ms = (time.perf_counter() - t) * 1000; o.close()
 th = threading.Thread(target=second); th.start(); time.sleep(0.4); waited = th.is_alive(); hold.execute("COMMIT"); th.join(); hold.close()
-C.add("one lock per kind: beside an open member write, an `in` write does not wait and a second member write does", in_ms < 200 and waited, "in write %.1f ms; second member write waited: %s" % (in_ms, waited))
+C.add("one lock per kind, keyed per tie: beside an open member write, an `in` write and a member write of other records do not wait; one of the same two records waits, then is a cycle",
+      in_ms < 200 and other_ms < 200 and waited and res.get("refused") == "23514", "in write %.1f ms; other member write %.1f ms; same pair waited: %s, then %s" % (in_ms, other_ms, waited, res.get("refused")))
 app.execute("DELETE FROM link WHERE kind IN (1, 2, 5) AND src = ANY(%s)", (M,))
 C.add("after delete: closure empty", w.one("SELECT count(*) FROM closure") == 0)
 
@@ -173,6 +205,7 @@ numbers = dict(churn_add_ms=dict(p50=round(pct(lat_add, .5), 3), p95=round(pct(l
                group_20000=dict(create_25001_nodes_s=round(make_s, 2), bulk_add_20000_s=round(bulk, 2), add_one_ms=med(add1), remove_one_ms=med(rm1), nest_ms=med(nest), unnest_ms=med(unnest)),
                chain_100_last_add_ms=round(chain[-1], 2),
                spike_numbers="earlier measurements (bigint, no rules, no record, no walls): add 0.27-0.38 ms, remove 0.23-0.33 ms, nest 20,000: 306-352 ms; time-ordered uuid: add 0.43 ms")
+print(" / ".join(("ok " if r["ok"] else "RED ") + r["check"][:70] + ("" if r["ok"] else ": " + r["detail"][:200]) for r in C.rows), flush=True)   # every check, the reds with their words
 finish("nesting", C, "closure: 0 differences after 10,000 churn + 10,000 two-kind + 16,000 concurrent operations; add %.2f ms, remove %.2f ms, nest 20,000: %s ms" %
        (numbers["churn_add_ms"]["p50"], numbers["churn_remove_ms"]["p50"], numbers["group_20000"]["nest_ms"]), numbers,
        "2,000 nodes all created by one caller who therefore may change both ends of every link; writes by core_app with rules, record and walls on "

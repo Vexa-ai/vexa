@@ -152,7 +152,6 @@ signin_link() {   # sign-in by a one-time link, when no Google client is given a
   fi
   put secrets/api/session.key "$(random_hex)" || die "the session key could not be written into secrets/api"
   setting BRAIN_SESSION_KEY_FILE /run/brain/session.key
-  [ -n "$(value BRAIN_SESSION_EPOCH)" ] || setting BRAIN_SESSION_EPOCH "$(date +%s)"
   setting BRAIN_SIGNIN_LINK 1
 }
 
@@ -174,7 +173,6 @@ google() {   # Google sign-in, only when a client is given (or was given at an e
   setting BRAIN_GOOGLE_CLIENT_ID "$id"
   setting BRAIN_GOOGLE_SECRET_FILE /run/brain/google_client_secret
   setting BRAIN_SESSION_KEY_FILE /run/brain/session.key
-  [ -n "$(value BRAIN_SESSION_EPOCH)" ] || setting BRAIN_SESSION_EPOCH "$(date +%s)"
   if [ -n "$domains" ]; then
     setting BRAIN_GOOGLE_ALLOW "$allow"; setting BRAIN_GOOGLE_HD "$domains"; setting BRAIN_GOOGLE_OPERATOR "$(value BRAIN_OPERATOR_EMAIL)"
   else

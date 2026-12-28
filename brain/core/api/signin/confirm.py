@@ -1,7 +1,7 @@
 """The page where a person's own press makes an answer theirs.
 What it is:
   * its OWN origin (CONFIRM_ORIGIN, e.g. https://confirm.<brain host>), served by a listener of its own on CONFIRM_PORT
-    (server/confirm_site.py, rows CROUTES of server/routes.py). Nothing else is served there; none of it is served on the main origin or
+    (pages/confirm_site.py, rows CROUTES of server/routes.py). Nothing else is served there; none of it is served on the main origin or
     the webapp origin.
   * its own session cookie (__Host-brain-confirm), sealed with a key for this origin only (CONFIRM_SESSION_KEY_FILE; on loopback it may be
     derived from the sign-in's), set at the end of the same Google sign-in, with this origin's own redirect URI. The main origin's cookie
@@ -37,6 +37,7 @@ from core.api.records import writers
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
+from core.api.signin import ended
 from core.api.signin import round_trip
 from core.api.signin import sealed_values
 from core.api.signin import session
@@ -114,7 +115,7 @@ def configure(scfg, env=None):
 def session_caller(h):
     """the person behind this origin's own cookie, or None. Never a bearer, a connector, the main origin's cookie or the dev cookie."""
     if not CFG or h.headers.get("Authorization") is not None: return None
-    return session.session(CFG, h)
+    return session.person(CFG, session.cookies(h).get(CFG["session_cookie"]))
 
 
 def same_origin_post(h):
@@ -338,7 +339,7 @@ def error_view(status, msg):
     return doc("Not answered", "<h1>Not answered</h1><div class=st>%s</div>" % E(msg))
 
 
-# ---- the routes (server/confirm_site.py dispatches to these) -----------------------------------------------------------------
+# ---- the routes (pages/confirm_site.py dispatches to these) -----------------------------------------------------------------
 def at_view(h, m, p, q):
     if m != "GET": raise errors.Fail(405, "GET only")
     rid = p[3:]
@@ -385,11 +386,8 @@ def at_auth(h, m, p, q):
     if p == "/api/auth/callback/google": return round_trip.callback(CFG, h, q)
     if not same_origin_post(h): return h.send(403, {"error": "sign-out needs this site's own Origin"}, headers=OWN)
     s = sealed_values.unseal(CFG["k_session"], session.cookies(h).get(CFG["session_cookie"]) or "")
-    if s and isinstance(s.get("s"), str) and isinstance(s.get("x"), int):
-        with session.LOCK:
-            now = time.time()
-            for k in [k for k, x in session.REVOKED.items() if x < now]: del session.REVOKED[k]
-            session.REVOKED[s["s"]] = s["x"]
+    if s and isinstance(s.get("s"), str) and isinstance(s.get("x"), int) and not ended.end(s["s"], session.latest_end(CFG, s)):   # on every replica
+        return h.send(503, raw=doc("Not signed out", "<h1>Not signed out everywhere</h1><p>Sign out again.</p>"), ctype="text/html; charset=utf-8", headers=OWN)
     return h.send(200, raw=doc("Signed out", "<h1>Signed out</h1>"), ctype="text/html; charset=utf-8",
                   headers=OWN + [round_trip.cookie(CFG, CFG["session_cookie"], "", 0, "Strict")])
 

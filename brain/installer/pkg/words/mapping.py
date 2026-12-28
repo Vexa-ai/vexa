@@ -3,7 +3,7 @@ import ast
 
 from pkg.read import Refused, is_docstring
 from .automation import AutomationSpec, Reader, check, key, leaves
-from .connection import EVENT_PATH
+from .connection import EVENT_PATH, hook_connection
 from .names import hyphenated, names_in
 from .part import BROKER, add, seed
 
@@ -50,8 +50,7 @@ def mapping_body(spec, name, title, run_as=None):
 def maps_events(body, connection):
     """the event kinds an automation turns into records for one connection: a hook trigger, with a when that names the
     connection and the event kinds"""
-    trigger = body.get("trigger", {})
-    if not (trigger.get("on") == "fact" and trigger.get("kind") == "Connection" and trigger.get("fact_kind") == "hook"):
+    if not (hook_connection(body)[0] and body["trigger"].get("fact_kind") == "hook"):
         return set()
     found = leaves(body.get("when"))
     if not any(l.get("path") == "fact.connection" and l.get("op") == "eq" and l.get("value") == connection for l in found):

@@ -12,8 +12,8 @@ from core.api.language import clock
 from core.api.language import convert
 from core.api.language import forms
 from core.api.language import mapping
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import paths
 
 TIMES = tuple(10 ** i for i in range(1, 10))  # a multiplied copy: a whole number times 10..10^9, exactly
@@ -89,7 +89,7 @@ def value(v, ctx, cursor=paths.MISSING):
     """(ok, value): a literal as it is; {"copy": path} copied (ok False when absent); {"copy": "cursor"} the kept cursor;
     {"copy": path, "times": 10^k} the whole number there times 10^k (ok False when absent or not a whole number);
     {"copy": path, "by": [paths], "times"?, "per"?} the whole numbers there multiplied, times 10^k, floor-divided by per;
-    {"op": name, "args": [values]} an op tree (language/ops), its args read by this same function, a get as a copy"""
+    {"op": name, "args": [values]} an op tree (language), its args read by this same function, a get as a copy"""
     if shape.is_op(v): return core.run(v, lambda a: value(a, ctx, cursor), lambda p: at_path(p, ctx), clock.clock_of(ctx))
     if v == {"copy": "cursor"}: return (cursor is not paths.MISSING, None if cursor is paths.MISSING else cursor)
     if is_times(v): return mapping.value_times(v, ctx)

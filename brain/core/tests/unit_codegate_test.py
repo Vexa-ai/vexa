@@ -12,7 +12,7 @@ _l = SourceFileLoader("codegate", os.path.join(ROOT, "shared", "checks", "gates"
 G = module_from_spec(spec_from_loader("codegate", _l)); _l.exec_module(G)
 OK, BAD = [0], []
 TMP = tempfile.TemporaryDirectory(); G.ROOT = TMP.name
-for _d in ("server", "runs/agent", "request"): os.makedirs(os.path.join(TMP.name, "core", "api", _d))
+for _d in ("server", "agent", "request"): os.makedirs(os.path.join(TMP.name, "core", "api", _d))
 
 
 def found(text, name="server/app.py"):
@@ -48,12 +48,13 @@ red("a handler that is the module's own", ONE.replace(", term)", ", signal)"))
 red("__dict__", "class A: pass\nA().__dict__\n")
 red("os.kill", "import os\nos.kill(1, 9)\n")
 # whose module may import whose
-for x in ("request/tx.py", "runs/agent/chat.py", "runs/agent/__main__.py", "runs/__init__.py", "request/__init__.py", "runs/agent/__init__.py", "server/other.py"): found("", x)
+for x in ("request/tx.py", "agent/chat.py", "agent/__main__.py", "runs/__init__.py", "request/__init__.py", "agent/__init__.py", "server/other.py"): found("", x)
 got = found("from core.api.request import tx\nimport core.api.request.tx\n"); check("a folder's module by its full name passes", got == [], got)
-got = found("from core.api.runs.agent import chat\nfrom core.api.request import tx\n", "runs/agent/__main__.py"); check("the agent's start file imports the core", got == [], got)
-red("the core imports the agent", "from core.api.runs.agent import chat\n")
-red("the core imports the agent's folder", "from core.api.runs import agent\n")
-red("the agent's other files import the core", "from core.api.request import tx\n", "runs/agent/chat.py")
+got = found("from core.api.agent import chat\nfrom core.api.request import tx\n", "agent/__main__.py"); check("the agent's start file imports the core", got == [], got)
+red("the core imports the agent", "from core.api.agent import chat\n")
+got = found("from core.api.agent import answers, model_loop\n"); check("the core imports what it shares with the agent", got == [], got)
+red("the core imports the agent's folder", "from core.api import agent\n")
+red("the agent's other files import the core", "from core.api.request import tx\n", "agent/chat.py")
 red("a module by its short name", "import tx\n")
 red("a relative import", "from . import other\n")
 red("the package above the core", "from core import api\n")

@@ -11,8 +11,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES
 
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
+from pkg.release import compile_package
+from pkg.read import from_disk
 from in_memory import brain_with, changed, look, put, records
 
 SOURCES = from_disk(PACKAGES, SAMPLES)

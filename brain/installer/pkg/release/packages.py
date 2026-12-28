@@ -80,7 +80,14 @@ class Packages:
         return keep(folder, files, taken, package)
 
     def find(self, package, name):
-        """A class this package declares, or one it imports from another package."""
+        """A class this package declares, or one it imports from another package; refused when there is none by that name"""
+        found = self.seek(package, name)
+        if found is None:
+            raise Refused("%s: no class %s, here or imported" % (package.dir, name))
+        return found
+
+    def seek(self, package, name):
+        """The same, or None when there is no class by that name. A package that cannot be read is refused, never taken for none."""
         if name in package.classes:
             return Found("type", package, name, package.classes[name])
         if name in package.shapes:
@@ -93,8 +100,8 @@ class Packages:
                 return Found(what, package, name, declared[name])
         if name in package.imports:
             folder, original = package.imports[name]
-            return self.find(self.get(folder), original)
-        raise Refused("%s: no class %s, here or imported" % (package.dir, name))
+            return self.seek(self.get(folder), original)
+        return None
 
     def base_vocabulary(self, word):
         """every class of one vocabulary word Base declares: {name: spec}"""

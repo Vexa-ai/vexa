@@ -14,7 +14,7 @@ NESTED = re.compile(r"\((?:[^()\\]|\\.)*[*+}](?:[^()\\]|\\.)*\)\s*[*+{]")   # (â
 ELEMENTS = ("script|style|iframe|frame|frameset|object|embed|applet|img|image|svg|math|link|meta|base|form|input|button|textarea|"
             "select|option|a|area|map|video|audio|source|track|template|slot|html|head|body|div|span|p|b|i|u|s|em|strong|small|big|br|"
             "hr|table|thead|tbody|tr|td|th|ul|ol|li|dl|dt|dd|h[1-6]|pre|code|font|center|marquee|blink|details|summary|dialog|"
-            "noscript|noembed|noframes|picture|portal|xmp|plaintext|listing|label|fieldset|legend|output|canvas|svg|use|"
+            "noscript|noembed|noframes|picture|portal|xmp|plaintext|listing|label|fieldset|legend|output|canvas|use|"
             "foreignobject|animate|set|bgsound|keygen|isindex|param|basefont|nav|section|article|header|footer|main|aside")
 HTML = re.compile(r"</?(?:(?:%s)(?![\w-])|[a-z][^\s/<>]*[\s/][^<>]*=)|<[!?]" % ELEMENTS, re.I)   # a tag opens only as <letter, </, <!, <?
 SCRIPT = re.compile(r"^(?:javascript|vbscript|data):", re.I)   # as a link: the string opens with it (in a tag, HTML refuses it)
@@ -189,8 +189,8 @@ def _is(v, t):
 
 
 def misfit(catalog, part, value, at=""):
-    """None when value fits the catalog's part (or the catalog has no such part), else (JSON pointer, one sentence)"""
+    """None when value fits the catalog's part, else (JSON pointer, one sentence); a part the catalog lacks fits nothing"""
     sc = catalog["parts"].get(part)
     if sc is None:
-        return None
+        return _data(value, at) or (at or "/", "the catalog has no part %s" % part)
     return _Walk(sc).err(sc, value, at) or _data(value, at)

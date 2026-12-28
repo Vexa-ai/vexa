@@ -161,7 +161,7 @@ RETURNS TABLE (total numeric, counted bigint, skipped bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
 BEGIN
-  IF me IS NULL OR x IS NULL OR grp IS NULL OR field IS NULL OR k IS NULL OR k IN (1, 2, 3) OR NOT public.core_may_see(x) OR NOT public.core_may_see(grp) THEN RETURN; END IF;   -- review core-fg #1: only who may see the group (never a member alone: that would probe others' membership)
+  IF me IS NULL OR x IS NULL OR grp IS NULL OR field IS NULL OR k IS NULL OR k IN (1, 2, 3) OR NOT public.core_may_see(x) OR NOT public.core_may_see(grp) THEN RETURN; END IF;   -- only who may see the group: a member alone could probe the membership of others
   RETURN QUERY
     WITH m AS (
       SELECT l.dst AS id FROM public.link l WHERE outward AND l.src = x AND l.kind = k AND public.core_in_group(l.by, grp)
@@ -178,18 +178,6 @@ BEGIN
     SELECT coalesce(sum((r.b ->> field)::numeric) FILTER (WHERE r.num), 0), count(*) FILTER (WHERE r.num), count(*) FILTER (WHERE NOT r.num)
       FROM r;
 END$$;
-
--- ---- core_own_linked: the caller's own nodes linked to x, with their bodies, in one indexed read
--- Only nodes the caller created and linked. When somebody else wrote the current revision the body is NULL but the row is there: whoever
--- sums such nodes must learn that one was changed. The API does not call it: it is the owner's.
-CREATE FUNCTION core_own_linked(x uuid, k smallint) RETURNS TABLE (id uuid, body text, mine boolean)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-  WITH me AS (SELECT nullif(current_setting('core.caller', true), '')::uuid AS me)
-  SELECT n.id, CASE WHEN n.by = me.me THEN n.body END, n.by = me.me FROM me, public.link l
-    JOIN public.node n ON n.id = l.src
-    JOIN public.core_creator cr ON cr.node = l.src
-   WHERE l.dst = x AND l.kind = k AND l.by = me.me AND cr.holder = me.me AND k >= 100 AND public.core_may_see(x)
-$$;
 
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION

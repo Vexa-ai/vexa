@@ -14,10 +14,10 @@ sys.path.insert(0, BRAIN)
 
 from core.api.connections import broker
 from core.api.language import check as language_check
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.language import when as language_when
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.request import context
 from core.api.runs import chain as runs_chain
 from core.api.runs import loading
@@ -26,6 +26,7 @@ from core.api.runs import state
 from core.api.runs import triggers
 from core.api.runs import worker
 from core.api.records import search
+from core.api.request import errors
 from core.tests.api.stand_in import stand_in
 import copy, itertools, json, os, sys, types
 
@@ -38,8 +39,7 @@ def check(name, c, got=None):
     else: BAD.append("%s: %s" % (name, json.dumps(got, default=str)[:600]))
 
 
-class Fail(Exception):
-    def __init__(s, status, msg=""): super().__init__(msg); s.status = status
+Fail = errors.Fail   # the core's own refusal, with its extra (reason, id): the worker reads them
 
 
 class Store:
@@ -47,7 +47,7 @@ class Store:
     def __init__(s): s.n = {}; s.links = set(); s.fid = itertools.count(1); s.writes = []
     def add(s, nid, body, by=OP): s.n[nid] = {"id": nid, "body": json.dumps(body), "rev": 1, "by": by, "facts": []}
     def get_node(s, caller, nid, q=None):
-        if nid not in s.n: raise Fail(404)
+        if nid not in s.n: raise Fail(404, "")
         x = copy.deepcopy(s.n[nid]); x["can_change"] = True; x["links"] = []
         return x
     def write(s, caller, ops, pre=None, post=None):
@@ -61,15 +61,15 @@ class Store:
                 named[o.get("as")] = nid; out.append({"id": nid, "existing": ex})
             elif o["op"] == "link":
                 k = (named.get(o["src"], o["src"]), named.get(o["dst"], o["dst"]), o["kind"])
-                if k in s.links: raise Fail(409)
+                if k in s.links: raise Fail(409, "")
                 s.links.add(k); out.append({})
             elif o["op"] == "fact":
-                if named.get(o["node"], o["node"]) not in s.n: raise Fail(404)   # an item never queued has no node: the core refuses
+                if named.get(o["node"], o["node"]) not in s.n: raise Fail(404, "")   # an item never queued has no node: the core refuses
                 s.n[named.get(o["node"], o["node"])]["facts"].append({"id": next(s.fid), "body": dict(o["body"], **({"cause": cause} if cause else {})), "source": o["source"], "by": caller})
                 out.append({})
             elif o["op"] == "edit":
                 n = s.n[o["id"]]
-                if n["rev"] != o["rev"]: raise Fail(409)
+                if n["rev"] != o["rev"]: raise Fail(409, "")
                 n["body"] = json.dumps(o["body"]); n["rev"] += 1; out.append({})
         return out
 
@@ -80,6 +80,9 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 SEEDED = limits_record()
 loading.LIMS, loading.CEILS, _ = limits.check(SEEDED)
+st.add(keys.key_id(OP, limits.KEY), SEEDED, OP)   # the operator's Limits record, where a real brain keeps it
+S.pub_node = lambda nid: (lambda n: (n is not None, n and n["by"], n and n["body"]))(st.n.get(str(nid)))
+S.op_member = lambda by: by == OP
 loading.setups = lambda op: {}; loading.live_ids = lambda op: frozenset(); loading.listed = lambda n: True   # every automation here is installed (a live Setup holds its identity)
 stand_in(S)
 keys.OPERATOR = OP
@@ -204,7 +207,6 @@ del w.enqueue
 
 # 6. the budget: past chain_work_per_minute a starter's next item is not queued, loudly
 loading.LIMS = dict(loading.LIMS, chain_work_per_minute=2); w.spent = {}
-QUEUE = w.queue; st.add(QUEUE, {"kind": "Collection"})
 a = {"id": AID, "rev": 1}
 ch = {"id": "event:900", "by": ANA, "seen": []}
 for i in range(3): w.enqueue(a, "fact/%d" % (900 + i), {"node": CARD, "event": 900 + i}, 1, ch)
@@ -235,8 +237,8 @@ language_check.check_automation = real_check
 # 7. the guard: an automation over the record's limits is refused, loudly, with the reason word limits; needs within ceilings run
 STEP = {"action": "write_fact", "on": "record", "body": {"kind": "x"}}
 BIG = dict(AUTO, steps=[STEP] * 11)
-check("eleven steps: refused by the seeded record", bounds.within(BIG, loading.LIMS, loading.CEILS) is not None)
-check("eleven steps with needs under a raised ceiling: fits", bounds.within(dict(BIG, needs={"automation_steps": 11}), loading.LIMS, dict(loading.CEILS, automation_steps=11)) is None)
+check("eleven steps: refused by the seeded record", automation_limits.within(BIG, loading.LIMS, loading.CEILS) is not None)
+check("eleven steps with needs under a raised ceiling: fits", automation_limits.within(dict(BIG, needs={"automation_steps": 11}), loading.LIMS, dict(loading.CEILS, automation_steps=11)) is None)
 check("the guard's reason maps to the word limits", outcomes.reason_word("limits: steps holds 11 steps", "refused") == "limits")
 
 # 8. no Limits record, or an invalid one: the worker starts nothing
@@ -258,14 +260,15 @@ OF = u(700); st.add(OF, {"kind": "Thing", "flag": "a"})
 REQ = {"action": "set_field", "on": "record", "field": "flag", "from": "b", "value": "c"}   # a refusal (an unmet require is ok)
 LOG = lambda kind: {"action": "write_fact", "on": "record", "body": {"kind": kind, "status": {"copy": "failure.status"}, "reason": {"copy": "failure.reason"}}}
 AF = {"kind": "Automation", "name": "f", "run_as": ME, "scope": OF, "trigger": {"on": "change", "kind": "Thing"}, "steps": [REQ],
-      "on_fail": [{"when": {"all": [{"path": "failure.reason", "op": "eq", "value": "resync_required"}]}, "step": LOG("reset")},
+      "on_fail": [{"when": {"all": [{"path": "failure.reason", "op": "eq", "value": "broker refused: resync_required"}]}, "step": LOG("reset")},
                   {"when": {"all": [{"path": "failure.status", "op": "eq", "value": "refused"}]}, "step": LOG("refused-seen")}]}
 check("an automation with on_fail {when, step} fits automation.v1", language_check.check_automation(AF) is None, language_check.check_automation(AF))
 AFID = u(701); st.add(AFID, AF); w.autos[AFID] = st.n[AFID]; w.eff[AFID] = loading.LIMS
 res = w.run(u(702), {"automation": AFID, "automation_rev": 1, "input": {"node": OF}, "depth": 1})
 kinds = [f["body"] for f in st.n[OF]["facts"] if f["body"].get("kind") in ("reset", "refused-seen")]
-check("a refused step: only the on_fail whose when names that failure ran, and it read failure.status and failure.reason",
-      res["state"] == "refused" and [k["kind"] for k in kinds] == ["refused-seen"] and kinds[0]["status"] == "refused" and "does not hold" in kinds[0]["reason"], kinds)
+# failure.reason is one fixed word (outcomes.reason_word), never the text of a node, a grant or a service
+check("a refused step: only the on_fail whose when names that failure ran, and it read failure.status and failure.reason, a fixed word",
+      res["state"] == "refused" and [k["kind"] for k in kinds] == ["refused-seen"] and kinds[0]["status"] == "refused" and kinds[0]["reason"] == "not runnable", kinds)
 # the outside service's own reason: a request answered failed with "resync_required"
 keep_call = broker.broker_call
 broker.broker_call = lambda req: {"v": 1, "request_id": req["request_id"], "status": "refused", "reason": "resync_required"}
@@ -275,15 +278,15 @@ ARID = u(703); st.add(ARID, AR); w.autos[ARID] = st.n[ARID]; w.eff[ARID] = loadi
 st.add(u(704), {"kind": "Work"}, WID)   # the answer goes on the work item, the worker's own node
 res = w.run(u(704), {"automation": ARID, "automation_rev": 1, "input": {"node": OF}, "depth": 1})
 kinds = [f["body"] for f in st.n[OF]["facts"] if f["body"].get("kind") == "reset"]
-check("a request the service refused with its own reason: failure.reason is that reason, and the resync on_fail ran",
-      res["state"] == "refused" and kinds and kinds[-1]["reason"] == "resync_required", (res, kinds))
+check("a request the broker refused with a word of its vocabulary: failure.reason is «broker refused: <word>», and the resync on_fail ran",
+      res["state"] == "refused" and kinds and kinds[-1]["reason"] == "broker refused: resync_required", (res, kinds))
 broker.broker_call = keep_call
 # a core refusal (a 409 race) is not that reason: failure.core names the core's code and the resync step does not run
 AC = dict(AF, steps=[{"action": "set_field", "on": "record", "field": "flag", "value": "c"}])
 ACID = u(705); st.add(ACID, AC); w.autos[ACID] = st.n[ACID]; w.eff[ACID] = loading.LIMS
 keep_w = S.write
 def race(caller, ops, pre=None, post=None):
-    if any(o["op"] == "edit" for o in ops): raise Fail(409)
+    if any(o["op"] == "edit" for o in ops): raise Fail(409, "")
     return keep_w(caller, ops, pre, post)
 S.write = race; n_reset = len([f for f in st.n[OF]["facts"] if f["body"].get("kind") == "reset"])
 res = w.run(u(706), {"automation": ACID, "automation_rev": 1, "input": {"node": OF}, "depth": 1}); S.write = keep_w
@@ -374,6 +377,8 @@ check("W1 ... and its one matching event is queued and spends its budget", START
 BADA, OTHA = u(821), u(822)
 st.add(BADA, dict(AUTO, steps=[{"action": "nope"}])); st.add(OTHA, AUTO, ANA)
 search.walk = (lambda caller, q: {"results": [{"id": BADA}, {"id": OTHA}]})
+loading.load_key = lambda op, ids: {i: (int(st.n[i].get("rev", 1)), bool(st.n[i].get("ended"))) for i in ids if i in st.n}   # (rev, ended), as the operator sees them
+loading.filed = lambda op, srcs: {x: (2, 822) for x in srcs}   # two records newly filed into the list: its (count, newest seq) moved, so it is walked again
 runs_of = lambda nid: [f["body"] for f in st.n[nid]["facts"] if f["body"].get("kind") == "run"]
 w.load(); w.load()
 check("W1 the checker refuses an automation: not loaded, one refused run fact, reason word contract refused, over two loads",

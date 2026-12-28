@@ -10,7 +10,7 @@ sys.path.insert(0, BRAIN)
 
 from core.tests import client
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
-from core.api.signin import accounts_for_tests as aft
+from core.api.test_doors import accounts_for_tests as aft
 import contextlib, io, types
 
 C = client.Checks()
@@ -39,7 +39,7 @@ def write(caller, ops, **k):
 
 aft.batch = types.SimpleNamespace(write=write)
 aft.end_to_end_person = types.SimpleNamespace(end=lambda me, tp: done.append(("end", tp)))
-aft.above = types.SimpleNamespace(hooks=types.SimpleNamespace(erase_stopped=lambda tp, run, h=None: (done.append(("stopped", tp)), run())[1]))
+aft.erase = types.SimpleNamespace(stopped_first=lambda tp, run, h=None: (done.append(("stopped", tp)), run())[1])
 aft.test_of = lambda me, tp: "n1"
 
 done.clear(); aft.transaction = tx_of(fail=True)
@@ -54,7 +54,7 @@ deleted = [i for i, x in enumerate(done) if x == ("write", "test-account-deleted
 erased = [i for i, x in enumerate(done) if x == ("sql", "SELECT erase")]
 C.add("...and writes the test-account-deleted fact once, after the erase", len(deleted) == 1 and erased and deleted[0] > erased[0], done)
 C.add("...and asks the end of its outside account before the erase, while the test person can still ask", done.index(("end", TP)) < erased[0], done)
-C.add("...and the erase goes through the stop first (hooks.erase_stopped), after that end", done.index(("end", TP)) < done.index(("stopped", TP)) < erased[0], done)
+C.add("...and the erase goes through the stop first (erase.stopped_first), after that end", done.index(("end", TP)) < done.index(("stopped", TP)) < erased[0], done)
 
 def refused(caller, ops, **k): raise aft.errors.Fail(503, "the write failed")
 

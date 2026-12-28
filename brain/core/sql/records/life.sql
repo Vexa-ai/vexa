@@ -1,150 +1,59 @@
--- What a record is now, beside its history: one narrow row a record (node_now: live or ended, its kind, how often it was edited, what
--- people set on it), and one row a record and writer (node_hand: whether that hand made it, how many revisions it wrote, how many of them
--- under an automation's cause, how many statements it made on it). Triggers keep both in the transaction of the act, so a question about
--- a record's present or its hands reads rows and not its facts.
--- Only the functions here read the tables: they have no policy and the application has no right on them.
+-- The head of a record: one row of node_now for each record, beside its body and its history. It says what a read needs without opening
+-- the body (kind, size, when, position), whether the record is live, how often it was edited, the last day it was used, and what people
+-- set on it. One trigger on node writes it, in the transaction of the write; node_end's trigger keeps the state.
+-- Only the functions here and in records/life.sql read it: it has no policy and the application has no right on it.
 SET ROLE core_owner;
 
--- state: 1 live, 4 ended, since state_at (2 stale and 3 archived are kept free for the sweeps that will set them)
--- kind ('' when the body names none), first_by, edits, was_permission, state: derived from the history, and checked against it
--- checked_at, holds_until, replaced_by, pinned: set by people through the doors below; nothing in the history says them
--- used_on, archive_on, check_on, fits: no writer yet
+-- kind: '' when the body names none. state: 1 live, 4 ended, since state_at.
+-- checked_at, holds_until, replaced_by, pinned: set by people through the doors below; nothing in the history says them.
 CREATE TABLE node_now (
   node           uuid PRIMARY KEY,
   kind           text NOT NULL DEFAULT '',
-  state          smallint NOT NULL DEFAULT 1 CHECK (state BETWEEN 1 AND 4),
+  bytes          integer NOT NULL,
+  at             timestamptz NOT NULL,
+  seq            bigint NOT NULL,
+  state          smallint NOT NULL DEFAULT 1 CHECK (state IN (1, 4)),
   state_at       timestamptz NOT NULL DEFAULT now(),
-  first_by       uuid NOT NULL,
   edits          int NOT NULL DEFAULT 0,
-  was_permission boolean NOT NULL DEFAULT false,
-  used_on        date,
-  archive_on     date,
-  check_on       date,
+  used_on        date NOT NULL DEFAULT current_date,
   checked_at     timestamptz,
   holds_until    timestamptz,
   replaced_by    uuid,
-  pinned         boolean NOT NULL DEFAULT false,
-  fits           int
+  pinned         boolean NOT NULL DEFAULT false
 );
-CREATE INDEX node_now_due ON node_now (kind, state, used_on) WHERE NOT pinned;
-CREATE INDEX node_now_check ON node_now (check_on) WHERE check_on IS NOT NULL;
+CREATE INDEX node_now_kind_at ON node_now (kind, at, seq) WHERE kind <> '';
+CREATE INDEX node_now_used ON node_now (kind, used_on) WHERE NOT pinned;
 REVOKE ALL ON node_now FROM PUBLIC;
 
--- A writer keeps its id here as the facts keep it: after an erase it is the tombstone's id. A row whose counts all come to nothing goes.
-CREATE TABLE node_hand (
-  node    uuid NOT NULL,
-  by      uuid NOT NULL,
-  made    boolean NOT NULL DEFAULT false,
-  edits   int NOT NULL DEFAULT 0,        -- revisions this hand wrote
-  caused  int NOT NULL DEFAULT 0,        -- of them, under an automation's cause
-  said    int NOT NULL DEFAULT 0,        -- statements (facts of any source but core) by this hand
-  made_tx xid8,                          -- the transaction that made the record, on the maker's row
-  PRIMARY KEY (node, by)
-);
-REVOKE ALL ON node_hand FROM PUBLIC;
+-- The head as reads by kind see it: kind NULL when the body names none.
+CREATE VIEW record_head AS
+  SELECT w.node, nullif(w.kind, '') AS kind, w.bytes, w.at, w.seq FROM public.node_now w;
+REVOKE ALL ON record_head FROM PUBLIC;
 
--- ---- What the history says, read from node, node_end and fact; ids NULL: every record
--- A body that names the kind Grant: what core_is_permission (access/lost-rights.sql) reads in an earlier text
-CREATE FUNCTION core_is_grant_body(b text) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT CASE WHEN b LIKE '%Grant%' OR strpos(b, chr(92) || 'u') > 0 THEN coalesce(public.b2_json(b)->>'kind' = 'Grant', false) ELSE false END $$;
 CREATE FUNCTION core_kind_text(b text) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(public.b2_json(b)->>'kind', '') $$;
 
-CREATE FUNCTION core_node_now_rebuilt(ids uuid[] DEFAULT NULL) RETURNS TABLE (node uuid, kind text, state smallint, state_at timestamptz,
-  first_by uuid, edits int, was_permission boolean) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT n.id, public.core_kind_text(n.body), CASE WHEN e.node IS NULL THEN 1 ELSE 4 END::smallint, coalesce(e.at, c.at, n.at),
-         coalesce(c.by, (SELECT k.holder FROM public.core_creator k WHERE k.node = n.id), n.by), n.rev - 1,
-         EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'op' = 'node.edit'
-                    AND public.core_is_grant_body(f.body->>'prev'))
-    FROM public.node n
-    LEFT JOIN public.node_end e ON e.node = n.id
-    LEFT JOIN LATERAL (SELECT f.by, f.at FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'op' = 'node.create'
-                        ORDER BY f.id LIMIT 1) c ON true
-   WHERE ids IS NULL OR n.id = ANY (ids)
-$$;
-CREATE FUNCTION core_node_hand_rebuilt(ids uuid[] DEFAULT NULL) RETURNS TABLE (node uuid, by uuid, made boolean, edits int, caused int,
-  said int, made_tx xid8) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT f.node, f.by, coalesce(bool_or(h.op = 'node.create'), false), (count(*) FILTER (WHERE h.op = 'node.edit'))::int,
-         (count(*) FILTER (WHERE h.op = 'node.edit' AND f.body ? 'cause'))::int, (count(*) FILTER (WHERE f.source <> 'core'))::int,
-         min(f.tx) FILTER (WHERE h.op = 'node.create')
-    FROM public.fact f CROSS JOIN LATERAL (SELECT CASE WHEN f.source = 'core' THEN f.body->>'op' END AS op) h
-   WHERE (ids IS NULL OR f.node = ANY (ids)) AND (f.source <> 'core' OR h.op IN ('node.create', 'node.edit'))
-   GROUP BY f.node, f.by
-$$;
-
--- ---- The present for a record's answer: the records the caller may see, and no replacement it may not see
-CREATE FUNCTION core_now_of(ids uuid[]) RETURNS TABLE (node uuid, state smallint, checked_at timestamptz, holds_until timestamptz,
-  replaced_by uuid, pinned boolean) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT v.id, coalesce(w.state, r.state), w.checked_at, w.holds_until,
-         CASE WHEN public.core_may_see(w.replaced_by) THEN w.replaced_by END, coalesce(w.pinned, false)
-    FROM unnest((SELECT public.core_may_see_any(ids))) AS v(id)
-    LEFT JOIN public.node_now w ON w.node = v.id
-    LEFT JOIN LATERAL (SELECT x.state FROM public.core_node_now_rebuilt(ARRAY[v.id]) x WHERE w.node IS NULL) r ON true
-$$;
-
--- ---- The doors: each asks the right to change the record first
-CREATE FUNCTION core_now_row(n uuid) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  IF n IS NULL OR NOT public.core_may_change(n) THEN
-    RAISE EXCEPTION 'caller % may not change node %', public.core_caller(), n USING ERRCODE = '42501';
-  END IF;
-  PERFORM 1 FROM public.node WHERE id = n FOR UPDATE;                     -- no write of n comes between its history and its rows
-  PERFORM public.core_now_touch(n);
-  RETURN n;
-END$$;
-
-CREATE FUNCTION core_pin(n uuid, pin boolean) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  UPDATE public.node_now SET pinned = pin WHERE node = public.core_now_row(n) $$;
-CREATE FUNCTION core_checked(n uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  UPDATE public.node_now SET checked_at = now() WHERE node = public.core_now_row(n) $$;
-CREATE FUNCTION core_holds_until(n uuid, t timestamptz) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  UPDATE public.node_now SET holds_until = t WHERE node = public.core_now_row(n) $$;
--- The record that replaces n must be one the caller may see: an id is never stored where it would point at what the caller cannot read.
-CREATE FUNCTION core_replaced_by(n uuid, r uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  IF r IS NOT NULL AND (r = n OR NOT public.core_may_see(r)) THEN
-    RAISE EXCEPTION 'a record is replaced by another one the caller may see' USING ERRCODE = '22023';
-  END IF;
-  UPDATE public.node_now SET replaced_by = r WHERE node = public.core_now_row(n);
-END$$;
-
--- ---- The writers: every change of a record keeps its rows, in the transaction of the change
--- A record with no row it can see gets its rows from the history it sees first, and the change is then already in them: true. When the
--- fill made the rows after the writer's snapshot was taken (a repeatable-read transaction), they are there but unseen: the insert then
--- refuses with 40001, and the write is asked again, never applied to nothing.
-CREATE FUNCTION core_now_touch(n uuid) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE c int;
-BEGIN
-  IF EXISTS (SELECT 1 FROM public.node_now w WHERE w.node = n) THEN RETURN false; END IF;
-  INSERT INTO public.node_now (node, kind, state, state_at, first_by, edits, was_permission)
-    SELECT r.* FROM public.core_node_now_rebuilt(ARRAY[n]) r ON CONFLICT (node) DO NOTHING;
-  GET DIAGNOSTICS c = ROW_COUNT;
-  IF c = 0 THEN RETURN false; END IF;
-  INSERT INTO public.node_hand SELECT r.* FROM public.core_node_hand_rebuilt(ARRAY[n]) r;
-  RETURN true;
-END$$;
-
--- A record made: its row. Edited: its count, its kind, and whether the text it leaves was a permission.
+-- ---- The writer
+-- Made: its head. Edited: kind, size, time, position, count and use.
 CREATE FUNCTION node_now_keep() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    INSERT INTO public.node_now (node, kind, state_at, first_by, edits) VALUES (NEW.id, public.core_kind_text(NEW.body), NEW.at, NEW."by", NEW.rev - 1)
-      ON CONFLICT (node) DO NOTHING;
+    INSERT INTO public.node_now (node, kind, bytes, at, seq, state_at, edits, used_on)
+      VALUES (NEW.id, public.core_kind_text(NEW.body), octet_length(NEW.body), NEW.at, NEW.seq, NEW.at, NEW.rev - 1, NEW.at::date);
   ELSE
-    PERFORM public.core_now_touch(NEW.id);
-    UPDATE public.node_now w SET edits = NEW.rev - 1, kind = public.core_kind_text(NEW.body),
-                                 was_permission = w.was_permission OR public.core_is_grant_body(OLD.body)
+    UPDATE public.node_now w SET kind = public.core_kind_text(NEW.body), bytes = octet_length(NEW.body), at = NEW.at, seq = NEW.seq,
+                                 edits = NEW.rev - 1,
+                                 used_on = CASE WHEN NEW.at IS DISTINCT FROM OLD.at THEN greatest(w.used_on, current_date) ELSE w.used_on END
      WHERE w.node = NEW.id;
   END IF;
   RETURN NULL;
 END$$;
 CREATE TRIGGER node_now_keep AFTER INSERT OR UPDATE ON node FOR EACH ROW EXECUTE FUNCTION node_now_keep();
 
--- A record that goes takes its rows with it, in the same transaction: one pass for all the records a statement deletes.
+-- A record that goes takes its head with it, in the same transaction: one pass for all the records a statement deletes.
 CREATE FUNCTION node_now_gone() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   DELETE FROM public.node_now w USING gone g WHERE w.node = g.id;
-  DELETE FROM public.node_hand h USING gone g WHERE h.node = g.id;
   RETURN NULL;
 END$$;
 CREATE TRIGGER node_now_gone AFTER DELETE ON node REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION node_now_gone();
@@ -152,7 +61,6 @@ CREATE TRIGGER node_now_gone AFTER DELETE ON node REFERENCING OLD TABLE AS gone 
 -- An end and its undo, as node_end follows them (records/ends.sql)
 CREATE FUNCTION node_now_end() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  PERFORM public.core_now_touch(coalesce(NEW.node, OLD.node));
   IF TG_OP = 'INSERT' THEN UPDATE public.node_now SET state = 4, state_at = NEW.at WHERE node = NEW.node;
   ELSE UPDATE public.node_now SET state = 1, state_at = now() WHERE node = OLD.node;
   END IF;
@@ -160,124 +68,126 @@ BEGIN
 END$$;
 CREATE TRIGGER node_now_end AFTER INSERT OR DELETE ON node_end FOR EACH ROW EXECUTE FUNCTION node_now_end();
 
--- A hand: the facts that make, edit or state about a record, counted on the writer's row as they come, go, or change writer (an erase
--- hands what a person left on records that stay to "all").
-CREATE FUNCTION node_hand_keep() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE f public.fact := coalesce(NEW, OLD);
-BEGIN
-  IF f.source = 'core' AND coalesce(f.body->>'op', '') NOT IN ('node.create', 'node.edit') THEN RETURN NULL; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = f.node) OR public.core_now_touch(f.node) THEN RETURN NULL; END IF;
-  IF TG_OP IN ('DELETE', 'UPDATE') THEN PERFORM public.core_hand_add(OLD, -1); END IF;
-  IF TG_OP IN ('INSERT', 'UPDATE') THEN PERFORM public.core_hand_add(NEW, 1); END IF;
-  RETURN NULL;
-END$$;
-CREATE FUNCTION core_hand_add(f public.fact, d int) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE op text := CASE WHEN f.source = 'core' THEN f.body->>'op' END;
-BEGIN
-  INSERT INTO public.node_hand AS h (node, by, made, edits, caused, said, made_tx)
-    VALUES (f.node, f."by", coalesce(op = 'node.create', false) AND d > 0, CASE WHEN op = 'node.edit' THEN d ELSE 0 END,
-            CASE WHEN op = 'node.edit' AND f.body ? 'cause' THEN d ELSE 0 END, CASE WHEN f.source <> 'core' THEN d ELSE 0 END,
-            CASE WHEN op = 'node.create' AND d > 0 THEN f.tx END)
-    ON CONFLICT (node, by) DO UPDATE SET
-      made = CASE WHEN op = 'node.create' THEN d > 0 ELSE h.made END, made_tx = CASE WHEN op = 'node.create' THEN EXCLUDED.made_tx ELSE h.made_tx END,
-      edits = h.edits + EXCLUDED.edits, caused = h.caused + EXCLUDED.caused, said = h.said + EXCLUDED.said;
-  DELETE FROM public.node_hand h WHERE h.node = f.node AND h.by = f."by" AND NOT h.made AND h.edits = 0 AND h.said = 0;
-END$$;
-CREATE TRIGGER node_hand_i AFTER INSERT OR DELETE ON fact FOR EACH ROW EXECUTE FUNCTION node_hand_keep();
-CREATE TRIGGER node_hand_u AFTER UPDATE OF by ON fact FOR EACH ROW WHEN (OLD."by" IS DISTINCT FROM NEW."by") EXECUTE FUNCTION node_hand_keep();
+-- ---- Reads
+-- The present for a record's answer: the records the caller may see, and no replacement it may not see.
+CREATE FUNCTION core_now_of(ids uuid[]) RETURNS TABLE (node uuid, state smallint, checked_at timestamptz, holds_until timestamptz,
+  replaced_by uuid, pinned boolean) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT w.node, w.state, w.checked_at, w.holds_until, CASE WHEN public.core_may_see(w.replaced_by) THEN w.replaced_by END, w.pinned
+    FROM unnest((SELECT public.core_may_see_any(ids))) AS v(id) JOIN public.node_now w ON w.node = v.id
+$$;
+-- The heads of these nodes, those the caller may see.
+CREATE FUNCTION core_node_heads(ids uuid[]) RETURNS TABLE (node uuid, kind text, bytes integer) LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT w.node, nullif(w.kind, ''), w.bytes FROM unnest((SELECT public.core_may_see_any(ids))) AS v(id) JOIN public.node_now w ON w.node = v.id $$;
 
--- ---- The fill, for a database with records older than these tables
--- Its first call makes its setting node_now_fill, so it runs once the step is in, in batches beside the work by the search drain.
--- Whoever runs the database holds it (core_now_fill_stop, {"stop": true} in the setting) and lets it go on (core_now_fill_start); the
--- application may do neither. A new database has the setting node_now_filled from the start.
-INSERT INTO public.core_setting (key, value) VALUES ('node_now_filled', 'true');
-CREATE FUNCTION core_now_filled() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_now_filled') $$;
-CREATE FUNCTION core_now_fill_start() RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
-  UPDATE public.core_setting SET value = value - 'stop' WHERE key = 'node_now_fill' $$;
-CREATE FUNCTION core_now_fill_stop() RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
-  INSERT INTO public.core_setting (key, value) VALUES ('node_now_fill', '{"stop": true}')
-  ON CONFLICT (key) DO UPDATE SET value = core_setting.value || '{"stop": true}' $$;
-CREATE FUNCTION core_now_fill_left() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT count(*) FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_now w WHERE w.node = n.id) $$;
+-- The acts of hands on one record, read from its facts by their index when an install asks: made, edit (caused: under an
+-- automation's cause) or said (a statement of any source but core). A writer is named as the facts name it: after an erase, by the
+-- tombstone's id. It is written to be inlined into the question that asks it (one SELECT, invoker's rights, no SET clause, every name
+-- qualified), so EXISTS stops at the first act that answers, and a count of at most k acts reads at most k of them: the bound is the
+-- question's, and the answer under it is exact.
+CREATE FUNCTION core_hand_acts(n uuid) RETURNS TABLE (by uuid, act text, caused boolean) LANGUAGE sql STABLE AS $$
+  SELECT f.by, CASE f.body->>'op' WHEN 'node.create' THEN 'made' WHEN 'node.edit' THEN 'edit' END, f.body ? 'cause'
+    FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' IN ('node.create', 'node.edit')
+  UNION ALL
+  SELECT f.by, 'said', false FROM public.fact f WHERE f.node = n AND f.source <> 'core'
+$$;
 
--- 500 records at a time, for about ms milliseconds, in id order: each record's row and its hands, from its history. A record that is
--- being written is left for a later call: the lock on the record keeps every writer of its history out until its rows are in. A call
--- that finds none left writes node_now_filled. Returns the records it filled.
-CREATE FUNCTION core_now_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; after uuid; batch uuid[];
+-- ---- The doors: each asks the right to change the record first
+CREATE FUNCTION core_may_change_or_raise(n uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
-  IF public.core_now_filled() THEN RETURN 0; END IF;
-  INSERT INTO public.core_setting (key, value) VALUES ('node_now_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
-  PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_now_fill' AND NOT coalesce(s.value->>'stop' = 'true', false)
-    FOR SHARE;                                                                     -- who holds it waits for this call
-  IF NOT FOUND THEN RETURN 0; END IF;
-  LOOP
-    batch := ARRAY(SELECT x.id FROM public.node x WHERE (after IS NULL OR x.id > after)
-                      AND NOT EXISTS (SELECT 1 FROM public.node_now w WHERE w.node = x.id) ORDER BY x.id LIMIT 500 FOR UPDATE OF x SKIP LOCKED);
-    IF cardinality(batch) = 0 THEN
-      EXIT WHEN after IS NULL;
-      after := NULL;                                                               -- once more from the first, for those passed over
-      CONTINUE;
-    END IF;
-    INSERT INTO public.node_now (node, kind, state, state_at, first_by, edits, was_permission)
-      SELECT r.* FROM public.core_node_now_rebuilt(batch) r ON CONFLICT (node) DO NOTHING;
-    GET DIAGNOSTICS i = ROW_COUNT;
-    INSERT INTO public.node_hand SELECT r.* FROM public.core_node_hand_rebuilt(batch) r ON CONFLICT (node, by) DO NOTHING;
-    c := c + i; after := batch[cardinality(batch)];
-    IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
-  END LOOP;
-  IF public.core_now_fill_left() = 0 THEN
-    DELETE FROM public.core_setting WHERE key = 'node_now_fill';
-    INSERT INTO public.core_setting (key, value) VALUES ('node_now_filled', 'true') ON CONFLICT (key) DO NOTHING;
+  IF n IS NULL OR NOT public.core_may_change(n) THEN
+    RAISE EXCEPTION 'caller % may not change node %', public.core_caller(), n USING ERRCODE = '42501';
   END IF;
-  RETURN c;
 END$$;
 
--- ---- The tables against their history. When a live record became live again is not in the history: state_at is compared for an end
--- only. A stale record (2, records/used.sql) is live as far as its history goes. A record the fill has not reached has no rows yet, and that is no fault; a row whose record is gone always is.
-CREATE FUNCTION core_node_now_diff() RETURNS TABLE (node uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(r.node, w.node), CASE WHEN w.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'no such record' ELSE 'differs' END
-    FROM public.core_node_now_rebuilt() r FULL JOIN public.node_now w ON w.node = r.node
-   WHERE (w.node, w.kind, CASE WHEN w.state = 2 THEN 1 ELSE w.state END, CASE WHEN w.state = 4 THEN w.state_at END, w.first_by, w.edits, w.was_permission)
-         IS DISTINCT FROM (r.node, r.kind, r.state, CASE WHEN r.state = 4 THEN r.state_at END, r.first_by, r.edits, r.was_permission)
-$$;
-CREATE FUNCTION core_node_now_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT count(*) FROM public.core_node_now_diff() d WHERE d.what <> 'missing' OR public.core_now_filled() $$;
-CREATE FUNCTION core_node_hand_diff() RETURNS TABLE (node uuid, by uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(r.node, h.node), coalesce(r.by, h.by), CASE WHEN h.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'no such hand' ELSE 'differs' END
-    FROM public.core_node_hand_rebuilt() r FULL JOIN public.node_hand h ON h.node = r.node AND h.by = r.by
-   WHERE (h.node, h.made, h.edits, h.caused, h.said, h.made_tx) IS DISTINCT FROM (r.node, r.made, r.edits, r.caused, r.said, r.made_tx)
-     AND (public.core_now_filled() OR EXISTS (SELECT 1 FROM public.node_now w WHERE w.node = coalesce(r.node, h.node))
-          OR NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = coalesce(r.node, h.node)))
-$$;
-CREATE FUNCTION core_node_hand_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT count(*) FROM public.core_node_hand_diff() $$;
--- Both tables are written again from the history for the records that differ, and the rows of a record that is gone go; what people
--- set on a record stays, and a stale mark keeps its time.
-CREATE FUNCTION core_node_now_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
-DECLARE ids uuid[]; c bigint;
+-- Each door asks once, then writes the one row by its key.
+CREATE FUNCTION core_pin(n uuid, pin boolean) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT public.core_may_change_or_raise(n); UPDATE public.node_now SET pinned = pin WHERE node = n $$;
+CREATE FUNCTION core_checked(n uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT public.core_may_change_or_raise(n); UPDATE public.node_now SET checked_at = now() WHERE node = n $$;
+CREATE FUNCTION core_holds_until(n uuid, t timestamptz) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT public.core_may_change_or_raise(n); UPDATE public.node_now SET holds_until = t WHERE node = n $$;
+-- The record that replaces n must be one the caller may see: an id is never stored where it would point at what the caller cannot read.
+CREATE FUNCTION core_replaced_by(n uuid, r uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  LOCK TABLE public.node IN SHARE ROW EXCLUSIVE MODE;   -- reads go on, writes wait
-  LOCK TABLE public.fact IN SHARE ROW EXCLUSIVE MODE;
-  ids := ARRAY(SELECT d.node FROM public.core_node_now_diff() d UNION SELECT d.node FROM public.core_node_hand_diff() d);
-  DELETE FROM public.node_now w WHERE w.node = ANY (ids) AND NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = w.node);
-  INSERT INTO public.node_now AS w (node, kind, state, state_at, first_by, edits, was_permission)
-    SELECT r.* FROM public.core_node_now_rebuilt(ids) r
-    ON CONFLICT (node) DO UPDATE SET kind = EXCLUDED.kind,
-                                     state = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN 2 ELSE EXCLUDED.state END,
-                                     state_at = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN w.state_at ELSE EXCLUDED.state_at END, first_by = EXCLUDED.first_by,
-                                     edits = EXCLUDED.edits, was_permission = EXCLUDED.was_permission;
-  DELETE FROM public.node_hand h WHERE h.node = ANY (ids);
-  INSERT INTO public.node_hand SELECT r.* FROM public.core_node_hand_rebuilt(ids) r WHERE EXISTS (SELECT 1 FROM public.node x WHERE x.id = r.node);
-  c := cardinality(ids);
+  PERFORM public.core_may_change_or_raise(n);
+  IF r IS NOT NULL AND (r = n OR NOT public.core_may_see(r)) THEN
+    RAISE EXCEPTION 'a record is replaced by another one the caller may see' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.node_now SET replaced_by = r WHERE node = n;
+END$$;
+
+-- ---- A made table: rebuilt from the truth, and checked against it
+-- What the records say of each one whose id lies from lo to hi (NULL: no bound). Inlined where it is asked (no SET, every name
+-- qualified), so the range is read by the key.
+CREATE FUNCTION core_node_now_from_records(lo uuid DEFAULT NULL, hi uuid DEFAULT NULL) RETURNS TABLE (node uuid, kind text, bytes integer, at timestamptz, seq bigint, state smallint,
+  state_at timestamptz, edits int) LANGUAGE sql STABLE AS $$
+  SELECT n.id, public.core_kind_text(n.body), octet_length(n.body), n.at, n.seq, CASE WHEN e.node IS NULL THEN 1 ELSE 4 END::smallint,
+         coalesce(e.at, n.at), n.rev - 1
+    FROM public.node n LEFT JOIN public.node_end e ON e.node = n.id
+   WHERE n.id BETWEEN coalesce(lo, '00000000-0000-0000-0000-000000000000') AND coalesce(hi, 'ffffffff-ffff-ffff-ffff-ffffffffffff')
+$$;
+-- How many records differ: no head, a head with no record, or a head that says something else. state_at of a live record is not in
+-- the history, so it is compared for an end only.
+CREATE FUNCTION core_node_now_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.core_node_now_from_records() r FULL JOIN public.node_now w ON w.node = r.node
+   WHERE (w.node, w.kind, w.bytes, w.at, w.seq, w.state, CASE WHEN w.state = 4 THEN w.state_at END, w.edits)
+         IS DISTINCT FROM (r.node, r.kind, r.bytes, r.at, r.seq, r.state, CASE WHEN r.state = 4 THEN r.state_at END, r.edits)
+$$;
+-- Writes every head again from the records, 5,000 at a time in id order so that memory stays bounded; what people set on a record and its
+-- day of use stay. Run by core_made_rebuild alone, with the door shut: nothing else writes meanwhile, so it takes no lock.
+CREATE FUNCTION core_node_now_rebuild() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET plan_cache_mode = force_custom_plan AS $$
+DECLARE c bigint := 0; i bigint; lo uuid; hi uuid := '00000000-0000-0000-0000-000000000000';
+BEGIN
+  DELETE FROM public.node_now w WHERE NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = w.node);
+  LOOP
+    SELECT (array_agg(b.id ORDER BY b.id))[1], (array_agg(b.id ORDER BY b.id DESC))[1] INTO lo, hi
+      FROM (SELECT x.id FROM public.node x WHERE x.id > hi ORDER BY x.id LIMIT 5000) b;
+    EXIT WHEN hi IS NULL;
+    INSERT INTO public.node_now AS w (node, kind, bytes, at, seq, state, state_at, edits, used_on)
+      SELECT r.*, r.at::date FROM public.core_node_now_from_records(lo, hi) r
+      ON CONFLICT (node) DO UPDATE SET kind = EXCLUDED.kind, bytes = EXCLUDED.bytes, at = EXCLUDED.at, seq = EXCLUDED.seq,
+                                       state = EXCLUDED.state, state_at = EXCLUDED.state_at, edits = EXCLUDED.edits,
+                                       used_on = greatest(w.used_on, EXCLUDED.used_on);
+    GET DIAGNOSTICS i = ROW_COUNT;
+    c := c + i;
+  END LOOP;
   RETURN c;
 END$$;
-CREATE FUNCTION core_node_hand_repair() RETURNS bigint LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
-  SELECT public.core_node_now_repair() $$;
 
 -- ---- Who may call these
--- The application reads a record's present through core_now_of and changes it only through the four doors.
-GRANT EXECUTE ON FUNCTION core_now_of(uuid[]), core_pin(uuid, boolean), core_checked(uuid), core_holds_until(uuid, timestamptz),
-  core_replaced_by(uuid, uuid) TO core_app;
+-- The application reads a record's present through core_now_of and its heads through core_node_heads, and changes it only through the
+-- four doors.
+GRANT EXECUTE ON FUNCTION core_now_of(uuid[]), core_node_heads(uuid[]), core_pin(uuid, boolean), core_checked(uuid),
+  core_holds_until(uuid, timestamptz), core_replaced_by(uuid, uuid) TO core_app;
+
+-- When a record was last used, as a day: node_now.used_on (records/life.sql). A use is a write of the record's text, a statement on it
+-- by a person, a package or an automation, or its opening by id through the API. The day is kept, never who used it.
+-- A write of the text keeps the day in node_now's own trigger; a statement here; openings are gathered by the API in memory and sent in
+-- one call a minute (core_used). The day moves only forward, so further uses that day read one index entry and write nothing. The
+-- health report counts the records nobody used for 90 days.
+SET ROLE core_owner;
+
+-- These records were used today: rows taken in id order, so two callers never wait on each other in a circle.
+CREATE FUNCTION core_used_mark(ids uuid[]) RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  WITH due AS (SELECT w.node FROM public.node_now w WHERE w.node = ANY (ids) AND w.used_on < current_date ORDER BY w.node FOR UPDATE),
+       done AS (UPDATE public.node_now w SET used_on = current_date FROM due WHERE w.node = due.node RETURNING 1)
+  SELECT count(*) FROM done $$;
+-- The caller opened these records: only those it may see count.
+CREATE FUNCTION core_used(ids uuid[]) RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT public.core_used_mark(public.core_may_see_any(ids)) $$;
+
+-- A statement that is not the core's own, a queue or erase mark, or an event from outside: its records were used today, marked once.
+CREATE FUNCTION fact_used() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_used_mark(ARRAY(SELECT DISTINCT b.node FROM born b WHERE NOT public.core_source_is_work(b.source)));
+  RETURN NULL;
+END$$;
+-- The Brain's own work is no use of a record: the core, the broker, and the sources reserved to the core (records/tables.sql
+-- core_reserved_source), one list; but a person's press (sign), which is.
+CREATE FUNCTION core_source_is_work(s text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(left(s, 4) = 'core' OR left(s, 7) = 'broker:'
+      OR (s <> 'sign' AND EXISTS (SELECT 1 FROM public.core_reserved_source r WHERE r.source = s)), false) $$;
+CREATE TRIGGER fact_used AFTER INSERT ON fact REFERENCING NEW TABLE AS born FOR EACH STATEMENT EXECUTE FUNCTION fact_used();
+
+GRANT EXECUTE ON FUNCTION core_used(uuid[]) TO core_app;

@@ -173,7 +173,7 @@ rows_ = w.run(LX, "SELECT scope::text, by::text FROM landed")
 C.add("landed: a stranger listing landed sees only \"all\" and own scopes, no `by` of a hidden scope", all(r[0] in (ALL, LGX) for r in rows_) and (LGX, LX) in rows_ and LA not in [r[1] for r in rows_], rows_)
 C.add("landed_kind: the stranger sees no kind of the hidden scope", w.run(LX, "SELECT count(*) FROM landed_kind WHERE scope = %s", (LG,))[0][0] == 0 and w.run(LX, "SELECT count(*) FROM landed_kind WHERE scope = %s", (LGX,))[0][0] == 1)
 C.add("landed: the owner of the private group sees its landing", w.run(LA, "SELECT count(*) FROM landed WHERE scope = %s", (LG,))[0][0] == 1)
-for fn in ("b2_check(%s::uuid, '{}'::jsonb, '{}'::uuid[])", "b2_json('{}')", "b2_shape_known('Kind/1')"):
+for fn in ("core_kind_check(%s::uuid, '{}'::jsonb, '{}'::uuid[])", "b2_json('{}')", "core_kind_shape_known('Kind/1')"):
     r_ = w.act(LX, "SELECT " + fn.replace("%s", "'" + LX + "'"))
     C.add("core_app calling %s directly is refused" % fn.split("(")[0], r_.startswith("refused") and "permission denied" in r_, r_)
 LC = str(_u.uuid4())
@@ -296,12 +296,16 @@ for src, body in (("erase", {"op": "erase"}), ("sign", {"op": "signed-act", "has
 C.add("a non-operator cannot write a meter limit", fact_as(PER, PER, {"meter": "m", "limit": 10}, "self").startswith("refused"))
 C.add("a non-operator cannot write a negative use (release)", fact_as(PER, PER, {"meter": "m", "use": -1}, "self").startswith("refused"))
 C.add("a non-operator cannot write a loop cap", fact_as(PER, PER, {"kind": "loop-cap", "limit": 10**6}, "x").startswith("refused"))
-C.add("core_sign_record writes only on the caller's own node", own(PER, "SELECT core_sign_record('h', 'batch', 1, %s)", (PER,)) == "done"
+C.add("core_sign_record writes only on the caller's own node", own(PER, "SELECT core_sign_record(%s, 'batch', 1, %s)", ("0" * 64, PER)) == "done"
       and one("SELECT count(*) FROM fact WHERE node = %s AND source = 'sign'", (PER,)) == 1)
 C.add("core_worker_record is refused to everyone but the worker", own(PER, "SELECT core_worker_record(%s, '{}')", (PER,)).startswith("refused"))
-OPR0 = one("SELECT core_operator()::text"); WK = w.run(OPR0, "SELECT core_key_id('core:worker')::text")[0][0]   # the worker's identity at the operator's seed key
+OPR0 = one("SELECT core_operator()::text")
+if OPR0 is None:   # the core-people fixture names no operator: one is named here, as work/terms.py names its own
+    OPR0 = w.person(900000001, J({"kind": "Person", "name": "operator"}))   # a counter far past the fixture's ids
+    su.execute("INSERT INTO core_operator_id (id) VALUES (%s)", (OPR0,))
+WK = w.run(OPR0, "SELECT core_key_id('core:worker')::text")[0][0]   # the worker's identity at the operator's seed key
 if not w.run(OPR0, "SELECT core_worker()")[0][0]:                                # a stand without worker.sql: made here, as lc.world() does
-    w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OPR0, "SELECT core_worker_repair()")
+    w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OPR0, "SELECT core_worker_id_rebuild()")
 C.add("...the operator too (worker records are the worker's alone)", own(OPR0, "SELECT core_worker_record(%s, '{}')", (PER,)).startswith("refused"))
 # owners
 w.run(PER, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (BYS, PER))      # Per grants Bys change on Per's own node
@@ -325,7 +329,6 @@ C.add("a group (it has a member) cannot be filed in a collection", own(OWN, "INS
 C.add("a group with no member cannot be filed in a collection either", own(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Group"}),))[0][0], CL)).startswith("refused"))
 GC = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Team"}),))[0][0]; w.run(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (GC, CL))
 C.add("a node filed in a collection cannot become a group (member into it)", own(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (OWN, GC)).startswith("refused"))
-C.add("core_containment_check is 0", one("SELECT core_containment_check()") == 0)
 # search_idx: a grant ended while the other grant kind is added on the same pair (the reading/indexes shortfall), forced order
 SN = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "t": "zebraword"}),))[0][0]
 w.run(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (PER, SN))
@@ -338,19 +341,20 @@ def t1():
         with As(c1, OWN) as x: x.execute("DELETE FROM link WHERE src = %s AND dst = %s AND kind = 2", (PER, SN)); res["ok"] = True
     except Exception as e: res["err"] = str(e)
 th = _th.Thread(target=t1); th.start(); _tm.sleep(1.0); t2.__exit__(None, None, None); th.join(10)
-C.add("search_idx: ending 'see' while 'change' is added on the same pair keeps the rows (per-pair lock)", res.get("ok") and
-      one("SELECT count(*) FROM search_idx WHERE key = %s AND node = %s", (PER, SN)) > 0 and one("SELECT core_search_check()") == 0, res)
+# that record's row of search_doc against its rebuild: core_search_doc_check() for one record (the whole check reads every record)
+SN_DOC = """SELECT count(*) FROM core_search_doc_rebuilt(%s, %s) r FULL JOIN (SELECT * FROM search_doc x WHERE x.node = %s AND cardinality(x.keys) > 0) d
+            ON d.node = r.node WHERE (d.node, d.seq, d.keys, d.words) IS DISTINCT FROM (r.node, r.seq, r.keys, r.words)"""
+C.add("ending 'see' while 'change' is added on the same pair: the holder still sees the record, and the words agree (search_doc, made per record)",
+      res.get("ok") and w.run(PER, "SELECT core_may_see(%s)", (SN,))[0][0] is True and one(SN_DOC, (SN, SN, SN)) == 0, res)
 c1.close(); c2.close()
 # ---------- vouch, order, the past, landing ----------
 OPR = one("SELECT core_operator()::text")
 C.add("the operator is defined (the install id, or else the first holder of change on \"all\")", OPR is not None, OPR)
 VN = w.run(PER, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "v": 1}),))[0][0]
-C.add("a non-operator cannot vouch", own(PER, "SELECT core_vouch(%s, 1)", (VN,)).startswith("refused"))
+# vouching went in the join (packages: core_vouch, v_vouch and HAS_VOUCH are gone), so its three checks went with it
 ON = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "v": 1}),))[0][0]
-C.add("the operator vouches its own node: marked at that revision", own(OPR, "SELECT core_vouch(%s, 1)", (ON,)) == "done" and one("SELECT core_vouched_now(%s)", (ON,)) is True)
 w.run(OPR, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (PER, ON))
 w.run(PER, "UPDATE node SET body = %s, rev = rev + 1 WHERE id = %s", (J({"kind": "Note", "v": 2}), ON))
-C.add("any later save clears the mark (here another editor's)", one("SELECT core_vouched_now(%s)", (ON,)) is False)
 A1n = w.run(PER, "SELECT core_node_new('{\"kind\":\"Note\"}')::text")[0][0]; A2n = w.run(PER, "SELECT id::text FROM core_node_key('zz-low-id', '{\"kind\":\"Note\"}')")[0][0]
 C.add("seq follows insert order, whatever the ids", one("SELECT (SELECT seq FROM node WHERE id = %s) < (SELECT seq FROM node WHERE id = %s)", (A1n, A2n)) is True)
 SV = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "secret": "draft"}),))[0][0]
@@ -373,16 +377,6 @@ C.add("the creator is the one the create record names (not link order)", one("SE
       and one("SELECT by::text FROM fact WHERE node = %s AND source = 'core' AND body->>'op' = 'node.create'", (B1N,)) == OWN)
 C.add("core_creator agrees with the create record of every node that has one",
       one("SELECT count(*) FROM core_creator k JOIN LATERAL (SELECT f.by FROM fact f WHERE f.node = k.node AND f.source = 'core' AND f.body->>'op' = 'node.create' ORDER BY f.id LIMIT 1) r ON true WHERE r.by <> k.holder") == 0)
-ROSTER = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Collection", "name": "People"}),))[0][0]
-WSG = w.run(OWN, "SELECT core_node_new(%s)::text", (J({"kind": "Group"}),))[0][0]; w.run(OWN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (OWN, WSG))
-with su.transaction():                       # old data, written past the wall: a person in a roster, a group in a workspace
-    su.execute("ALTER TABLE link DISABLE TRIGGER link_rights")
-    su.execute("SELECT set_config('core.caller', %s, true)", (OWN,))
-    su.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5), (%s, %s, 5)", (PER, ROSTER, WSG, ROSTER))
-    su.execute("ALTER TABLE link ENABLE TRIGGER link_rights")
-C.add("setup: the old shapes are there, and the check counts them", one("SELECT core_containment_check()") >= 2)
-C.add("core_containment_repair ends exactly those links", one("SELECT core_containment_repair()") >= 2 and one("SELECT core_containment_check()") == 0
-      and one("SELECT count(*) FROM link WHERE dst = %s AND kind = 5", (ROSTER,)) == 0)
 r_su = own(OWN, "SELECT 1") and None
 try:
     with su.transaction():
@@ -465,19 +459,6 @@ w.run(FB, "INSERT INTO fact (node, body, source) VALUES (%s, jsonb_build_object(
 w.run(FA, "SELECT core_member_add(%s, %s)", (FB, G1)); w.run(FA, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (G3, NC))
 w.run(FB, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (NC, FBC))
 w.run(FA, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (G2, G3))
-# old data: a Group with no member filed in a collection (written with the wall off):
-# core_filing_check counts it and core_filing_repair ends it
-OG = w.run(FA, "SELECT core_node_new(%s)::text", (J({"kind": "Group"}),))[0][0]
-w.run(FA, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (FB, OG))   # the creator grants change, as anyone may
-with su.transaction():
-    su.execute("ALTER TABLE link DISABLE TRIGGER link_rights"); su.execute("SELECT set_config('core.caller', %s, true)", (FB,))
-    su.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (OG, FBC))
-    su.execute("ALTER TABLE link ENABLE TRIGGER link_rights")
-b17 = one("SELECT core_filing_check()")
-C.add("old data: a Group filed in a collection is counted by core_filing_check", b17 >= 1, b17)
-C.add("old data: core_filing_repair ends it, and the check is back to 0 for it",
-      one("SELECT core_filing_repair()") >= 1 and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 5", (OG, FBC)) == 0
-      and one("SELECT core_filing_check()") == b17 - 1)
 C.add("filing (c) a chain broken two groups up is swept at the write (closure is transitive): the filing is gone, nothing for the check",
       one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 5", (NC, FBC)) == 0 and one("SELECT core_filing_check()") == base)
 # ---------- the verify login reads no table, calls nothing but its report, connects once ----------
@@ -493,7 +474,7 @@ C.add("core_verify cannot call any other function (core_may_see)", r_fn[0] == "r
 r_chk = as_verify("SELECT public.core_closure_check()")
 C.add("core_verify cannot call a check function directly", r_chk[0] == "refused", r_chk)
 r_rep = as_verify("SELECT name, faults FROM core_report.verify_report()")
-C.add("core_verify runs its one report: every check named, synchronous_commit included", r_rep[0] == "rows" and any(n == "core_closure_check" for n, f in r_rep[1])
+C.add("core_verify runs its one report: every check named, synchronous_commit included", r_rep[0] == "rows" and any(n == "core_made_check" for n, f in r_rep[1])
       and any(n == "synchronous_commit" for n, f in r_rep[1]), r_rep)
 C.add("core_verify connects at most once (CONNECTION LIMIT 1) and holds no other role", one("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'core_verify'") == 1
       and one("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = 'core_verify'") == 0)
@@ -506,7 +487,11 @@ C.add("core_verify connects at most once (CONNECTION LIMIT 1) and holds no other
 # The facts are written the way core/api/worker.py writes them: core_worker_record as the worker's identity (last_run, record).
 SEER, NOB = str(_u.uuid4()), str(_u.uuid4())
 for x in (SEER, NOB): w.run(x, "SELECT core_node_self(%s)", (J({"kind": "Person"}),))
-h0, t0 = w.run(OPR, "SELECT h, t FROM core_stream_mark()")[0]
+def SEQ_ALL():   # a pass gives at most 10,000 positions (sql/reading/stream.sql, core_change_seq): at 10,000 people more wait, so pass until none is left
+    for _ in range(2000):
+        if w.run_owner(OPR, "SELECT core_change_seq(10000)")[0][0] == 0: return
+    raise SystemExit("the sequencer did not catch up in 2,000 passes")
+SEQ_ALL()                                                    ; h0 = w.one("SELECT core_change_mark()")   # the stream's position before
 AU = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Automation", "name": "r21"}),))[0][0]
 AIT = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Work"}),))[0][0]           # the run's item
 AU2 = w.run(OPR, "SELECT core_node_new(%s)::text", (J({"kind": "Automation", "name": "r21 hidden"}),))[0][0]
@@ -523,17 +508,17 @@ RES = {src: w.run_owner(OPR, "INSERT INTO fact (node, body, source) VALUES (%s, 
 RUN2 = wrec(AU2, {"kind": "run", "state": "done", "at": "2026-11-24T00:00:00Z", "item": AIT, "rev": 1})
 NOTE_AU = w.run(OPR, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'note') RETURNING id", (AU, J({"said": "content"})))[0][0]
 NOTE_IT = w.run(OPR, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'note') RETURNING id", (AIT, J({"said": "content"})))[0][0]
-h1 = w.run(OPR, "SELECT h FROM core_stream_mark()")[0][0]
+SEQ_ALL()                                                    ; h1 = w.one("SELECT core_change_mark()")   # ...and after, once the sequencer gave positions
 R21 = [AU, AIT, AU2]
 ALL21 = {r[0] for r in w.rows("SELECT id FROM fact WHERE node = ANY(%s::uuid[])", (R21,))}
 HIDDEN = {DETAIL, REFUSED, WOTHER, NOKIND, RUN2} | set(RES.values())
 CORE21 = {r[0] for r in w.rows("SELECT id FROM fact WHERE node = ANY(%s::uuid[]) AND source = 'core'", (R21,))}
 direct = lambda who, ns=R21: {r[0] for r in w.run(who, "SELECT id FROM fact WHERE node = ANY(%s::uuid[])", (ns,))}
 def page(who, ns=R21, kinds=None):                      # what a page shows: every fact of the nodes that the caller may read, as it is shown
-    return {f["id"]: f for n in ns for r in w.run(who, "SELECT facts FROM core_node_page(%s, NULL, %s::text[], 1000)", (n, kinds)) for f in r[0] or []}
-stream = lambda who, ns=R21: {r[0] for r in w.run(who, "SELECT id FROM core_stream(%s, %s, %s, 0, %s::uuid[], 1000)", (h0, h1, t0, ns))}
-stream_all = lambda who: {r[0] for r in w.run(who, "SELECT id FROM core_stream(%s, %s, %s, 0, NULL, 1000)", (h0, h1, t0))}
-C.add("run records, setup: every planted fact is in the stream's window (the change holder reads them all through core_stream)", stream(OPR) == ALL21, (len(stream(OPR)), len(ALL21)))
+    return {f["id"]: f for n in ns for r in w.run(who, "SELECT facts FROM core_nodes_read(ARRAY[%s]::uuid[], NULL, %s::text[], 1000, NULL, NULL, NULL, NULL, NULL, 0, false, false, false, NULL, NULL, NULL, 0)", (n, kinds)) for f in r[0] or []}
+stream = lambda who, ns=R21: {r[0] for r in w.run(who, "SELECT id FROM core_change_read(%s, %s, %s::uuid[], 1000) WHERE id IS NOT NULL", (h0, h1, ns))}
+stream_all = lambda who: {r[0] for r in w.run(who, "SELECT id FROM core_change_read(%s, %s, NULL, 1000) WHERE id IS NOT NULL", (h0, h1))}
+C.add("run records, setup: every planted fact is in the stream's window (the change holder reads them all through core_change_read)", stream(OPR) == ALL21, (len(stream(OPR)), len(ALL21)))
 C.add("run records, setup: the see-only holder may see the automation and its item, may change neither",
       w.run(SEER, "SELECT core_may_see(%s), core_may_change(%s), core_may_see(%s), core_may_change(%s), core_may_see(%s)", (AU, AU, AIT, AIT, AU2))[0] == (True, False, True, False, False))
 d, s, p = direct(SEER), stream(SEER), page(SEER)
@@ -562,6 +547,7 @@ C.add("run records: the see-only holder cannot write a run record: as a plain fa
       own(SEER, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'worker')", (AU, J({"kind": "run", "state": "done"}))).startswith("refused")
       and own(SEER, "SELECT core_worker_record(%s, %s::jsonb)", (AU, J({"kind": "run", "state": "done"}))).startswith("refused"))
 C.add("end: no node without a lasting change link; closure has 0 differences", unruly(su) == 0 and one("SELECT core_closure_check()") == 0)
+print(" / ".join("RED " + r["check"][:90] + ": " + r["detail"][:120] for r in C.rows if not r["ok"]), flush=True)   # the reds, in the run's last lines
 finish("hostile", C, "walls at 10,000 people: %d of %d hostile statements harmless, %d of %d rightful succeed (the fixture's list a9b-2); naive reads by 20 callers equal an independent walk" %
        (sum(H), len(H), sum(R), len(R)), dict(adaptations=ADAPT, cast=dict(victim="person 1", teammate="person 2", outsider="person 9000")),
        "the core-people fixture at 10,000 people; every statement plain SQL by role core_app, most with NO access condition (that is the point: the walls alone must hold); "

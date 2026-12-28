@@ -16,7 +16,7 @@ from core.api.connections import broker
 from core.api.language import check as language_check
 from core.api.language import clock
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.records import nodes
 from core.api.request import context
 from core.api.runs import loading
@@ -105,9 +105,12 @@ st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
                           AGENT=types.SimpleNamespace(v=None), kind_of=lambda k: k, erased=lambda p: False, stopped=lambda p: False,
                           reads=types.SimpleNamespace(walk=st.walk, find=st.find),
-                          connections=types.SimpleNamespace(new_account=lambda **_k: [{"key": KEY}, {"key": "papers"}]))
+                          connections=types.SimpleNamespace(declared=lambda: {"account.new:" + k: {"body": {"kind": "Collection"}, "rights": []} for k in (KEY, "papers")}))   # what packages declare for every account
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 loading.LIMS, loading.CEILS, _ = limits.check(limits_record())
+st.add(keys.key_id(OP, limits.KEY), limits_record(), OP)   # the operator's Limits record, where a real brain keeps it
+S.pub_node = lambda nid: (lambda n: (n is not None, n and n["by"], n and n["body"]))(st.n.get(str(nid)))
+S.op_member = lambda by: by == OP
 stand_in(S)
 keys.OPERATOR = OP
 w = worker.Worker(OP); w.wid = keys.key_id(OP, "core:worker"); w.vals = {}
@@ -300,6 +303,7 @@ check("see_enough: for_each without grant, or a plain schedule, is never let thr
 # 8. the cost of one slot: 50 persons x 20 records each; core reads in proportion to the persons visited and the nodes
 #    returned, not to every person's every record; the next slot goes on where this one stopped
 st = Store(); S.get_node, S.write, S.reads = st.get_node, st.write, types.SimpleNamespace(walk=st.walk, find=st.find)
+st.add(keys.key_id(OP, limits.KEY), limits_record(), OP)
 PS = [person(0x200 + i, records=("Consent",) * 20) for i in range(50)]
 aid, a = auto({"kind": "Consent", "grant": CONN}); fe = nodes.body_of(a)["trigger"]["for_each"]; w.eff.pop(aid, None)
 most = loading.LIMS["for_each_nodes"]; st.reads = 0

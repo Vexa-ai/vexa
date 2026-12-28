@@ -1,4 +1,4 @@
-"""listen_standin.py · the one test stand-in of the change listener (core/api/records/listener.py): the module (S.listen: dsn, ensure, L) and
+"""listen_standin.py · the one test stand-in of the change listener (core/api/stream/listener.py): the module (S.listen: dsn, ensure, L) and
 its Listener, driven by the test's own hands (tick: a tick that named nodes; bump: the tool counter moved). Every test that stands in
 for S.listen takes it from here, so a change to the change listener's interface breaks here, loudly, and once: at import the stand-in is checked
 against listener.py's source (read with ast, so no psycopg is needed) both ways, by name and by argument count:
@@ -9,7 +9,7 @@ Not core code: no rule lives here.
   import listen_standin; S.listen = listen_standin.standin()        # S.listen.L is the stand-in Listener the test drives"""
 import ast, os, threading, types
 
-LISTEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "api", "records", "listener.py")
+LISTEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "api", "stream", "listener.py")
 DRIVE = ("tick", "bump")      # the test's hands: what listener.py's own thread does (_wake, _tools), not interface the core calls
 EXTRA = ("held",)             # the stand-in's own state: the lock got on alone()'s session while the listener is down
 
@@ -135,7 +135,7 @@ def check():
         elif mine[name].__code__.co_argcount != n: bad.append("Listener.%s takes %d argument(s), the stand-in %d" % (name, n, mine[name].__code__.co_argcount))
     for name in sorted(set(mine) - set(meths) - set(DRIVE)): bad.append("the stand-in's Listener.%s is not in listener.Listener (nor DRIVE)" % name)
     for name in sorted(attrs - set(vars(l))): bad.append("Listener().%s (set in listener.Listener.__init__) is not on the stand-in" % name)
-    assert not bad, "core/tests/api/listen_standin.py no longer matches core/api/records/listener.py:\n  " + "\n  ".join(bad)
+    assert not bad, "core/tests/api/listen_standin.py no longer matches core/api/stream/listener.py:\n  " + "\n  ".join(bad)
 
 
 check()

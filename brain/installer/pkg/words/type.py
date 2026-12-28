@@ -9,7 +9,7 @@ from .group import base_value
 from .link import link_code_of, linked_link_of
 from .names import Found, setup_key, snake, uses_closure
 from .page import add_view, linked_drawn, views_by_type
-from .part import add, seed
+from .part import SEEN_BY_ALL, add, seed
 from .written_by import writers_of
 
 HEAD_TIMES = ("at", "seq")   # a record's own times, read from its head, never its body (Shell host.js HEAD)
@@ -23,7 +23,7 @@ META = {"retired_fields", "abstract", "strict", "key", "key_prefix", "icon", "so
 # written_by = ["<Tool>", ...]: only these tools of the Type's own package write its records; every other tool, and every automation
 # and mapping of any package, that creates, edits, ends or unends one is refused (written_by_guard)
 # requires = ["<relation>", ...]: the links a record of it needs; stands_alone = "<why>": it needs none. Read by the schema checks only
-# (schema/checks.py), in no compiled record
+# (moves/checks.py), in no compiled record
 # title = ["<field>", ...]: what a record of it is called, the first of these fields it holds (a StripeCustomer: name, else email,
 # else its Stripe id); compiled into the Type body as title_fields, which lists and boxes read before the record's kind
 # answer = {...}: a person answers a record of it with one press on the core's own page; the words are in answer.py
@@ -256,10 +256,10 @@ def add_types(packages, package, parts):
         data = flow_data(flow.spec, base_value(packages, package, "%s.%s" % (package.dir, flow.name))) if flow else None
         if cls.name in views:
             add_view(packages, package, body, *views[cls.name])
-        add(parts, "types/%s.json" % cls.name, body, seed("type:" + cls.name, order))
+        add(parts, "types/%s.json" % cls.name, body, seed("type:" + cls.name, order, see=SEEN_BY_ALL))
         refuse = package.dir == BASE or body.get("strict") is True
         add(parts, "kinds/%s.json" % cls.name, kind_of(body, flow, data, refuse),
-            seed("kind:" + cls.name, 37, inside=["@seed:" + setup_key(package)]))
+            seed("kind:" + cls.name, 37, inside=["@seed:" + setup_key(package)], see=SEEN_BY_ALL))
         bodies.append(body)
         kinds.append(cls.name)
         if flow:
@@ -320,10 +320,8 @@ def check_key(cls, meta, fields, package):
 def made_type(packages, package, kind):
     """the Type a create's kind names: one the package declares or imports, else one of a package it uses (a create names its
     kind as text, so Email makes an AgentJob without importing it); None when no such Type is there"""
-    try:
-        found = packages.find(package, kind)
-    except Refused:
-        found = None
+    found = packages.seek(package, kind)
+    if found is None:
         for folder, used in sorted(uses_closure(packages, package).items()):
             if kind in used.classes:
                 found = Found("type", used, kind, used.classes[kind])

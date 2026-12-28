@@ -139,11 +139,11 @@ C.add("5 erase removed N3 and its alias record", w.one("SELECT count(*) FROM fac
 r = space_key(M1, G, "gone:k")
 C.add("5 the key falls back to its own id: a keyed create makes the node there", r == (keys.space_key_id(G, "gone:k"), True), r)
 
-# 6 · for every keyed node here, core_node_key_of derives the node's id (the derivation computed here, by seedkeys)
+# 6 · for every keyed node here, its key name (core_key_name_of) derives the node's id (the derivation computed here, by seedkeys)
 keyed = [x[0] for x in w.rows("SELECT DISTINCT node::text FROM fact WHERE source = 'core' AND ((body->>'op' = 'node.create' AND body ? 'key') OR body->>'op' = 'node.key')")]
 def derive(n):
-    k, sp, own = su.execute("SELECT key, space::text, own::text FROM core_node_key_of(%s)", (n,)).fetchone()
-    return keys.space_key_id(sp, k) if sp else keys.key_id(own, k)
+    k, sp, own = su.execute("SELECT key, space::text, own FROM core_key_name_of(%s)", (n,)).fetchone()
+    return keys.key_id(sp, k) if own else keys.space_key_id(sp, k)
 bad = [n for n in keyed if derive(n) != n]
 C.add("6 every keyed node's key derives its id", len(keyed) >= 10 and not bad, (len(keyed), bad))
 
@@ -169,27 +169,13 @@ C.add("8 REFUSED: core_app may not run core_key_id_of", code(lambda: run(M1, "SE
 C.add("8 REFUSED: core_app may not run core_key_rec", code(lambda: run(M1, "SELECT core_key_rec(%s, 'node.key', 'x', NULL)", (N2,))) == "42501")
 C.add("8 REFUSED: core_app may not run core_key_at", code(lambda: run(M1, "SELECT core_key_at(%s, 'x', true)", (M1,))) == "42501")
 
-# 9 · every key record has its row in node_key; an erase leaves none; a fill that runs beside writes and an erase ends with nothing to repair
-import threading
+# 9 · every key record has its row in node_key; an erase leaves none; the rebuild makes the table again from the records
 C.add("9 an erase leaves no row of what it took", w.one("SELECT count(*) FROM node_key WHERE node = %s", (N3,)) == 0)
-C.add("9 core_node_key_check is 0", w.one("SELECT core_node_key_check()") == 0, w.rows("SELECT * FROM core_node_key_diff() LIMIT 5"))
-su.execute("DELETE FROM node_key"); su.execute("DELETE FROM core_setting WHERE key = 'node_key_filled'")   # as a brain older than the table
-C.add("9 before the fill, a name made before is still found, own and shared", find(M2, "alias:k2") == N and find_in(M1, "own:al", M1, True) == N
-      and run(M1, "SELECT core_key_learn('old:k', NULL)")[0][0] is False)
-R = w.person(9608, J({"kind": "Person", "name": "leaves during the fill"}))
-RK = own_key(R, "race:own")[0]; alias(R, None, "race:al", minted(R, "aliased"))
-su.execute("SELECT core_names_fill_start()")
-def fill():
-    c = connect(w.db)
-    while not c.execute("SELECT core_names_filled()").fetchone()[0]: c.execute("SELECT core_names_fill_more(1)")
-    c.close()
-t = threading.Thread(target=fill); t.start()
-made = [own_key(M1, "race:%d" % i)[0] for i in range(30)]
-run(R, "SELECT core_erase_self(%s)", ("hash-9",))
-t.join()
-C.add("9 the fill ends and nothing is left to repair", w.one("SELECT core_node_key_check()") == 0, w.rows("SELECT * FROM core_node_key_diff() LIMIT 5"))
-C.add("9 a name made during the fill is found", all(find(M1, "race:%d" % i) == made[i] for i in range(30)))
-C.add("9 no row is left of what the erase took", w.one("SELECT count(*) FROM node_key WHERE by = %s OR space = %s OR node = %s", (R, R, RK)) == 0)
+C.add("9 core_node_key_check is 0", w.one("SELECT core_node_key_check()") == 0)
+rows = w.one("SELECT count(*) FROM node_key")
+su.execute("DELETE FROM node_key WHERE ctid IN (SELECT ctid FROM node_key LIMIT 3)")
+C.add("9 a missing row is counted", w.one("SELECT core_node_key_check()") == 3)
+C.add("9 the rebuild makes every row again, and the check is 0", w.one("SELECT core_node_key_rebuild()") == rows and w.one("SELECT core_node_key_check()") == 0)
 C.add("9 REFUSED: core_app may not read node_key", code(lambda: run(M1, "SELECT count(*) FROM node_key")) == "42501")
 
 finish("keys", C, "keys across spaces; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"), {},

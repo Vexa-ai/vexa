@@ -21,7 +21,7 @@ def world(db):
     w.su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (op,))
     wk = w.run(op, "SELECT core_key_id('core:worker')::text")[0][0]     # the worker's identity at the operator's seed key
     w.run(wk, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),))
-    w.run_owner(op, "SELECT core_worker_repair()")
+    w.run_owner(op, "SELECT core_worker_id_rebuild()")
     lim = w.run(op, "SELECT core_key_id('operator:limits')::text")[0][0]          # the id from the core, as the operator
     w.mk(op, "INSERT INTO node (id, body) VALUES (%s, %s)", (lim, limits_text()))   # the Limits record a fresh install writes, as the operator
     og = w.run(op, "SELECT id::text FROM core_node_key('operator:group', %s)", (J({"kind": "Group", "name": "Operator"}),))[0][0]

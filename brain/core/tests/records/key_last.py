@@ -1,16 +1,7 @@
 """records/key_last.py · (core/sql/records/keys.sql core_key_find). core_key_find(key, last) reads `last`, the space
 after the caller's own and its groups'. `last` is the operator's space or NULL; hostile: any other space the caller names is refused."""
-
-import os
-import sys
-
-BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-sys.path.insert(0, BRAIN)
-
-from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
-import json, sys, os
+import json
 from lib import *
-from api_text import api_text
 
 w = World("core_keep_keys"); C = Checks(); J = json.dumps
 OP = w.person(1, J({"kind": "Person", "name": "operator"}))
@@ -27,5 +18,4 @@ C.add("1 last = the operator: the operator's key answers", find(OP) == o, find(O
 C.add("1 last = NULL: no space after the caller's own and its groups (NULL)", find(None) is None, find(None))
 C.add("2 HOSTILE: last = another identity's space is refused (42501), though Mo may see the node it names", find(X) == "42501", find(X))
 C.add("2 HOSTILE: last = Mo's own id is refused too (only the operator's)", find(M) == "42501", find(M))
-C.add("3 server.py passes seedkeys.OPERATOR as last", "core_key_find(%s, %s)\", (key, OPERATOR)" in api_text("records"))
 finish("key_last", C, "core_key_find's last is the operator's space only; %s" % ("all hold" if C.ok else "SOME DO NOT HOLD"))

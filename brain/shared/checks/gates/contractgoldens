@@ -102,11 +102,11 @@ def language(root):
     return len(cases), bad
 
 
-# worker.v1: core/api/records/changes.py mark, window and top take the arguments the schema names, and turn database rows into the answers it states:
+# worker.v1: core/api/stream/changes.py mark, window and top take the arguments the schema names, and turn database rows into the answers it states:
 # each accept golden's answer, handed to changes.py as the rows of a stand-in connection, must come back as it stands
 def stream_calls(root):
     sys.path.insert(0, root)
-    from core.api.records import changes
+    from core.api.stream import changes
     from core.api.request import transaction
     d = os.path.join(root, "shared", "contracts", "worker.v1")
     defs = json.load(open(os.path.join(d, "worker.schema.json")))["$defs"]

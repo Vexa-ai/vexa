@@ -13,16 +13,16 @@ SELECT set_config('core.caller', (:'operator')::uuid::text, true);
 SELECT core_node_self('{"kind":"Person","first_operator":true}');
 SET LOCAL ROLE core_owner;
 INSERT INTO node (id, body) VALUES ('00000000-0000-0000-0000-000000000001', 'all');
-INSERT INTO core_operator_id (id) VALUES ((:'operator')::uuid) ON CONFLICT DO NOTHING;   -- the one definition of the operator
+INSERT INTO core_operator_id (id) VALUES ((:'operator')::uuid);   -- the one definition of the operator
 SET LOCAL ROLE core_app;
 SELECT core_node_key('operator:group', E'{\n "kind": "Group",\n "name": "Operator"\n}\n');
-INSERT INTO link (src, dst, kind) VALUES (core_key_id('operator:group'), core_key_id('operator:group'), 2);
-INSERT INTO link (src, dst, kind) VALUES ((:'operator')::uuid, core_key_id('operator:group'), 1);   -- the operator named at install is the group's first member
+INSERT INTO link (src, dst, kind) VALUES (core_key_id('operator:group'), core_key_id('operator:group'), 2);   -- 2 see: the group sees itself
+INSERT INTO link (src, dst, kind) VALUES ((:'operator')::uuid, core_key_id('operator:group'), 1);   -- 1 member: the operator named at install is the group's first
 -- the default Limits record: the operator edits it like any record of its own
 SELECT core_node_key('operator:limits', $limits${
  "kind": "Limits",
  "name": "Limits",
- "read_by": "the core: every policy limit it applies (core/api/limits.py)",
+ "read_by": "the core: every policy limit it applies (core/api/limits/limits.py)",
  "values": {
   "automation_steps": 10,
   "automation_on_fail": 3,
@@ -68,6 +68,6 @@ SELECT core_node_key('operator:limits', $limits${
  }
 }
 $limits$);
-INSERT INTO link (src, dst, kind) VALUES ('00000000-0000-0000-0000-000000000001', core_key_id('operator:limits'), 2);
+INSERT INTO link (src, dst, kind) VALUES (core_all(), core_key_id('operator:limits'), 2);   -- 2 see: everyone reads the limits
 SELECT core_setting_set('operator_email', to_jsonb(lower(:'email')));
 \echo operator :operator

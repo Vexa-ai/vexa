@@ -1,13 +1,14 @@
-"""Rights in force as rows (access/rights-now.sql) agree with the change record after every act that ends a right: a member who leaves, a
+"""Rights in force as rows (access/right-ends.sql) agree with the change record after every act that ends a right: a member who leaves, a
 grant taken away, a grant that runs out, a permission ended or changed, a group erased; several acts in one transaction, a transaction
-rolled back, and a fill that runs while twelve writers end rights."""
-import threading, time
+rolled back. Each table made again from the facts is what the triggers wrote; a row deleted by hand is counted, and no reader takes
+the facts in its place."""
+import time
 from lc import *
 
 C = Checks(); numbers = {}
 w, op = world("core_rights_rows")
 WK = w.one("SELECT id::text FROM core_worker_id")
-agree = lambda: w.one("SELECT core_rights_now_check()")
+agree = lambda: w.one("SELECT core_right_end_check() + core_hand_check()")
 row = lambda h, n, k: w.rows("SELECT removed_at IS NOT NULL, lapsed_until FROM right_end WHERE holder = %s AND node = %s AND kind = %s", (h, n, k))
 
 P, Z, Y = person(w, 2, "P"), person(w, 3, "Z"), person(w, 4, "Y")
@@ -40,7 +41,7 @@ w.must(P, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 2, clock_tim
 time.sleep(1.5); w.run(WK, "SELECT lapsed FROM core_lapse_due(500)")
 r = erase(w, H)
 C.add("a holder erased after a lapse: no row says everybody lost it, rows or rebuilt", r[0] == "done" and row(ALL, hnote, SEE) == []
-      and w.one("SELECT count(*) FROM core_right_end_rebuilt() WHERE node = %s", (hnote,)) == 0 and agree() == 0, [r[0], row(ALL, hnote, SEE)])
+      and w.one("SELECT count(*) FROM core_right_end_from_facts() WHERE node = %s", (hnote,)) == 0 and agree() == 0, [r[0], row(ALL, hnote, SEE)])
 
 # the two halves of one end, written node's half first in one statement: paired by their number, not by their order
 R = person(w, 9, "R")
@@ -51,16 +52,9 @@ with As(w.su, P) as c:
                  (%s, '{"op": "link.remove", "lid": 900000001, "kind": 2, "side": "src"}', 'core')""", (hnote, R))
 C.add("halves in either order pair by their number", row(R, hnote, SEE) == [(True, None)] and agree() == 0, row(R, hnote, SEE))
 
-# a permission's sight: a mark, then the permission ends and the sight link with it
+# a permission's sight: the see link names the permission, and the permission's end takes the link, and that end is a row
 perm = new(w, P, {"kind": "Grant", "name": "connection"})
-w.link(P, g, note, SEE)
-mark = lambda body: w.run_owner(P, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'grant-sight')", (note, J(body)))
-mark({"kind": "grant-sight", "group": g, "grant": perm})
-C.add("a sight mark is a row", w.one("SELECT count(*) FROM sight_mark WHERE grant_id = %s AND NOT dropped", (perm,)) == 1 and agree() == 0)
-mark({"kind": "grant-sight", "group": g, "grant": perm, "dropped": True})
-C.add("a permission changed: the newer mark replaces it", w.one("SELECT count(*) FROM sight_mark WHERE grant_id = %s AND NOT dropped", (perm,)) == 0
-      and agree() == 0)
-mark({"kind": "grant-sight", "group": g, "grant": perm})
+w.must(P, "INSERT INTO link (src, dst, kind, via) VALUES (%s, %s, 2, %s)", (g, note, perm))
 w.run_owner(P, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'connections')", (perm, J({"kind": "grant", "state": "revoked"})))
 C.add("a permission ended takes its sight, and the end is a row", row(g, note, SEE) == [(True, None)] and agree() == 0, row(g, note, SEE))
 
@@ -87,54 +81,32 @@ E = person(w, 7, "E"); eg = group(w, E, "E's"); w.join(E, Y, eg); w.unlink(Y, Y,
 r = erase(w, E)
 C.add("an erase: rows follow the facts that stay", r[0] == "done" and row(Y, eg, MEMBER) == [] and agree() == 0, [r[0], agree()])
 
-# the fill from nothing, raced by twelve writers who each end rights
-w.su.execute("DELETE FROM sight_mark; DELETE FROM right_end; DELETE FROM clock_place; DELETE FROM rights_fill")
-C.add("emptied, the check counts no missing row as a fault while the fill runs", agree() == 0 and
-      w.one("SELECT count(*) FROM core_rights_now_diff() WHERE what = 'missing'") > 0)
-w.su.execute("SELECT core_rights_fill_more(1)")                 # the first call places the fill
-people = [person(w, 100 + i, "w%d" % i) for i in range(12)]
-for x in people: w.join(P, x, g)
-stop = threading.Event(); errors = []
-def writer(x):
-    c = w.session(x); k = 0
-    try:
-        while not stop.is_set() and k < 40:
-            n = c.execute("SELECT core_node_new(%s)::text", (J({"kind": "Note", "text": "n"}),)).fetchone()[0]
-            c.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (P, n)); c.execute("DELETE FROM link WHERE src = %s AND dst = %s AND kind = 2", (P, n))
-            k += 1
-        c.execute("DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (x, g))
-    except Exception as e: errors.append(str(e)[:120])
-    finally: c.close()
-ts = [threading.Thread(target=writer, args=(x,)) for x in people]; [t.start() for t in ts]
-t0, calls = time.time(), 0
-while not w.one("SELECT core_rights_filled()") and calls < 10000:
-    w.su.execute("SELECT core_rights_fill_more(3)"); calls += 1
-stop.set(); [t.join() for t in ts]
-numbers.update(fill_calls=calls, fill_s=round(time.time() - t0, 2), writer_errors=errors[:3])
-C.add("a fill raced by twelve writers ends with rows and history agreeing", not errors and w.one("SELECT core_rights_filled()") and agree() == 0,
-      [errors[:2], w.rows("SELECT * FROM core_rights_now_diff() LIMIT 5")])
+# made again from the facts, from nothing: the same rows the triggers wrote
+before = w.rows("SELECT * FROM right_end ORDER BY 1, 2, 3")
+w.su.execute("DELETE FROM right_end; DELETE FROM hand")
+emptied = agree()
+made = [w.one("SELECT core_%s_rebuild()" % t) for t in ("right_end", "hand")]
+C.add("emptied, each check counts every row missing; made again, the rows are the ones the triggers wrote", emptied > 0 and sum(made) == emptied
+      and w.rows("SELECT * FROM right_end ORDER BY 1, 2, 3") == before and agree() == 0, [emptied, made])
 
-# a fill that meets an open erase gives way at once, so the drain never stands behind it, and later puts back nothing the erase took
-w.su.execute("DELETE FROM sight_mark; DELETE FROM right_end; DELETE FROM clock_place; DELETE FROM rights_fill")
-w.su.execute("SELECT core_rights_fill_more(1)")
-X = person(w, 10, "X"); xg = group(w, X, "X's"); w.join(X, Y, xg); w.unlink(Y, Y, xg, MEMBER)
-e = app_conn(w.db); e.execute("BEGIN"); e.execute("SELECT set_config('core.caller', %s, true)", (X,))
-e.execute("SELECT core_erase_self(%s)", ("lc-erase:" + X,))
-hold = threading.Thread(target=lambda: e.execute("SELECT pg_sleep(10)")); hold.start()   # busy, not idle, while it is held
-t_open, calls = time.time(), []
-while time.time() - t_open < 9.5:
-    t = time.time(); got = w.su.execute("SELECT core_rights_fill_more(100000)").fetchone()[0]
-    d = time.time(); w.su.execute("SELECT queued FROM core_search_drain(200, 150)"); calls.append((got, d - t, time.time() - d))
-hold.join(); e.execute("COMMIT"); e.close()
-n = 0
-while not w.one("SELECT core_rights_filled()") and n < 1000:
-    w.su.execute("SELECT core_rights_fill_more(1000)"); n += 1
-numbers.update(erase_open_calls=len(calls), fill_call_max_s=round(max(c[1] for c in calls), 3), drain_call_max_s=round(max(c[2] for c in calls), 3))
-C.add("beside an erase held open 10 s each call of the fill and of the drain ends within 0.5 s, the fill doing nothing",
-      all(c[0] == 0 and c[1] < 0.5 and c[2] < 0.5 for c in calls), numbers)
-C.add("after the erase the fill goes on to its end and puts back no row of the erased", w.one("SELECT core_rights_filled()")
-      and row(Y, xg, MEMBER) == [] and w.one("SELECT count(*) FROM core_rights_now_diff() WHERE what = 'extra'") == 0 and agree() == 0, [n])
+# a row deleted by hand: counted, and the reader answers from the rows alone
+w.su.execute("DELETE FROM right_end WHERE holder = %s AND node = %s AND kind = %s", (Z, note, SEE))
+C.add("a row of right_end deleted: the check counts one, and the right reads as never taken away", w.one("SELECT core_right_end_check()") == 1
+      and not w.one("SELECT core_right_ended(%s, %s, 2::smallint)", (Z, note)), agree())
+w.one("SELECT core_right_end_rebuild()")
+
+# a sweep reads only the writer's hand on others' records: hand holds them, its maker's own records left out
+R = person(w, 11, "R"); rn = new(w, P, {"kind": "Note", "text": "R may change"}); own = new(w, R, {"kind": "Note", "text": "R's own"})
+w.link(P, R, rn, CHANGE); w.link(R, Y, rn, SEE); w.link(R, Y, own, SEE)
+C.add("a writer's grant on another's record is its row; on its own record, none", w.rows("SELECT node::text FROM hand WHERE writer = %s", (R,)) == [(rn,)]
+      and agree() == 0)
+w.unlink(P, R, rn, CHANGE)
+C.add("its right gone, the sweep ends the grant it gave there, and keeps the one on its own record",
+      not w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 2", (Y, rn))
+      and w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 2", (Y, own)) == 1
+      and w.rows("SELECT node FROM hand WHERE writer = %s", (R,)) == [] and agree() == 0)
 
 C.add("closed to the application", w.act(P, "SELECT count(*) FROM right_end").startswith("refused")
-      and w.act(P, "SELECT core_rights_fill_more(1)").startswith("refused"))
+      and w.act(P, "SELECT count(*) FROM hand").startswith("refused")
+      and w.act(P, "SELECT core_right_end_rebuild()").startswith("refused"))
 finish("rights_rows", C, "rights in force as rows agree with the change record after every act that ends one", numbers)

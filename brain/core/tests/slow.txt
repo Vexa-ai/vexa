@@ -1,0 +1,9 @@
+# core/tests/slow.txt · the files that are slow by themselves: 150 s each under core/tests/run (60 s the rest). One word why. It gets shorter, never longer.
+access/hostile.py        people
+access/rules_shadow.py   rules
+records/history.py       rows
+records/nesting.py       churn
+speed/events.py          queue
+speed/one_large_box.py   box
+speed/people.py          people
+work/meters.py           amounts

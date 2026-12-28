@@ -20,7 +20,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..",
 sys.path.insert(0, ROOT)                                                             # core
 sys.path.insert(0, os.path.join(ROOT, "installer"))                                   # pkg (corepath, and the installer below)
 from pkg import install, read, send
-from pkg.corepath import packages_root, seed_root
+from pkg import packages_root, seed_root
 sys.path.insert(0, seed_root())                            # the stand seed's loader (PKG_SEED)
 from core.tests.client import call, token, API
 import load as seeds

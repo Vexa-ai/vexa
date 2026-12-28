@@ -1,33 +1,12 @@
 """Find: records of a kind, in a declared order, narrowed by words and by a condition on their fields.
 
-No access rule lives here: find and search read core_find, and each step of walk is core_walk_step; both answer only nodes that
-core_may_see lets the caller see.
+No access rule lives here: find and search read core_find (or core_find_sorted), which answers only records that core_access lets the
+caller see now.
 
 search  GET /v1/search?q=&lim=&cursor=  -> find with q only: the newest nodes (by seq) the caller may see whose body holds every term of q,
         the releases of packages and the records of what is installed left out (find with their kind reads those).
         A result of find or search with a kind carries owned_by: the id of the Type that owns the kind, "core", or null (no owner).
 find    GET /v1/find?kind=&q=&where=&in=|held_by=&held=&order=&desc=&lim=&cursor=&max_bytes=&body_bytes=&fields=   (see find)
-walk    GET /v1/walk?node=&kind=&dir=out|in&depth=1..5&lim=50&cap=2000&cursor=
-        From a node the caller may see, follow links of one kind up to `depth` steps, depth-first in path order (children in id
-        order), entering only nodes the caller may see. Each result carries its path. At most `cap` links are examined per call;
-        a call ends at `lim` results or at the cap, and then answers `cursor` (the last path, sealed) to continue. A node reached
-        by two paths appears once per path. The cursor is sealed (AES-256-GCM, class Seal in records/sealing.py): it may name a node the
-        caller cannot see, so it is never readable. Without BRAIN_CURSOR_KEY each start makes a key of its own, and a cursor from
-        before a restart is invalid (400).
-walk    GET /v1/walk?node=&kind=&dir=out|in&type=&order=&lim=50&cursor=          (ordered: one step)
-        With `type` and `order`: one step, only nodes whose body is that Type, newest first by `order`, which must be a field the
-        vouched Type (seed key type:<name>) declares in `list_orders` (data, so an index can exist; any other field
-        is 400). Those without the field come last; ties by id. lim 1..100; each result whole (body, rev, by, at). Only nodes the
-        caller may see; the cursor is sealed and the answer has no total, no position and no `examined`. Values compare as text
-        (COLLATE "C"), so they order by time only while every value has one shape (precision, zone suffix). One call passes over
-        at most ORDER_SCAN nodes (then: the rows so far + the cursor); above ORDER_CEILING links at the node: 400 order_ceiling.
-tally   GET /v1/tally?kind=&where=&time=record.<field>&bucket=hour|day|week|month&within=<hours>&before=<hours>&split=&of=record.<field>&agg=&by=record.<field>&group_by=&count_where=   (see tally)
-sum     GET /v1/sum?node=&kind=&field=&group=&dir=out|in&of=
-        The sum of one numeric field over the nodes linked to `node` by one kind (dir out: node -> member; in: member -> node),
-        counting ONLY members a named group made: the link written by the group or a member of it, the member created by it and its
-        current revision written by it, and the member visible to the caller (core_sum). `of` keeps members
-        whose body.kind is that. A node someone outside the group writes and links there is never counted (the total is derived,
-        never stored). Answers {sum, counted, skipped}; skipped = members that pass but whose field is no number.
 """
 
 import json
@@ -37,11 +16,11 @@ import re
 from core.api.language import compare
 from core.api.language import when
 from core.api.records import answer_size
-from core.api.records import budget
+from core.api.limits import budget
 from core.api.records import sealing
 from core.api.records import search
 from core.api.request import errors
-from core.api.request import query
+from core.api.request import context
 from core.api.request import transaction
 
 FIELD = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -68,21 +47,17 @@ def _find_filters(g):
 
 
 def _find_seq(c, a, pos, up, lim, find_scan):
-    # every match: core_find judges at most find_scan index entries a call and then answers a sentinel (no id,
-    # the last seq it judged). Read on from each sentinel in the same transaction until lim + 1 match or the index has no more, so
-    # only the last answer has fewer than lim, a cursor is given only when one more match exists past it (no empty
-    # answer with a cursor), and it is the keyset place (seq) of the last result. Every filter stays in core_find's SQL.
-    ids, at, p, want = [], {}, pos, lim + 1
-    while len(ids) < want:
-        got = c.execute("SELECT id, seq FROM core_find(%s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s)",
-                        a + (p, up, want - len(ids), find_scan)).fetchall()
-        for i, s in got:
-            if i and str(i) not in at: ids.append(str(i)); at[str(i)] = s   # each result's place: a cursor after it
-        if not got or got[-1][0] is not None: break                         # no sentinel: the index has no more
-        if got[-1][1] == p: break                                          # no progress (not expected): stop, no loop
-        p = got[-1][1]
-    nxt = at[ids[lim - 1]] if len(ids) > lim else None
-    return ids[:lim], at, nxt
+    """One call of core_find: at most find_scan candidates judged. It answers up to lim + 1 matches, then a sentinel (no id, the last
+    seq it judged) when it stopped at the bound. The cursor is the place of the lim-th match when one more lies past it, else the
+    sentinel's seq: the set may hold more, so the answer may have fewer than lim (even none) and still a cursor. Every filter stays in
+    core_find's SQL."""
+    ids, at, last = [], {}, None
+    for i, s in c.execute("SELECT id, seq FROM core_find(%s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s)",
+                          a + (pos, up, lim + 1, find_scan)).fetchall():
+        if i is None: last = s
+        elif str(i) not in at: ids.append(str(i)); at[str(i)] = s           # each result's place: a cursor after it
+    if len(ids) > lim: return ids[:lim], at, at[ids[lim - 1]]
+    return ids, at, last
 
 
 def _find_sorted(c, a, f, pos, up, lim, find_sort_nodes):
@@ -125,10 +100,9 @@ def find(caller, q):
     get_bytes; fields: only those top-level fields of a JSON object body, as get_node's) and, when it has a kind, owned_by (search.py
     owned_by). A body cut there, or one fields cannot pick from, carries left_out [{name: body, bytes}] on its result, bytes its stored
     size (get_node reads the rest).
-    One call passes over at most find_scan index entries a key (seq), or sorts at most find_sort_nodes candidates (the other orders;
-    above it 400 sort_ceiling); seq reads on past each scan bound in the same call until lim match or the set is read, so only the last
-    answer has fewer than lim and a cursor is answered only when a match lies past it (no empty answer with a cursor). No total, no
-    position. max_bytes (1..get_bytes, default get_bytes; the tool door: tool_get_bytes) counts the answer: results stop before the
+    One call judges at most find_scan candidates (seq), or sorts at most find_sort_nodes candidates (the other orders; above it 400
+    sort_ceiling). A seq answer that stopped at the bound has fewer than lim results, perhaps none, and a cursor to read on. No total,
+    no position. max_bytes (1..get_bytes, default get_bytes; the tool door: tool_get_bytes) counts the answer: results stop before the
     first that would pass it, the cursor reads on from the last one answered, and left_out names the cut (answer_size.fit_items)."""
     g = lambda k, d=None: (q.get(k) or [d])[0]
     kind, words, where, inside, held, hk, order, up, f = _find_filters(g)
@@ -136,17 +110,17 @@ def find(caller, q):
     try: lim = int(g("lim", "50"))
     except ValueError as exc: raise errors.Fail(400, "lim is a number") from exc
     if not 1 <= lim <= top: raise errors.Fail(400, "lim 1..%d" % top)
-    most = budget.limit("get_bytes"); room = query.number(q, "max_bytes", 1, most, most)
-    body_bytes = query.number(q, "body_bytes", 1, most, None)               # None: the default cut, FIND_BODY characters
-    fields = query.names(q, "fields") if q.get("fields") else None
+    most = budget.limit("get_bytes"); room = context.number(q, "max_bytes", 1, most, most)
+    body_bytes = context.number(q, "body_bytes", 1, most, None)               # None: the default cut, FIND_BODY characters
+    fields = context.names(q, "fields") if q.get("fields") else None
     at = transaction.U(g("at"), "at") if g("at") else None
     qk = [caller, kind, words, where, inside, held, hk, order, up] + [at] * bool(at)
     pos = sealing.unseal(g("cursor"), qk, "find")["p"] if g("cursor") else None
-    gone = query.flag(q, "ended")                                         # ended=1: ended nodes too, each marked
+    ended = context.flag(q, "ended")                                        # ended=1: ended records too, each marked
     try:
         with transaction.tx(caller) as c:
             inside = _box(c, inside, at)
-            a = (kind, words, json.dumps(where) if where else None, inside, held, hk, gone)
+            a = (kind, words, json.dumps(where) if where else None, inside, held, hk, ended)
             if order == "seq": ids, where_at, nxt = _find_seq(c, a, pos, up, lim, find_scan)
             else: ids, where_at, nxt = _find_sorted(c, a, f, pos, up, lim, find_sort_nodes)
             heads = {str(r[0]): r for r in c.execute(FIND_HEADS, {"room": (body_bytes or FIND_BODY) + 1, "fields": fields, "ids": ids}).fetchall()}
@@ -213,14 +187,12 @@ def where_of(raw, name="where"):
 # a result's body: b is the whole body, or with fields (a text[]) only those top-level fields of a JSON object body (NULL when it is
 # not one); read only as far as the room plus one character, with the bytes of b and of the stored body to say what was cut
 FIND_BODY = 200  # a result's body characters when the caller names no body_bytes
-# kind and the body's bytes come from the node's head (core_node_heads, under the caller's sight), so with no fields only the first
-# room + 1 characters of the body are read; a node with no head has its body read whole. chars is the length of what was read: cut_body
-# only compares it with FIND_BODY, and room + 1 > FIND_BODY there, so the answer is the same
-FIND_HEADS = ("SELECT n.id, CASE WHEN h.has THEN h.kind"
-              " WHEN left(ltrim(n.body), 1) = '{' AND pg_input_is_valid(n.body, 'jsonb') THEN n.body::jsonb ->> 'kind' END,"
-              " n.rev, n.by, n.at, left(s.b, %(room)s), CASE WHEN %(fields)s::text[] IS NULL AND h.has THEN h.bytes"
-              " ELSE octet_length(s.b) END, coalesce(h.bytes, octet_length(n.body)), core_ended_at(n.id) IS NOT NULL,"
-              " char_length(left(s.b, %(room)s)) FROM node n, LATERAL (SELECT count(*) > 0 AS has, max(x.kind) AS kind, max(x.bytes) AS bytes FROM core_node_heads(ARRAY[n.id]) x) h"
+# kind and the body's bytes come from the record's head (core_node_heads, under the caller's sight; every record has one), so with no
+# fields only the first room + 1 characters of the body are read. chars is the length of what was read: cut_body only compares it with
+# FIND_BODY, and room + 1 > FIND_BODY there, so the answer is the same
+FIND_HEADS = ("SELECT n.id, h.kind, n.rev, n.by, n.at, left(s.b, %(room)s), CASE WHEN %(fields)s::text[] IS NULL THEN h.bytes"
+              " ELSE octet_length(s.b) END, h.bytes, core_ended_at(n.id) IS NOT NULL,"
+              " char_length(left(s.b, %(room)s)) FROM node n, LATERAL (SELECT max(x.kind) AS kind, max(x.bytes) AS bytes FROM core_node_heads(ARRAY[n.id]) x) h"
               ", LATERAL (SELECT CASE WHEN %(fields)s::text[] IS NULL THEN n.body"
               " WHEN CASE WHEN left(ltrim(n.body), 1) = '{' AND pg_input_is_valid(n.body, 'jsonb') THEN jsonb_typeof(n.body::jsonb) = 'object' END"
               " THEN (SELECT coalesce(jsonb_object_agg(key, value), '{}'::jsonb)::text FROM jsonb_each(n.body::jsonb) WHERE key = ANY(%(fields)s::text[]))"

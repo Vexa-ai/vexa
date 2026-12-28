@@ -7,10 +7,10 @@ from core.api.language import clock as language_clock
 from core.api.language import compare
 from core.api.language import convert
 from core.api.language import forms
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import paths
-from core.api.language import steps
+from core.api.language import pipeline
 from core.api.language import values
 
 def held_of(m, answer):
@@ -85,8 +85,9 @@ def mp_carry(m):  # arguments of the request itself, copied into each row by the
 
 
 def mp_in(x, what):              # where a node is filed: a Collection's node id, a @seed: key, or the target below
-    if steps.is_account(x): check._account(x, what)  # an account target, applied by a map step only (runs/steps.py account_in)
-    elif not (isinstance(x, str) and (forms.UUID.match(x) or forms.SEED.match(x))): raise forms.Bad(what)
+    if pipeline.is_account(x): check._account(x, what)  # an account target, applied by a map step only (runs/step_kinds/grant.py account_in)
+    elif not (isinstance(x, str) and (forms.UUID.match(x) or forms.SEED.match(x))):
+        raise forms.Bad("%s is a Collection's id, a @seed: key or an account target" % what)
 
 
 def mp_node(n):
@@ -172,7 +173,7 @@ def mp_as(m):
 def mp_cursor(x):  # the next piece's argument as an op tree over this piece
     forms._keys(x, ("cursor", "arg"), ("cursor", "arg", "as", "keep", "limit", "resume"), "next")
     forms._s(x["arg"], forms.ARG, "next arg")
-    if forms.NOCOOKIE.search(x["arg"]): raise forms.Bad("no cookie or session argument (P107)")
+    forms.no_cookie(x["arg"])
     if "as" in x and x["as"] != "int": raise forms.Bad("next as is int or absent")
     if "keep" in x and "resume" not in x: raise forms.Bad("next keep is what resume goes on from at the end of the list: it needs resume")
     for k in ("cursor", "keep"):
@@ -204,14 +205,14 @@ def mp_next(m):  # the next piece of a long answer
         forms._keys(x, ("last", "arg"), ("last", "arg", "more", "limit", "resume"), "next")   # in the item) in one argument, the order fixed in the call
         forms._s(x["last"], forms.MPATH, "next last"); forms._s(x["arg"], forms.ARG, "next arg")
         if "more" in x: forms._s(x["more"], forms.MPATH, "next more")
-        if forms.NOCOOKIE.search(x["arg"]): raise forms.Bad("no cookie or session argument (P107)")
+        forms.no_cookie(x["arg"])
     elif isinstance(x, dict) and "token" in x:  # a page token the answer names, sent back in one argument
         forms._keys(x, ("token", "arg"), ("token", "arg", "limit", "resume"), "next"); forms._s(x["token"], forms.MPATH, "next token"); forms._s(x["arg"], forms.ARG, "next arg")
-        if forms.NOCOOKIE.search(x["arg"]): raise forms.Bad("no cookie or session argument (P107)")
+        forms.no_cookie(x["arg"])
     else:
         forms._keys(x, ("more", "offset"), ("more", "offset", "limit", "resume"), "next")
         forms._s(x["more"], forms.MPATH, "next more"); forms._s(x["offset"], forms.ARG, "next offset")
-        if forms.NOCOOKIE.search(x["offset"]): raise forms.Bad("no cookie or session argument (P107)")
+        forms.no_cookie(x["offset"])
     if "limit" in x and not (forms.is_int(x["limit"]) and x["limit"] >= 1): raise forms.Bad("next limit is a whole number, at least 1 (its top: the Limits record)")
     if "resume" in x and x["resume"] is not True: raise forms.Bad("next resume is true or absent")  # the cursor kept per for_each node
     if "each" not in m: raise forms.Bad("next needs each: the pieces are counted in items")

@@ -1,4 +1,4 @@
-"""python3 installer/pkg/tests/refs_test.py · pkg.refs over every package of the tree: what each refers to has an owner, but for the list
+"""python3 installer/pkg/tests/refs_test.py · release/refs.py over every package of the tree: what each refers to has an owner, but for the list
 in pkg/unowned.json, and that list holds nothing the packages no longer refer to (it only gets shorter; empty, it goes)."""
 import json
 import os
@@ -7,9 +7,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import OPEN, FULL as PACKAGES
 
-from pkg import refs
-from pkg.compiler import compile_package
-from pkg.disk import from_disk
+from pkg.release import refs
+from pkg.release import compile_package
+from pkg.read import from_disk
 from pkg.install import declared
 from pkg.release import Packages
 

@@ -14,7 +14,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.records import batch
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.records import nodes as records_nodes
 from core.api.request import errors
 from core.api.request import postgres
@@ -76,7 +76,7 @@ class Loader(loading.Loading):
     def __init__(s):
         s.op, s.wid, s.coll = OP, WK, "00000000-0000-4000-8000-000000000952"
         s.lk, s.load_lk = threading.Lock(), threading.Lock(); s.over = {}; s.dirty = False; s.why = None; s.live = None
-        s.autos, s.known, s.idents, s.key = {}, set(), set(), None
+        s.autos, s.known, s.idents, s.key, s.mem = {}, set(), set(), None, None   # mem: nothing read yet, as the worker starts
     def last_run(s, *a): pass
     def sealed(s, *a): SEALED.append(a[0])
 
@@ -118,7 +118,7 @@ SX = A0[1]; mods = (loading.check, loading.writers)
 loading.check = Through(mods[0], is_sealed=lambda b: b.get("name") == "p00-1.0" or mods[0].is_sealed(b))
 loading.writers = Through(mods[1], identity_of=lambda op, aid: OP if aid == SX else mods[1].identity_of(op, aid))
 ld.load("automation"); GONE[0] = True; ld.load("automation"); once = list(SEALED)
-ld.whole_at = 0.0; ld.load("automation"); again = list(SEALED)
+ld.mem = None; ld.load("automation"); again = list(SEALED)   # a whole read: what the loader does when it knows nothing (after a failed read)
 C.add("3 a sealed automation's identity, erased under an unchanged revision, is made at the next whole read and not before", once == [] and again == [SX], (once, again))
 GONE[0] = False; write([{"op": "end", "id": SX, "reason": "owner"}]); ld.load("automation")
 C.add("3 an automation that leaves the list leaves the memory of identities made", SX not in ld.sealed_at, sorted(ld.sealed_at))

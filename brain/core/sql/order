@@ -1,7 +1,7 @@
 # The order an empty database is loaded in, one file a line. A file is loaded after everything it needs.
 # create-database.sh stops when a file of sql/ is missing here, or a line names no file.
-# Not in it: first-operator.sql, which makes the first records and is loaded after all of these, and steps/, which move a database
-# that already runs.
+# Not in it: first-operator.sql, which makes the first records and is loaded after all of these, steps/, which move a database
+# that already runs, and carry, which moves the records of an older one into a new one.
 
 logins.sql
 access/caller.sql
@@ -15,8 +15,12 @@ access/operator.sql
 access/walls.sql
 access/decision.sql
 access/guard.sql
-records/history.sql
-records/fill-may.sql
+operating/settings.sql
+records/earlier-texts.sql
+records/record-facts.sql
+records/fact-guards.sql
+records/signed.sql
+records/receipts.sql
 records/keys.sql
 access/joining.sql
 access/consent.sql
@@ -24,51 +28,59 @@ work/worker.sql
 work/runs.sql
 work/due.sql
 access/lost-rights.sql
-access/rights-now.sql
-records/link-log.sql
-records/erase.sql
+access/sight.sql
+access/right-ends.sql
+erase/set.sql
+erase/heirs.sql
+erase/erase.sql
 records/life.sql
 access/saved.sql
 packages/kinds.sql
+packages/kinds-landing.sql
 packages/places.sql
 packages/declarations.sql
-operating/settings.sql
-packages/release-rows.sql
+packages/hands.sql
+packages/apply-owners.sql
+packages/apply-steps.sql
+packages/apply-facts.sql
 packages/apply.sql
 packages/whose-access.sql
 access/rules.sql
-reading/heads.sql
 reading/index-collections.sql
-reading/index-words.sql
 reading/search-doc.sql
-reading/find-doc.sql
 reading/conditions.sql
 reading/index-fields.sql
+reading/order-read.sql
 reading/find.sql
+reading/find-sorted.sql
 reading/count.sql
 reading/links.sql
 reading/rights-on.sql
-reading/prepared.sql
 reading/one-record.sql
 reading/neighbours.sql
-reading/changes.sql
 reading/stream.sql
 reading/stream-read.sql
 work/queue.sql
 work/events.sql
 packages/tools.sql
-packages/release-read.sql
-packages/release-checks.sql
-packages/release-waits.sql
-packages/release-rights.sql
-packages/release.sql
+packages/release/read.sql
+packages/setup-names.sql
+packages/release/checks.sql
+packages/release/fit.sql
+packages/release/rights.sql
+packages/release/write.sql
+packages/release/ends.sql
+packages/release/one.sql
+packages/release/waits.sql
+packages/release/answer.sql
+packages/release/apply.sql
 work/agent-sessions.sql
 work/limits.sql
-records/writers.sql
+work/broker-sight.sql
+records/hand-over.sql
+access/signin.sql
+erase/own-deletes.sql
 operating/timing.sql
-operating/statistics.sql
 operating/classes.sql
+operating/made.sql
 operating/report.sql
-operating/kind-counts.sql
-records/used.sql
-operating/fills.sql

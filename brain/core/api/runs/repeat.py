@@ -56,10 +56,8 @@ class Repeat:
                 last = outcomes.Refused("the core refused the write (%d)" % f.status)
             else: continue
             finally: ctx.pop("each", None); ctx.pop("_each", None)
-            outside = ctx.pop("_outside_reason", None)
-            loading.record(s.wid, item, dict({"op": "each-skipped", "at": n, "why": str(last)[:200]}, **({"node": each["id"]} if "id" in each else {})), cause)
+            loading.record(s.wid, item, dict({"op": "each-skipped", "at": n, "why": outcomes.reason_word(str(last), "refused")}, **({"node": each["id"]} if "id" in each else {})), cause)
         if last is not None and not results:
-            if outside: ctx["_outside_reason"] = outside
             raise last
         return {"all": results}
 

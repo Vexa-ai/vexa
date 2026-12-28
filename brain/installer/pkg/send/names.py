@@ -7,7 +7,7 @@ import json
 import re
 
 from pkg.release import EVERYONE, OPERATORS, ids
-from .plain import brief
+from .request import brief
 from .ports import NAMING
 
 AN_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")

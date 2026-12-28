@@ -52,15 +52,22 @@ def tx(caller):
             acting = context.acting(caller)
             context.AGENT.klass = (acting.get("caller"), acting["class"])
             s.cm = postgres.Slot(); s.c = s.cm.__enter__()
-            s.t = s.c.transaction(); s.t.__enter__()
-            # jit is off: the access functions put the expected cost of nearly every statement past jit_above_cost once the tables
-            # are large, and compiling then takes longer than the statement. It goes with the caller, so it costs no round trip.
-            s.c.execute("SELECT core_act(%s::jsonb), set_config('lock_timeout', %s, true), set_config('jit', 'off', true)",
-                        (json.dumps(acting), time_bound.wait_ms()))
-            # The database's own timing, only for a signed-in caller whose request asks for it. The server's process id goes with it
-            # for the look at what a statement waits on: through a pooler the client's is another.
-            s.timed = getattr(context.AGENT, "timed", None) is not None and getattr(context.AGENT, "signed", False) is True
-            if s.timed: s.c._wait_pid = s.c.execute("SELECT set_config('core.timing', 'on', true), pg_backend_pid()").fetchone()[1]
+            try:
+                s.t = s.c.transaction(); s.t.__enter__()
+                # jit is off: the access functions put the expected cost of nearly every statement past jit_above_cost once the tables
+                # are large, and compiling then takes longer than the statement. It goes with the caller, so it costs no round trip.
+                s.c.execute("SELECT core_act(%s::jsonb), set_config('lock_timeout', %s, true), set_config('jit', 'off', true)",
+                            (json.dumps(acting), time_bound.wait_ms()))
+                # The database's own timing, only for a signed-in caller whose request asks for it. The server's process id goes with it
+                # for the look at what a statement waits on: through a pooler the client's is another.
+                s.timed = getattr(context.AGENT, "timed", None) is not None and getattr(context.AGENT, "signed", False) is True
+                if s.timed: s.c._wait_pid = s.c.execute("SELECT set_config('core.timing', 'on', true), pg_backend_pid()").fetchone()[1]
+            except BaseException as e:      # `with` calls no __exit__ when __enter__ fails: the transaction and the slot are given back here
+                try:
+                    if getattr(s, "t", None) is not None: s.t.__exit__(type(e), e, e.__traceback__)
+                finally:
+                    s.cm.__exit__(type(e), e, e.__traceback__)
+                raise
             return s.c
         def __exit__(s, *a):
             if getattr(s, "timed", False): s.c._wait_pid = None
@@ -91,7 +98,8 @@ def work_at(c, place):
 
 def act_as(c, who):
     """from here the statements of this transaction are asked as `who`: the operator for what only it may write or read beside a
-    caller's own write, and back. The class and the marks tx set stay: they name their caller, so they count for nobody else"""
+    caller's own write, and back. Safe for anyone: every reader of what tx set (core_class, core_context, core.elevated) compares it
+    with the caller now, so `who` gets its own rights and nothing of the class; the bound of a task (core.bounded) only narrows"""
     c.execute("SELECT set_config('core.caller', %s, true)", (str(who),))
 
 
@@ -100,29 +108,22 @@ def through_confirm(c):
     c.execute("SELECT set_config('core.via', 'confirm', true)")
 
 
-_BOUNDED_CORE = False                       # True once the database is seen to carry core_bounded_until()
-
-
-def bounded_core():
-    """-> whether the database reads core.bounded. A task token is refused until it does, so a task never runs with the
-    mark set on a core that ignores it. Only a True answer is cached (a migration can land while this process runs)."""
-    global _BOUNDED_CORE
-    if not _BOUNDED_CORE:
-        with postgres.Slot() as c:
-            _BOUNDED_CORE = bool(c.execute("SELECT to_regprocedure('public.core_bounded_until()') IS NOT NULL").fetchone()[0])
-    return _BOUNDED_CORE
-
-
 def may_see(caller, node):
     with tx(caller) as c: return c.execute(SEE, (node,)).fetchone()[0]
 
 
-def refused(caller, n):
+def sight(caller, n):
+    """-> (when the caller's grant on n ended or None, whether it may see n), in one transaction"""
+    with tx(caller) as c: return c.execute("SELECT core_grant_ended(%s), core_may_see(%s)", (n, n)).fetchone()
+
+
+def refused(caller, n, asked=None):
     """a write the caller may not make on n: 403 naming the end when its change grant, its member link to a group with change, or
-    (when it sees nothing) its own grant on n ended (core_grant_ended); else 404 when it may not see n, 403 when it may"""
-    with tx(caller) as c: t = c.execute("SELECT core_grant_ended(%s)", (n,)).fetchone()[0]
+    (when it sees nothing) its own grant on n ended (core_grant_ended); else 404 when it may not see n, 403 when it may.
+    asked: what sight(caller, n) already answered"""
+    t, sees = asked or sight(caller, n)
     if t: return errors.Fail(403, "may not change this node: the caller's grant on it ended at %s" % t.isoformat(), id=n, reason="grant_ended", ended=t.isoformat())
-    if not may_see(caller, n): return errors.Fail(404, "not found", id=n, reason="not_found")
+    if not sees: return errors.Fail(404, "not found", id=n, reason="not_found")
     return errors.Fail(403, "may not change this node", id=n, reason="not_allowed")
 
 

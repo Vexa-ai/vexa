@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from core.api.runs.agent.assignment import Assignment
-from core.api.runs.agent.model_door import ListenerRefused, ResearchError
-from core.api.runs.agent.tasks import CloudTask, STOPPED, stop_code
+from core.api.agent.assignment import Assignment
+from core.api.agent.model_door import AgentRefused, ResearchError
+from core.api.agent.tasks import CloudTask, STOPPED, stop_code
 
 
 class TaskTest(unittest.TestCase):
@@ -154,7 +154,7 @@ class TaskTest(unittest.TestCase):
             name,args = calls.pop(0)
             return {"stop_reason":"tool_use","content":[dict(type="tool_use",id="x",name="brain_mcp",
                     input=dict(method="tools/call",name=name,arguments=args))]}
-        with patch("core.api.runs.agent.tasks.signed",respond), patch("core.api.runs.agent.model_loop.signed",respond):
+        with patch("core.api.agent.tasks.signed",respond), patch("core.api.agent.model_loop.signed",respond):
             return self.agent.execute(self.b,"task","run",100,self.action,lambda *args:None,lambda:self.rev)
 
     def test_personal_session_links_other_records(self):
@@ -164,17 +164,17 @@ class TaskTest(unittest.TestCase):
 
     def test_incomplete(self):
         for kw in (dict(empty=True),dict(dry=True)):
-            with self.assertRaises(ListenerRefused):
+            with self.assertRaises(AgentRefused):
                 self.execute(**kw)
 
     def test_readback(self):
         self.bad_link = True
-        with self.assertRaises(ListenerRefused):
+        with self.assertRaises(AgentRefused):
             self.execute()
 
     def test_wider_destination(self):
         self.wide = "b"
-        with self.assertRaisesRegex(ListenerRefused,"visibility"):
+        with self.assertRaisesRegex(AgentRefused,"visibility"):
             self.execute()
         self.assertFalse(hasattr(self.core.AGENT,"validate_effects"))
 
@@ -184,23 +184,23 @@ class TaskTest(unittest.TestCase):
 
     def test_no_change_after_dry_run(self):
         self.summary = "No change: current sources match."
-        with self.assertRaises(ListenerRefused):
+        with self.assertRaises(AgentRefused):
             self.execute(dry=True)
 
     def test_no_change_on_stale_subject(self):
         self.summary = "No change: current sources match."
         self.drift = True
-        with self.assertRaises(ListenerRefused):
+        with self.assertRaises(AgentRefused):
             self.execute(unchanged=True)
 
     def test_required_context_cut(self):
         self.base = "x" * 16001
-        with self.assertRaises(ListenerRefused):
+        with self.assertRaises(AgentRefused):
             self.execute()
         self.assertNotIn("link_items",[m["name"] for m in self.seen])
 
     def test_consent_revoked(self):
-        with self.assertRaises(ListenerRefused):
+        with self.assertRaises(AgentRefused):
             self.execute(ready=False)
         self.assertFalse(self.seen)
 
@@ -215,7 +215,7 @@ class TaskTest(unittest.TestCase):
                     assignment.verify()
                     self.assertTrue(assignment.saved)
                 else:
-                    with self.assertRaises(ListenerRefused):
+                    with self.assertRaises(AgentRefused):
                         assignment.verify()
 
     def test_a_lost_race_is_named(self):
@@ -262,7 +262,7 @@ class TaskTest(unittest.TestCase):
             return {"stop_reason":"tool_use", "usage":usage, "content":[dict(type="tool_use",id="x",name="brain_mcp",
                     input=dict(method="tools/call",name=turn[0],arguments=turn[1]))]}
         self.rounds = []
-        with patch("core.api.runs.agent.tasks.signed",respond), patch("core.api.runs.agent.model_loop.signed",respond):
+        with patch("core.api.agent.tasks.signed",respond), patch("core.api.agent.model_loop.signed",respond):
             return self.agent.execute(self.b,"task","run",100,self.action,lambda *args:None,lambda:self.rev)
 
     def receipt(self, **changed):
@@ -285,7 +285,7 @@ class TaskTest(unittest.TestCase):
     def test_a_model_that_never_ends_the_task_is_stopped(self):
         for turns, code in ((self.READS, "no_receipt"), (self.READS[:2], "context_unread"),
                             (self.READS + ["max_tokens"] * 3, "answer_cut")):
-            with self.subTest(code=code), self.assertRaisesRegex(ListenerRefused, "^" + code + "$"):
+            with self.subTest(code=code), self.assertRaisesRegex(AgentRefused, "^" + code + "$"):
                 self.replay_again(turns)
             self.assertLessEqual(len(self.rounds), len(turns) + 3)
 
@@ -310,13 +310,13 @@ class TaskTest(unittest.TestCase):
         self.assertFalse(hasattr(self.core.AGENT,"validate_effects"))
 
     def test_mistakes_are_counted(self):
-        with self.assertRaisesRegex(ListenerRefused, "^too_many_mistakes$"):
+        with self.assertRaisesRegex(AgentRefused, "^too_many_mistakes$"):
             self.replay(self.READS + [("no_tool",{})] * 100)
         self.assertEqual(len(self.rounds), len(self.READS) + 13)
 
     def test_a_refusal_for_rights_stays_one(self):
         self.wide = "b"
-        with self.assertRaisesRegex(ListenerRefused,"^visibility$"):
+        with self.assertRaisesRegex(AgentRefused,"^visibility$"):
             self.replay(self.READS + [self.LINK, self.LINK])
         self.assertEqual(len(self.rounds), len(self.READS) + 1)
 
@@ -327,7 +327,7 @@ class TaskTest(unittest.TestCase):
 
     def test_a_long_context_stops_with_its_own_code(self):
         self.base = "x" * 16001
-        with self.assertRaisesRegex(ListenerRefused,"^context_long$"):
+        with self.assertRaisesRegex(AgentRefused,"^context_long$"):
             self.replay(self.READS)
 
     def test_a_long_history_is_read_by_the_body_alone(self):
@@ -345,12 +345,12 @@ class TaskTest(unittest.TestCase):
     def test_a_long_body_stops_the_task(self):
         for key in ("target", "instruction"):
             self.long_body = (key,)
-            with self.subTest(key=key), self.assertRaisesRegex(ListenerRefused, "^context_long$"):
+            with self.subTest(key=key), self.assertRaisesRegex(AgentRefused, "^context_long$"):
                 self.replay_again(self.READS[:1] + [("get_node",dict(id=key)), ("get_node",dict(id=key,include="body"))])
 
     def test_a_body_that_came_cut_stops_the_task(self):
         self.cut_body = ("target",)
-        with self.assertRaisesRegex(ListenerRefused, "^context_long$"):
+        with self.assertRaisesRegex(AgentRefused, "^context_long$"):
             self.replay(self.READS[:1] + [("get_node",dict(id="target",include="body"))])
 
     def test_a_refused_tool_that_left_the_list_counts_as_a_change(self):
@@ -375,7 +375,7 @@ class TaskTest(unittest.TestCase):
     def test_a_change_that_failed_is_not_unchanged(self):
         self.summary = "No change: current sources match."
         dry = (self.LINK[0], dict(self.LINK[1], dry_run=True))
-        with self.assertRaisesRegex(ListenerRefused, "^change_refused$"):
+        with self.assertRaisesRegex(AgentRefused, "^change_refused$"):
             self.replay(self.READS + [dry, self.receipt()])
         self.assertIn("without dry_run", self.told[6])
         self.assertIn("may not end as unchanged", self.told[7])
@@ -402,7 +402,7 @@ class TaskTest(unittest.TestCase):
         self.agent.dispatch, self.agent.bind = lambda *a: (self.b, 100), lambda *a: None
         self.core.toolsession.lease_of = lambda *a: {"job":job["id"]}
         job = dict(id="4b1f2a52-6f0c-4a57-9d6c-0d1a7b1f0c11", rev=1, body=dict(submission="100.x"))
-        for error, said in ((None, "verified link ($0.0130)"), (ListenerRefused("no_receipt"), "(no_receipt, $0.0130)")):
+        for error, said in ((None, "verified link ($0.0130)"), (AgentRefused("no_receipt"), "(no_receipt, $0.0130)")):
             sent = []
             def execute(*a, error=error):
                 self.agent.spent({"micro_usd":12000}); self.agent.spent({"micro_usd":1000}); self.agent.spent(None)
@@ -416,7 +416,7 @@ class TaskTest(unittest.TestCase):
 
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}
-        with self.assertRaises(ListenerRefused):
+        with self.assertRaises(AgentRefused):
             self.execute()
         self.assertFalse(self.seen)
 
@@ -425,8 +425,8 @@ class TaskTest(unittest.TestCase):
         class Stale(Exception):
             status = 409
         private = "text of a private record"
-        cases = [(ListenerRefused(code), code) for code in STOPPED] + [
-            (ListenerRefused(private), "unknown"), (ListenerRefused(None), "unknown"), (ListenerRefused(), "unknown"),
+        cases = [(AgentRefused(code), code) for code in STOPPED] + [
+            (AgentRefused(private), "unknown"), (AgentRefused(None), "unknown"), (AgentRefused(), "unknown"),
             (ResearchError("budget_exceeded"), "budget_exceeded"), (ResearchError(private), "unknown"),
             (Stale(private), "lost_race"), (TimeoutError(private), "unavailable"), (KeyError(private), "unknown")]
         job = dict(id="4b1f2a52-6f0c-4a57-9d6c-0d1a7b1f0c11", rev=1, body=dict(submission="100.x"))

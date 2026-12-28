@@ -23,6 +23,8 @@ GRANT SELECT ON fx.cast TO PUBLIC;
 -- From here on every random() is drawn over generate_series inside the block below, in loop order: no table scan decides the order.
 -- The plan settings go back to normal, because the rules' triggers need their index lookups to load at speed.
 RESET enable_indexscan; RESET enable_bitmapscan; RESET enable_indexonlyscan; RESET max_parallel_workers_per_gather; RESET synchronize_seqscans;
+-- root is the operator, as first-operator.sql names one: only the operator group makes a record readable by everyone
+INSERT INTO core_operator_id (id) VALUES (fx.id(1));
 SET ROLE core_app;
 DO $$
 DECLARE
@@ -60,6 +62,9 @@ BEGIN
   PERFORM fx.as_(fx.id(13)); INSERT INTO link (src, dst, kind) VALUES (fx.id(111), fx.id(13), 2);
   -- root: a handbook the whole company may see, and a public page
   PERFORM fx.as_(root);
+  PERFORM core_node_key('operator:group', E'{\n "kind": "Group",\n "name": "Operator"\n}\n');   -- the operators' group, as in a new brain
+  INSERT INTO link (src, dst, kind) VALUES (core_key_id('operator:group'), core_key_id('operator:group'), 2), (root, core_key_id('operator:group'), 1);
+  INSERT INTO link (src, dst, kind) VALUES (core_key_id('operator:group'), root, 2);   -- root lets the group it is in see its person node
   INSERT INTO fx.node_in (id, body) VALUES (fx.id(3000), 'the company handbook'), (fx.id(3001), 'a public page');
   INSERT INTO link (src, dst, kind) VALUES (co, fx.id(3000), 2), (al, fx.id(3001), 2);
   -- each member: three own pages, two facts on each, a plain link between two of them and one to the handbook
@@ -94,4 +99,5 @@ BEGIN
   PERFORM fx.as_(fx.id(90)); INSERT INTO fx.node_in (id, body) VALUES (fx.id(5000), 'the outsider''s private page');
 END$$;
 RESET ROLE;
+INSERT INTO fx.cast VALUES ('operators', NULL, core_key_id_of(fx.id(1), 'operator:group'));
 ANALYZE;

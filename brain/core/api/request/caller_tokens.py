@@ -1,5 +1,6 @@
-"""The signed token that names a caller: made, and checked.
-Dev stand only. Identity is a separate module; this file plays its signing half so brain-api can be built against the real check.
+"""The signed token that names a caller: checked, and made.
+check() is the live check of every bearer token (server/caller.py). keygen, issue and mint make tokens
+(the mock sign-in, the command line below); a live caller's token is signed by the identity module, not here.
 A token is  base64url(payload_json) "." base64url(ed25519 signature over the payload bytes)
 payload: {"v": 1, "sub": "<caller node uuid>", "exp": <unix seconds>}  "this caller is <uuid>, until <time>"
 
@@ -21,7 +22,7 @@ from cryptography.hazmat.primitives import serialization as S
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 PUB = None
-SIGNER = SIGNER_PQ = None   # dev stand only: the mock sign-in mints tokens with the stand-in signer's keys (v2 with BRAIN_SIGNER_KEY_PQ, when BRAIN_PQ_MODE is not off)
+SIGNER = SIGNER_PQ = None   # stands and tests only: the mock sign-in mints tokens with the stand-in signer's keys (v2 with BRAIN_SIGNER_KEY_PQ, when BRAIN_PQ_MODE is not off)
 
 def mode_of(value):
     """the one reader of BRAIN_PQ_MODE (every other file takes MODE from here): empty is off, spaces are stripped"""
@@ -137,12 +138,12 @@ def check(pub: Ed25519PublicKey, signed):
         return None, None
 
 
-if __name__ == "__main__":
-    if sys.argv[1] == "keygen": keygen(sys.argv[2])
-    elif sys.argv[1] == "issue": print(issue(load_key(sys.argv[2]), sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 3600))
-
-
 def agent_of(token):
     """the `agent` claim of a token already verified by verify(), or None"""
     try: return json.loads(b64d(token.split(".")[0])).get("agent")
     except Exception: return None
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "keygen": keygen(sys.argv[2])
+    elif sys.argv[1] == "issue": print(issue(load_key(sys.argv[2]), sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 3600))

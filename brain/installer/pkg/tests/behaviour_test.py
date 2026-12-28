@@ -14,10 +14,10 @@ from where import OPEN, FULL as PACKAGES, SAMPLES
 
 import jsonschema
 
-from pkg.compiler import compile_package
-from pkg.connections import DEFAULT_TIER
-from pkg.disk import from_disk
-from pkg.load import Refused
+from pkg.release import compile_package
+from pkg.words.connection import DEFAULT_TIER
+from pkg.read import from_disk
+from pkg.read import Refused
 from in_memory import brain_with, changed, look, put, records
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
@@ -114,7 +114,7 @@ installed_kind = part(base, "kinds/Installed.json")
 check("Base: its own kinds land in refuse", installed_kind["mode"] == "refuse"
       and not schema_check("kind.v1/kind.schema.json", "#", installed_kind))
 
-base_vocab = {name: spec for name, (word, spec) in __import__("pkg.load", fromlist=["load"]).load(
+base_vocab = {name: spec for name, (word, spec) in __import__("pkg.words.readers", fromlist=["read_package"]).read_package(
     "base", SOURCES("base")).vocab.items()}
 codes = [spec["code"] for spec in base_vocab.values() if "code" in spec]
 check("Links: About, In, Supersedes, With have codes of 100 or more, never 110, each its own",
@@ -294,7 +294,7 @@ for name, changes, why in REFUSED_C:
     check("refused: " + name, bool(message) and why in message, message or "compiled")
 
 
-from pkg.tools import refused_calls
+from pkg.words.tool_record import refused_calls
 check("Tool: an edit that replaces a whole body is refused; set, unset or patch only",
       refused_calls([{"op": "edit", "id": {"$open": "id"}, "rev": {"$open": "rev"}, "body": {}}], set())
       == ["step 0: an edit that replaces the whole body; send set, unset or patch"]

@@ -2,15 +2,17 @@
 
 import json
 import psycopg
+import random
+import time
 
-from core.api.records import above
-from core.api.records import budget
+from core.api.records import needs_above
+from core.api.limits import budget
 from core.api.records import grouped_writes
 from core.api.records import keys as records_keys
 from core.api.records import kinds
 from core.api.records import operations
 from core.api.records import requests
-from core.api.records import write_rules
+from core.api.limits import write_rules
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -24,7 +26,7 @@ class Again(Exception):
     chosen by, or crossed them"""
 
 
-STARTS = 3  # how often one write is begun: the first time beside other filings, then alone
+STARTS = 5  # how often one write is begun: the first time beside other filings, then alone, after a short random wait
 
 
 def write(caller, ops, pre=None, post=None, rid=None, dry=False, sent=None, make=None, *, account_folders=()):
@@ -41,16 +43,17 @@ def write(caller, ops, pre=None, post=None, rid=None, dry=False, sent=None, make
     if not isinstance(ops, list) or not all(isinstance(o, dict) for o in ops): raise errors.Fail(400, "every op is a JSON object")
     rid, dry, sent = requests.request(rid, dry, ops, sent)
     ops = kinds.named_kinds(ops)                           # link kinds by name, as brain_link takes them
+    for a in ops: operations.unknown_fields(a)
     # Optional caller-local validation sees the actual effects within the transaction.
     validate_effects = getattr(context.AGENT, "validate_effects", None)
-    above.counters.gate(ops)  # one check for each usage fact (server/counters.py)
+    needs_above.counters.gate(ops)  # one check for each usage fact (server/counters.py)
     # A single usage fact is written together with others on its node (records/grouped_writes.py). Never with a request id, a dry run or a
     # post, and never a task's: its write stays in its own transaction.
     if not validate_effects and not make and not rid and not dry and not post and not getattr(context.AGENT, "bound", None) and not getattr(context.AGENT, "limited", None) and not getattr(context.AGENT, "elevated", None) and grouped_writes.wants(ops, pre): return [grouped_writes.submit(caller, ops[0])]
     for n in range(STARTS):
         try: return _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, validate_effects, alone=n > 0)
-        except Again as e: last = e
-    raise errors.Fail(503, "other writes changed the same records at the same time: retry", reason="deadlock") from last
+        except Again as e: last = e; time.sleep(random.uniform(0.005, 0.02 * (n + 1)))
+    raise errors.Fail(503, "busy, try again", reason="deadlock") from last
 
 
 def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, validate_effects, alone):
@@ -65,13 +68,9 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
             if validate_effects:
                 filings = budget.new_filings(ops, account_folders) if account_folders else {}
                 other = [op for i, op in enumerate(ops) if i not in filings]
-                if above.declared_tools.grant_ops(other) or any(op.get("op") == "install" for op in ops):
+                if needs_above.declared_tools.grant_ops(other) or any(op.get("op") == "install" for op in ops):
                     raise errors.Fail(403, "this session cannot change access")
-                # Take shared locks before the first write, in the same order as core_write_locks.
-                c.execute("SELECT pg_advisory_xact_lock_shared(7001)")
-                if not filings:
-                    c.execute("SELECT pg_advisory_xact_lock_shared(7005)")
-            kinds.write_locks(c, ops, alone)  # every lock of this write, first and in one order: no two writes wait in a circle
+            kinds.write_locks(c, ops, alone, share=(validate_effects and (7001,) + (() if filings else (7005,))) or ())  # every lock of this write, first and in one order: no two writes wait in a circle
             if pre: pre(c)
             refs, out = {}, []
             opn = context.fenced(caller)  # an open session writing as itself, not stepped up (request/context.py)
@@ -93,7 +92,7 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
                     # created or named, by `as` or by key: refused with the core's own text, not 404 (gone after the rollback, never unseen)
                     names = [n for n in (str(transaction.as_id(refs, a[k])) for k in keys if a.get(k)) if n not in made]   # a grant's holder need not be visible to the granter
                     raise
-            above.declared_tools.after_write(c, caller, ops, refs, out)  # before commit: refuses a Tool that could not run, and a grant operation in a shared tool
+            needs_above.declared_tools.after_write(c, caller, ops, refs, out)  # before commit: refuses a Tool that could not run, and a grant operation in a shared tool
             budget.budget(c, caller, ops, out)
             budget.connector_record(c, str(caller), refs.get(budget.FILED))
             if post:                                 # a post that answers None is a check only: it adds no answer
@@ -108,12 +107,12 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
                 if not dry:
                     validate_effects(c, caller, ops, refs, out, frozenset(filings))
             if dry:
-                c.execute("SET CONSTRAINTS public.b2_node_filed IMMEDIATE")   # what the end of the transaction would refuse
+                c.execute("SET CONSTRAINTS public.core_kind_node_filed IMMEDIATE")   # what the end of the transaction would refuse
                 raise Dry(out)
             if rid: c.execute("SELECT core_receipt(%s, %s, %s::jsonb)", (rid, sent, json.dumps(out)))   # a twin that committed first: 23505 on receipt_once
         # committed: a node or link written here may move a tool list; this process's kept tools/list answers are dropped now, so a
         # caller reads its own write at once (other processes: at the change listener's next tick, as their streams do)
-        if any(a.get("op") != "fact" for a in ops): above.tool_list.tools_written()
+        needs_above.tool_list.tools_written()
         return out
     except Dry as d:
         return [dict(x, dry_run=True) if isinstance(x, dict) else x for x in d.out]

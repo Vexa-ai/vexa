@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization as SER
 
 KEYS = os.environ.get("BRAIN_PERSON_KEYS") or "results/api-keys/persons"; os.makedirs(KEYS, exist_ok=True)
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "docs", "api-examples.md")
+OUT = os.path.join(os.environ.get("RESULTS", "/tmp"), "api-examples.md")   # the examples as they ran, beside the run's results
 rows, bad = [], []  # type: ignore[var-annotated]
 
 
@@ -76,6 +76,7 @@ ex("find: a kind and words, newest first", "GET", "/v1/find?kind=Item&q=plain&li
 # owned_by: the operator's Type at type:Thing, seen by all, owns Ana's Things; Item has no Type (null); Collection is the core's own;
 # a record with no kind carries no mark
 from core.api.records.keys import OPERATOR
+OPERATOR = os.environ.get("BRAIN_OPERATOR") or OPERATOR   # the database's operator, as brain-api reads it at start
 op, to, _ = person("operator", OPERATOR)
 tt = call("POST", "/v1/node", {"key": "type:Thing", "body": {"kind": "Type", "name": "Thing"}}, tok=to)[1]["id"]
 call("POST", "/v1/link", {"src": "00000000-0000-0000-0000-000000000001", "dst": tt, "kind": "see"}, tok=to)
@@ -102,9 +103,10 @@ ex("get node with link_kind=owned_by lists it", "GET", "/v1/node/%s?link_kind=ow
 ex("put link of kind keeps", "POST", "/v1/link", {"src": qid, "dst": coll, "kind": "keeps"}, ta, 201)
 ex("put node from a page loaded for the person signed in now", "POST", "/v1/node", {"body": {"kind": "Item", "title": "from a page"}, "expect": ana}, ta, 201)
 ex("the page was loaded for somebody else: refused, session_changed", "POST", "/v1/node", {"body": {"kind": "Item", "title": "from a page"}, "expect": ben}, ta, 409)
-for _n in range(6):                       # more Items than find_sort_nodes (5,000), so the sort refuses; last, so no other golden moves
+for _n in range(6):                       # more Items than find_sort_nodes (5,000); last, so no other golden moves
     call("POST", "/v1/batch", {"ops": [{"op": "node", "body": {"kind": "Item"}} for _ in range(834)]}, tok=ta)
-ex("find: more candidates than find_sort_nodes (sort_ceiling)", "GET", "/v1/find?kind=Item&order=at", None, ta, 400)
+ex("find: a kind in its order is read from the order index, however many", "GET", "/v1/find?kind=Item&order=at&lim=1", None, ta, 200)
+ex("find: words in an order, more candidates than find_sort_nodes (sort_ceiling)", "GET", "/v1/find?q=item&order=at", None, ta, 400)
 
 with open(OUT, "w") as f:
     f.write("# API examples (generated)\n\nWritten by `core/tests/api/docs_examples.py` from real answers of a stand at %s, %s. Do not edit by hand: "

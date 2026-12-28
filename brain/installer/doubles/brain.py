@@ -4,6 +4,24 @@ side an install meets.
 It answers what follows from the request and from what it holds. It does not know who may see a record. NOT_CHECKED lists what it
 leaves open; alone.py prints the list, so nobody takes its yes for the core's.
 """
+
+class NotAnswered(Exception):
+    """A call the test gives no answer for. Refused, so a package cannot come to rely on a call nobody wrote down."""
+
+
+class Outside:
+    def __init__(self, answers):
+        """answers: {call name: answer}, as in a package's tests/alone.json"""
+        self.answers, self.asked = answers, []
+
+    def call(self, call, args):
+        """The answer written for this call; every call is kept in `asked` for the test to read"""
+        self.asked.append((call, args))
+        if call not in self.answers:
+            raise NotAnswered("no answer is written for the outside call %s" % call)
+        return self.answers[call]
+
+
 import json
 import uuid
 
@@ -88,7 +106,8 @@ class FakeBrain:
                 self.facts.setdefault(op["node"], []).append({"body": op["body"], "source": op["source"], "by": self.caller})
                 continue
             record = self.records[op["id"]]
-            assert record["rev"] == op["rev"], "stale rev"
+            if record["rev"] != op["rev"]:                 # as the core's write refuses it, also under python -O
+                raise AssertionError("stale rev")
             body = json.loads(op["body"]) if "body" in op else dict(json.loads(record["body"]), **op.get("set", {}))
             for entry in op.get("patch", []):              # top-level paths only here
                 if "check" in entry:                        # a guard {check, say}: here only a top-level field equal to a value

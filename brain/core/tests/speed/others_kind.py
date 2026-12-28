@@ -20,9 +20,7 @@ def notes(who, lo, n):
                   SELECT count(*) FROM n""", (lo, lo + n - 1))
 
 def settle():
-    for _ in range(400):
-        w.run(None, "SELECT queued FROM core_search_drain(500, 2000)")
-        if w.one("SELECT count(*) FROM search_pending") == 0 and w.one("SELECT NOT EXISTS (SELECT 1 FROM sort_kind WHERE NOT done)"): break
+    """the search table is written as each act commits; only the statistics are brought up to date"""
     w.su.execute("VACUUM ANALYZE")
 
 SORTED = "SELECT * FROM core_find_sorted('Note', NULL, %s::jsonb, NULL, NULL, NULL, false, %s, NULL, NULL, NULL, NULL, false, 51, 5000)"

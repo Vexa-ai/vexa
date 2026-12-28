@@ -10,9 +10,9 @@ the record can still write that stage directly. That needs a core change.
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from where import PACKAGES                                   # noqa: E402
-from pkg.compiler import compile_package                     # noqa: E402
-from pkg.disk import from_disk                               # noqa: E402
-from pkg.load import Refused                                 # noqa: E402
+from pkg.release import compile_package                     # noqa: E402
+from pkg.read import from_disk                               # noqa: E402
+from pkg.read import Refused                                 # noqa: E402
 
 failed = 0
 def check(name, ok, *why):

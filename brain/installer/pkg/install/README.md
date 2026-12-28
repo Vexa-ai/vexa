@@ -30,8 +30,13 @@ install/
   versions.py    versions and ranges, and the one line of package.py that says them
   boundary.py    whether this installer is the reviewed one: only packages may differ from the base; an edited installer writes nothing
   source.py      the commit, what differed from it, and which installer made the release
-  kept.py        what the brain keeps of a package: the version in force, the files of a release, and what a released type may not drop
+  in_force.py        what the brain keeps of a package: the version in force, the files of a release, and what a released type may not drop
   checks.py      a release beside what is in force: the limits of an automation, and what several packages add to one page
   declared.py    every name a release refers to is declared by somebody; unowned.json lists the known exceptions
   beside.py      what several packages add to one list or one page: how many, and each once
 ```
+
+## Also in this folder
+
+- `broker_list.py` The broker's list: the sums of the automations and mappings whose calls the broker runs, as connection_pins.v1.json holds them.
+- `released_copy.py` pkg.install.released_copy · the installer's own tree, named file by file, for a copy that carries no git history.

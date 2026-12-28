@@ -1,7 +1,7 @@
 """One or several releases of packages, looked at or put in force in one transaction.
 
 The database compares what a request holds with what stands there, writes the difference and says what it did (core_apply in
-core/sql/packages/release.sql). Its answer, and what each of dry_run, digest and only means, are in shared/contracts/api.v1/README.md.
+core/sql/packages/release/release.sql). Its answer, and what each of dry_run, digest and only means, are in shared/contracts/api.v1/README.md.
 
 A look writes everything and takes it back, so what a write would be refused for, a look is refused for too. In the same transaction,
 before it is kept, the records that changed are judged by the checks every other write passes: a mapping or an automation the worker's
@@ -16,7 +16,7 @@ import json
 
 import psycopg
 
-from core.api.records import above
+from core.api.records import needs_above
 from core.api.records import operations
 from core.api.records import requests
 from core.api.request import context
@@ -54,7 +54,7 @@ def within(me, body, asked, rid, dry):
         answer = json.loads(e.diag.message_detail or "null")   # null: the database refused before it had looked
         if answer and dry and reason == "in_the_way": return dict(answer, dry_run=True)   # a look says it; nothing was written
         raise errors.Fail(409, e.diag.message_primary, reason=reason, **({"answer": answer} if answer else {})) from e
-    if not dry: above.tool_list.tools_written()   # a caller reads its own write at once
+    if not dry: needs_above.tool_list.tools_written()   # a caller reads its own write at once
     return out
 
 
@@ -95,4 +95,4 @@ def judge(c, me):
         why = operations.refused_body(c, node, text) if new else None
         if why: raise errors.Fail(409, "the worker's checker refuses the body of %s: %s" % (json.loads(text).get("name") or node, why), reason="refused", id=node)
         ops.append({"op": "edit", "id": node, "body": text} if new else {"op": "link", "src": node}); out.append({"id": node})
-    if ops: above.declared_tools.after_write(c, me, ops, {}, out)
+    if ops: needs_above.declared_tools.after_write(c, me, ops, {}, out)

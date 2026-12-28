@@ -9,7 +9,7 @@ every object is closed:
 
     interval   seconds: how often it is expected to answer (health); kept on the package's Installed record
     events     the event kinds its webhooks keep, read at fact.body.event_type; each needs an Automation that maps it
-    tier       public or private: who may see what is read from it (spec §3, source tiers); undeclared, it is private
+    tier       public or private: who may see what is read from it (source tiers); undeclared, it is private
 
     class Feed(Connection):
         '''An example feed.'''
@@ -22,11 +22,12 @@ every object is closed:
         events = ["item.created"]
 """
 import ast
+import functools
 import json
 import re
 from dataclasses import dataclass, field
 
-from pkg.corepath import contract_path
+from pkg import contract_path
 from pkg.read import Refused, is_docstring, literal
 from .automation import leaves
 from .names import collection_ref, connection_key
@@ -106,6 +107,14 @@ def connection_body(spec, where):
     return body
 
 
+@functools.cache
+def connection_validator(jsonschema):
+    """broker.v1's check of a Connection, read once a run"""
+    with open(SCHEMA, encoding="utf-8") as f:
+        schema = json.load(f)
+    return jsonschema.Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/connection"})
+
+
 def check_connection(body):
     """None when body fits broker.v1 $defs/connection and the broker's two further rules of oauth2, else why. The core has no checker
     of its own for it (automations.py: the connection declarations live in the broker), so the sealed schema is read as it is."""
@@ -113,9 +122,7 @@ def check_connection(body):
         import jsonschema
     except ImportError:
         return "jsonschema is not installed here, so the Connection cannot be checked: python3 -m pip install jsonschema==4.26.0"
-    with open(SCHEMA, encoding="utf-8") as f:
-        schema = json.load(f)
-    validator = jsonschema.Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/connection"})
+    validator = connection_validator(jsonschema)
     errors = sorted(validator.iter_errors(body), key=lambda e: list(e.absolute_path))
     if errors:
         first = errors[0]
@@ -141,10 +148,10 @@ def oauth2_why(body):
 
 
 def hook_connection(body):
-    """(is it set off by a Connection's hook, the Connection its when pins by name or None)"""
+    """(is it set off by a fact of a Connection, its hook or another, and the Connection its when pins by name or None)"""
     trigger = body.get("trigger", {})
     if not (trigger.get("on") == "fact" and trigger.get("kind") == "Connection"):
-        return False, None
+        return False, None                             # any fact of a Connection sets it off, so the core files the Connection in its scope
     pinned = [l.get("value") for l in leaves(body.get("when")) if l.get("path") == "fact.connection" and l.get("op") == "eq"]
     return True, (pinned[0] if len(pinned) == 1 and isinstance(pinned[0], str) else None)
 
@@ -169,7 +176,7 @@ def add_connections(packages, package, parts, runs):
         if body.get("auth") in BROKER_RUNS or provider:   # and, run on the broker's own key, on none (a keyless, "public" pin) or on
             filed.append(BROKER_READS)                    # a person's grant it keeps (credential): where the broker reads what it runs
         # a Connection with a hook: the broker writes each kept event as a fact on it, and the core adds a fact only for whoever may
-        # change the record (08-walls fact_add), so the broker holds change there; with none, every event is refused and goes stuck
+        # change the record, so the broker holds change there; with none, every event is refused and goes stuck
         change = ("@seed:operator:group", BROKER) if isinstance(body.get("hook"), dict) else ("@seed:operator:group",)
         add(parts, "connections/%s.json" % body["name"], body, seed(connection_key(body["name"]), 30, see=(), change=change, inside=filed))
         connections[body["name"]] = spec.events

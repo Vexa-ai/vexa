@@ -1,4 +1,4 @@
-"""Security finding create-link-see, offline (no database): op_node refuses a field it does not read
+"""Security finding create-link-see, offline (no database): a write refuses a node op's field op_node does not read (operations.unknown_fields, at the write's door)
 ("in", or any other) with 400 before it runs a single statement, so a refused create reads and writes nothing and answers the same
 whether the named collection exists or not; the fields it does read still pass the check.
   python3 core/tests/api/records/test_create_in_offline.py"""
@@ -30,7 +30,8 @@ for extra in ({"in": "9f0be8a6-0000-4000-8000-000000000000"}, {"in": "95dc2d6c-0
               {"links": [{"kind": "in", "dst": "x"}]}):
     NoDb.ran = 0
     try:
-        operations.op_node(NoDb(), dict({"op": "node", "body": {"kind": "Note"}}, **extra), {}); out = "let through"
+        a = dict({"op": "node", "body": {"kind": "Note"}}, **extra)
+        operations.unknown_fields(a); operations.op_node(NoDb(), a, {}); out = "let through"   # as the write's door runs them (records/batch.py)
     except errors.Fail as f: out = (f.status, f.extra.get("reason"))
     except RuntimeError: out = "reached the database"
     C.add("a node op with %s: 400 unknown_field, before any statement" % sorted(extra), out == (400, "unknown_field") and NoDb.ran == 0, out)
@@ -40,5 +41,5 @@ try: operations.op_node(NoDb(), {"op": "node", "body": {"kind": "Note"}, "key": 
 except errors.Fail as f: out = (f.status, str(f))
 except RuntimeError: out = "reached the database"
 C.add("a node op with only its own fields passes the field check (and goes on to the database)", out == "reached the database", out)
-C.add("NODE_FIELDS is OP_FIELDS['node'] without its marks", operations.NODE_FIELDS == {"body", "key", "id", "as", "space"}, operations.NODE_FIELDS)
+C.add("a node op reads body, and key, id, as and space when given", operations.OP_FIELDS["node"] == ("body", "key?", "id?", "as?", "space?"), operations.OP_FIELDS["node"])
 C.done("create_in_offline_test")

@@ -9,10 +9,10 @@ import sys
 BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 sys.path.insert(0, BRAIN)
 
-from core.api.language import bounds
+from core.api.language import automation_limits
 from core.api.records import nodes
 from core.api.runs import loading
-from core.api.runs import steps
+from core.api.runs import step_kinds
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in
 import json, os, sys, types
@@ -46,8 +46,8 @@ class Groups:                           # core_groups() read as run_as: itself a
     def execute(s, sql, args=None): return types.SimpleNamespace(fetchall=lambda: [(s.me,), (G,)])
 stand_in(types.SimpleNamespace(limit=lambda n: loading.LIMS[n], Fail=Fail, reads=types.SimpleNamespace(find=find), tx=Groups))
 nodes.node_or_none = lambda me, nid, kinds=None: {"body": json.dumps({"kind": "Item"})}
-steps.resolve = lambda t, ctx, op: G
-bounds.effective = lambda ab, l, c: ({"for_each_nodes": MOST, "due_lead_seconds": 0}, None)
+step_kinds.resolve = lambda t, ctx, op: G
+automation_limits.effective = lambda ab, l, c: ({"for_each_nodes": MOST, "due_lead_seconds": 0}, None)
 loading.LIMS, loading.CEILS = {"list_nodes": PART, "get_bytes": 65536}, {}
 AB = {"kind": "Automation", "run_as": ME, "trigger": {"every": 60, "for_each": {"kind": "Item", "space": G}}}
 a = {"id": "auto-1", "body": json.dumps(AB)}

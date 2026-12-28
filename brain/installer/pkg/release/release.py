@@ -24,7 +24,7 @@ def add_base_parts(packages, package, parts):
     """Base only: its collections, and the facts any record may carry, each with who alone may write it"""
     for name, spec in packages.base_vocabulary("Collection").items():
         words.add(parts, "collections/%s.json" % words.hyphenated(name), {"kind": "Collection", "name": spec.get("name") or name, "shape": "Collection/1"},
-            words.seed(words.collection_key(package, name), 3, change=()))
+            words.seed(words.collection_key(package, name), 3, change=(), see=words.SEEN_BY_ALL))
     node_facts = {}
     for name, cls in package.node_facts.items():
         kind = name.lower()
@@ -174,3 +174,6 @@ def add_owns(package, parts):
         raise Refused("%s: a seed key apply would own is reserved: %s" % (package.dir, ", ".join(reserved[:5])))
     setup["owns"] = owns
     words.add(parts, "setup.json", setup, json.loads(parts["setup.json.seed.json"]))
+
+
+EVERYONE = "00000000-0000-0000-0000-000000000001"

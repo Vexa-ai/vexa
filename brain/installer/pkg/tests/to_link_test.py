@@ -1,4 +1,4 @@
-"""The mover (pkg/schema/to_link.py): a field that holds another record's id, key or name becomes a link, on the stand-in brain.
+"""The mover (pkg/moves/to_link.py): a field that holds another record's id, key or name becomes a link, on the stand-in brain.
 
     python3 installer/pkg/tests/to_link_test.py
 """
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import PACKAGES                                               # noqa: E402,F401
 from fake import FakeBrain                                               # noqa: E402
 from pkg.send import NoAnswer, Refused                                   # noqa: E402
-from pkg.schema import ledger, steps, to_link                            # noqa: E402
+from pkg.moves import sent as ledger, batches, to_link                            # noqa: E402
 
 MOVE = {"type": "Loan", "field": "book_name", "target": "Book", "by": ["name"], "link": 103, "dir": "out", "unless": None}
 
@@ -442,7 +442,7 @@ class Back(unittest.TestCase):
         self.assertEqual((done["undone"], done["nothing"], {left["id"] for left in done["left"]}), ([], [], {l1, l6}))
         self.assertTrue(all("out of your sight" in left["why"] for left in done["left"]))
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(steps.report_back(done), 1)
+            self.assertEqual(batches.report_back(done), 1)
         b.links.discard((l1, red, 103))
         done = to_link.back(b, plan, sent)
         self.assertEqual((done["undone"], done["nothing"], done["left"]), ([l6], [l1], []))

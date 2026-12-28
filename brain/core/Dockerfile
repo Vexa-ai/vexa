@@ -45,7 +45,7 @@ COPY shared/deploy/pyproject.toml shared/deploy/uv.lock shared/deploy/
 COPY shared/deploy/proofs/imagecheck.sh shared/deploy/proofs/loadloop.py shared/deploy/proofs/
 # -B, here and below: /app holds the files of the commit and no other, so no compiled copies are left beside them
 RUN SEAL_IN_IMAGE=1 python -B shared/checks/gates/seal check
-RUN python -B -c "import core.api.server.app, core.api.runs.agent.start"
+RUN python -B -c "import core.api.server.app, core.api.agent.start"
 # STAND ONLY: the bootstrap stand-in (fixture core-company, its `root` is "all"); loaded only when BOOTSTRAP_FIXTURE=1
 COPY shared/stand/fixtures/core-company/ shared/stand/fixtures/core-company/
 ARG BRAIN_BUILD=dev

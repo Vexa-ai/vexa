@@ -5,8 +5,8 @@ import json, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api"), os.path.dirname(os.path.abspath(__file__))]
 from where import FULL  # noqa: E402
-from pkg import disk
-from pkg.compiler import compile_package
+from pkg.read import from_disk
+from pkg.release import compile_package
 
 failed = 0
 
@@ -17,7 +17,7 @@ def check(what, ok, why=""):
     print("ok  " if ok else "FAIL", what, "" if ok else why)
 
 
-files_of = disk.from_disk(FULL)
+files_of = from_disk(FULL)
 own = files_of("mail"); key = [k for k in own if k.endswith("package.py") and "/" not in k.strip("/")][0]
 text = own[key].decode("utf-8") if isinstance(own[key], bytes) else own[key]
 anchor = '"blanks": {"reply": "needs_you"},'

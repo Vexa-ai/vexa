@@ -1,10 +1,10 @@
 """Sending: one request to the brain, and its answer in words."""
 
-from .address import same_origin
+from .request import same_origin
 from .http import HttpBrain
 from .ports import Answer, Brain, Browser, NoAnswer, Refused
 from .names import names_in
-from .plain import tell
+from .request import tell
 from .request import UNKNOWN, Change, does_something, look, too_many_misfits, write, write_only
 from .say import log, refusal, say, say_before
 from .sign_in import SignedIn, sign_in

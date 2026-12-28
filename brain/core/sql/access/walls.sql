@@ -2,7 +2,9 @@
 -- condition still returns and changes nothing it should not. The application's own reads go through access/who-sees.sql, never through a
 -- wall alone. The owner and the record role are not bound by the walls: everything they do is a function in these files.
 --
--- The conditions are built from two named parts, may see and may change, and written inline: no function is called per row.
+-- The conditions are built from two named parts, may see and may change, written inline. Some branches call a function per row: fact_see
+-- (core_may_change, core_may_see, for a fact kept for those who may change), link_see's operator branch (core_operator_manages), link_add
+-- and link_del.
 -- Tables that serve one topic have their wall in that topic's file.
 SET ROLE core_owner;
 
@@ -49,8 +51,8 @@ BEGIN
        || ' OR (' || format(see, 'link.src') || ' AND ' || format(see, 'link.dst') || ')'                          -- both ends seen
        || ' OR (kind IN (1, 2, 3, 5) AND ' || format(chg, 'link.dst') || ')'                                       -- into a node the caller may change
        || ' OR (link.kind = 5 AND EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = link.src AND c.holder = ' || me || '))'   -- where a node it created is filed
-       || ') AND NOT ' || ended || ')'
-       || ' OR (link.kind = 1 AND public.core_operator_manages(link.dst)))';                                       -- a member of the operator's group, to an operator
+       || ' OR (link.kind = 1 AND public.core_operator_manages(link.dst))'                                         -- a member of the operator's group, to an operator
+       || ') AND NOT ' || ended || '))';                                                                             -- an ended caller reads none of them
 
   -- adding: member and in need change on both ends; a grant needs change on the target; an owner link (6) needs change on the source,
   -- its owner checked by core_laws; keeps (7) needs change on both; any other kind needs change on the source and sight of the target

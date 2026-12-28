@@ -21,9 +21,10 @@ task that is not done; its one step sets the state. No code of a package runs he
 ```
 tools/
   README.md           this page
-  above.py            What this folder asks of the folders above it
-  brain_tools.py      The tools whose names start with brain_, with the names and inputs that clients already use
+  needs_above.py            What this folder asks of the folders above it
   call.py             One call of a declared tool: its steps run as the caller, and what it leaves open
+  call_inputs.py      What a declared tool's inputs become in its steps: placeholders filled, inputs checked
+  call_limits.py      What a declared tool's steps may touch: ids, boxes, kinds, what the caller sent
   declared_tools.py   The tools packages declare: found, checked when written, and offered to who may use them
   generic_tools.py    The tools every brain has: read, find, walk and batch
   inbox.py            The inbox on tool replies: the records a Setup declares as due for the caller
@@ -34,7 +35,7 @@ tools/
   reads.py            A tool's read steps, with the check of their size before they run
   session.py          Which declared tools an agent is offered, given the node it has open in its session
   tool_list.py        The list of tools one caller is shown, kept until a change moves it
-  usage.py            How often each tool is called, and where callers got stuck
+  call.py            How often each tool is called
   __init__.py         the folder is a package
 ```
 
@@ -50,3 +51,7 @@ From the folder `brain/`:
 ```
 python3 core/tests/api/run.py tools/      # no database
 ```
+
+## Also in this folder
+
+- `tool_names.py` The name each declared tool is called by, for one caller.

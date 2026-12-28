@@ -1,4 +1,4 @@
-"""No mover starts an Automation that was not named: not by its write and not by its way back (pkg/schema/automations.py).
+"""No mover starts an Automation that was not named: not by its write and not by its way back (pkg/moves/automations.py).
 
     python3 installer/pkg/tests/automations_test.py
 """
@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from to_record_test import Brain                                         # noqa: E402
 from moving import command, plan_file                                    # noqa: E402
-from pkg.schema import automations, moves, steps                         # noqa: E402
+from pkg.moves import automations, moves, batches                         # noqa: E402
 
 LINK = ("link", "to-link", {"type": "Person", "field": "company", "target": "Company", "by": ["id"], "link": 102})
 FACT = ("fact", "to-fact", {"type": "Person", "field": "summary", "fact": "summary", "as": "text"})
@@ -107,7 +107,7 @@ class Command(unittest.TestCase):
                         self.automation("late", ON[trigger])
                         return real(self.b, ops)
                     small = {word: functools.partial(getattr(mover, word), batch=1) for word in ("write", "back")}
-                    with mock.patch.object(self.b, "write", write), mock.patch.object(steps, "WATCHED", 3), mock.patch.multiple(mover, **small):
+                    with mock.patch.object(self.b, "write", write), mock.patch.object(batches, "WATCHED", 3), mock.patch.multiple(mover, **small):
                         code, said = self.run_it([case], way, at=at)
                     self.assertEqual((code, len(self.b.sent)), (1, 3), said)
                     self.assertIn("late", said)

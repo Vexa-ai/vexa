@@ -8,10 +8,7 @@ import secrets
 import time
 import urllib.parse
 
-from core.api.records import batch
 from core.api.records import keys
-from core.api.records import operations
-from core.api.request import errors
 from core.api.request import transaction
 from core.api.signin import attach
 from core.api.signin import config
@@ -30,30 +27,24 @@ from core.api.signin import session
 #   POST /api/auth/pair/approve   -> {that same who}: a browser signed in directly (mode a or c, not paired) confirms as itself
 #   GET|POST the approve door     -> the same as plain HTML with no script (type the code, see, approve)
 # The code alone gives nothing: only the browser with the cookie sealed with it can take the session, and only after a person
-# signed in elsewhere typed it and pressed Approve. A plain code writes nothing at its start (the fact table is append-only, so
-# an anonymous door must not write): the pending request lives only in its browser's sealed cookie. An approval writes one
-# fact (by a signed-in person, limited per minute), and taking it writes one more; both on one operator node (key signin:pairs) under a
-# per-code advisory lock, so every replica sees the same pair and each is used once. The cost: the approver is not shown which
+# signed in elsewhere typed it and pressed Approve. A plain code writes nothing at its start (an anonymous door must not write): the
+# pending request lives only in its browser's sealed cookie. An approval (by a signed-in person, limited per minute) makes the code's
+# row, and taking it marks the row used, each in one statement (sql/access/signin.sql), so every replica sees the same code and it is
+# used once; the row goes at the code's own end. The cost: the approver is not shown which
 # browser started it (nothing about it is stored before approval), so the form says so and wants that browser in front of them.
 # The paired session is the approver's (same person, mode and admission, re-checked on every request), marked paired (pp): it cannot
 # approve a code, use the doors (made people, their keys, enter links) or start an outside credential flow; it stops at the approver's
-# session's expiry at the latest, and the approver's sign-out stops it on every replica (a signed-out fact naming the approver's
-# session, read by session_value at most every PAIR_REVOKE_TTL seconds per session).
+# session's expiry at the latest, and the approver's sign-out stops it on every replica (ended.py: the approver's session is os).
 # Adding a sign-in to a person rides on these doors. The sign-in door with attach=1 runs every check of a sign-in and writes
-# nothing: the issuer's claims go back sealed (attach_back). POST /api/auth/pair/start with {"attach": true} then writes one fact,
-# attach-start (who it is, sealed), so pair/look and pair/approve show the person approving whose sign-in it adds, and refuse the
+# nothing: the issuer's claims go back sealed (attach_back). POST /api/auth/pair/start with {"attach": true} then makes the code's
+# row with the sign-in it adds (who it is, sealed), so pair/look and pair/approve show the person approving whose sign-in it adds, and refuse the
 # operator, another kind of sign-in and an approver whose own sign-in is older than FRESH_SECONDS. Taking the code writes the record
-# (credential_bind) under the code's lock, then gives the person's own session, not a paired one.
-PAIR_KEY = "signin:pairs"
+# (credential_bind) before the code is marked used, then gives the person's own session, not a paired one.
 PAIR_SECONDS = 300                       # the code's life: "It works once and expires in 5 minutes" (the front end's words)
 PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O, 1/I: read off one screen, typed on another
 PAIR_CAP_NET, PAIR_CAP_TRY = 20, 10      # codes a minute per caller (writes nothing); looks and approvals a minute per approver
-PAIR_REVOKE_TTL = 15
-REVOKE_LIFE = 90 * 86400   # the longest anything pair_revoked guards can live: an OAuth grant (auth_tokens.MAX_SECONDS); a cookie session
-                           # lives 12 h at most (BRAIN_SESSION_SECONDS). An older fact names nothing still live, so the lookup reads
-                           # only this window: the index fact_kind_newest (node, kind, at, id) serves it as a range on at
 PAIR_CODE = re.compile(r"[A-Z0-9]{8}\Z")
-PRATE, PTRY, PREVOKED = {}, {}, {}  # type: ignore[var-annotated]                 # this file's own minute windows (never the shared table); os -> (checked, revoked)
+PRATE, PTRY = {}, {}  # type: ignore[var-annotated]                 # this file's own minute windows (never the shared table)
 
 
 def k_pair(cfg): return hmac.new(cfg["k_session"], b"pair", hashlib.sha256).digest()   # its own key: never a session's seal
@@ -91,62 +82,12 @@ def pair_window(key, lim, d=None):
         return True
 
 
-def pair_id(): return keys.key_id(keys.OPERATOR, PAIR_KEY)
-
-
-def pair_node():
-    """the operator node the approvals live on, made at the first approval (only the operator reads it: no grant)"""
-    try: batch.write(keys.OPERATOR, [{"op": "node", "key": PAIR_KEY, "body": {"kind": "SigninPairs"}}])
-    except (errors.Fail, operations.Existing): pass
-    return pair_id()
-
-
-PAIR_FACT = "SELECT body FROM fact WHERE node = %s AND source = 'signin' AND body->>'kind' = %s AND body->>'h' = %s ORDER BY id LIMIT 1"
-
-
-def pair_read(c, nid, kind, hh):
-    r = c.execute(PAIR_FACT, (nid, kind, hh)).fetchone()
-    b = (json.loads(r[0]) if isinstance(r[0], str) else r[0]) if r else None
-    return b if isinstance(b, dict) else None
-
-
-def pair_revoked(os_, here=True):
-    """the session (or OAuth grant) `os_` ended on any replica: a signed-out, grant-revoked or pair-revoked fact, read at most
-    every PAIR_REVOKE_TTL s"""
-    if not isinstance(os_, str) or not os_: return True
-    now = time.time()
-    with session.LOCK:
-        if here and os_ in session.REVOKED: return True                        # here=False: the fact only (sign-out's once-per-session check)
-        hit = PREVOKED.get(os_)
-        if hit and now - hit[0] < PAIR_REVOKE_TTL: return hit[1]
-    try:
-        with transaction.tx(keys.OPERATOR) as c:
-            r = c.execute("SELECT 1 FROM fact WHERE node = %s AND source = 'signin' AND body->>'kind' IN ('signed-out', 'grant-revoked', 'pair-revoked')"
-                          " AND at > now() - make_interval(secs => %s) AND body->>'os' = %s LIMIT 1", (pair_id(), REVOKE_LIFE, os_)).fetchone()
-        rev = r is not None
-    except Exception: return bool(hit and hit[1])                       # the database away or busy: the last answer (none: still live),
-                                                                        # not cached, so the next request reads again
-    with session.LOCK:
-        if len(PREVOKED) > 20000:
-            for k in [k for k, v in PREVOKED.items() if not v[1] or now - v[0] > PAIR_REVOKE_TTL]: del PREVOKED[k]
-        PREVOKED[os_] = (now, rev)
-    return rev
-
-
-def pair_signout(s_, kind="signed-out"):
-    """at sign-out (or an OAuth grant's revoke, kind grant-revoked): a fact naming it, so every replica stops the session, what it
-    approved with a code, and the sessions made under it, within PAIR_REVOKE_TTL s (pair_revoked).
-    -> False when that could not be written (twice): the sign-out then answers 503 instead of claiming success"""
-    if not config.CFG or not isinstance(s_, str) or not s_: return True
-    for _ in range(2):
-        try:
-            nid = pair_node()                                           # made at the first sign-out when no code was ever approved
-            with transaction.tx(keys.OPERATOR) as c:
-                c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')", (nid, json.dumps({"kind": kind, "os": s_})))
-            with session.LOCK: PREVOKED[s_] = (time.time(), True)               # a replay within the cache's 15 s reads it, not a stale "live"
-            return True
-        except Exception: time.sleep(0.2)
-    return False
+def code_read(hh):
+    """-> (the sign-in the code adds, its approval, whether it was used), each None or False while nothing is said of it"""
+    with transaction.tx(keys.OPERATOR) as c: r = c.execute("SELECT adds, approved, used FROM core_code(%s)", (hh,)).fetchone()
+    if not r: return None, None, False
+    adds, approved = (json.loads(v) if isinstance(v, str) else v for v in r[:2])
+    return (adds if isinstance(adds, dict) else None), (approved if isinstance(approved, dict) else None), bool(r[2])
 
 
 def pair_start(cfg, h, body):
@@ -157,7 +98,7 @@ def pair_start(cfg, h, body):
     nxt = body.get("next") if isinstance(body, dict) else None
     nxt = nxt if sealed_values.safe_callback(nxt) and (nxt == config.LANDING or nxt.startswith(config.LANDING + "/") or nxt.startswith(config.LANDING + "?")) else config.LANDING
     add = attach.attach_proof(cfg, h) if body.get("attach") is True else None    # a code to add a sign-in: one per proof
-    if add and not attach.attach_start(cfg, pair_hash(cfg, code), add): return h.send(503, {"error": "busy"}, headers=session.OWN)
+    if add and not attach.attach_start(cfg, pair_hash(cfg, code), add, x): return h.send(503, {"error": "busy"}, headers=session.OWN)
     ck = sealed_values.seal(k_pair(cfg), dict({"g": cfg["gen"], "h": pair_hash(cfg, code), "w": secrets.token_urlsafe(24), "x": x, "n": nxt}, **({"a": add} if add else {})))
     return h.send(200, {"code": code[:4] + "-" + code[4:], "expires_at": x, "attach": bool(add)},
                   headers=session.OWN + [round_trip.cookie(cfg, pair_cookie_name(cfg), ck, PAIR_SECONDS, "Strict")] + ([round_trip.cookie(cfg, attach.attach_cookie_name(cfg), "", 0, "Strict")] if add else []))
@@ -181,13 +122,11 @@ def pair_wait(cfg, h):
 
 def pair_approver(cfg, h):
     """(person, sealed session fields) of a browser signed in directly (mode a or c, not itself paired), or (None, error)"""
-    raw = session.cookies(h).get(cfg["session_cookie"])
-    me = session.session_value(cfg, raw)
-    if not me: return None, "not_authenticated"
-    d = sealed_values.unseal(cfg["k_session"], raw or "")
-    if not d or d.get("m") not in ("a", "c"): return None, "press_required"
+    d = session.session(cfg, h)
+    if not d: return None, "not_authenticated"
+    if d["m"] not in ("a", "c"): return None, "press_required"
     if d.get("pp"): return None, "paired_browser"
-    return me, d
+    return d["p"], d
 
 
 def pair_look(cfg, h, code, me, d):
@@ -195,8 +134,7 @@ def pair_look(cfg, h, code, me, d):
     if not pair_window(("pt", me), PAIR_CAP_TRY, PTRY): return 429, "too_many"
     c8 = pair_norm(code)
     if not c8: return 404, "not_found"
-    try:
-        with transaction.tx(keys.OPERATOR) as c: hh = pair_hash(cfg, c8); a, w = pair_read(c, pair_id(), "pair-approved", hh), pair_read(c, pair_id(), "attach-start", hh)
+    try: w, a, _ = code_read(pair_hash(cfg, c8))
     except Exception: return 503, "busy"
     add = attach.attach_seen(cfg, w, me, d)
     if add and "error" in add: return add["status"], add["error"]
@@ -213,15 +151,13 @@ def pair_approve(cfg, h, code, me, d):
     if seen["approved"]: return 409, "already_approved"
     hh = pair_hash(cfg, pair_norm(code))
     keep = {k: d[k] for k in ("p", "e", "hd", "m", "u", "k", "i", "x", "g") if k in d}
+    now = int(time.time())
     try:
-        nid = pair_node()
         with transaction.tx(keys.OPERATOR) as c:
-            c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("pair:" + hh,))
-            if pair_read(c, nid, "pair-approved", hh): return 409, "already_approved"
-            w = pair_read(c, nid, "attach-start", hh)                    # the approval names the sign-in it adds
-            c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')",
-                      (nid, json.dumps(dict({"kind": "pair-approved", "h": hh, "os": d.get("s"), "d": keep, "at": int(time.time())}, **({"k": w["k"]} if w else {})))))
+            done = c.execute("SELECT done FROM core_code_approve(%s, %s, to_timestamp(%s))",
+                             (hh, json.dumps({"w": sealed_values.seal(k_pair(cfg), {"os": d.get("s"), "d": keep}), "at": now}), now + PAIR_SECONDS)).fetchone()[0]
     except Exception: return 503, "busy"
+    if not done: return 409, "already_approved"
     return 200, dict({"account": seen["account"]}, **({"attach": seen["attach"]} if "attach" in seen else {}))
 
 
@@ -245,16 +181,14 @@ def _pair_route(cfg, h, m, p, raw):
 def pair_take(cfg, h, t, gone):
     """-> (the approval, the sign-in it adds) once this code is marked used; None when it answered already (it sent the answer itself)"""
     try:
-        nid = pair_id()
-        with transaction.tx(keys.OPERATOR) as c:
-            if not pair_read(c, nid, "pair-approved", t["h"]): h.send(200, {"status": "pending"}, headers=session.OWN); return None   # no lock to say no
-            c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("pair:" + t["h"],))
-            a = pair_read(c, nid, "pair-approved", t["h"])
-            if pair_read(c, nid, "pair-used", t["h"]): h.send(200, {"status": "expired"}, headers=session.OWN + gone); return None
-            add = t.get("a") if isinstance(t.get("a"), dict) else None
-            if (add or {}).get("k") != a.get("k") or (add and not attach.attach_bind(cfg, add, a)):   # one sign-in, named on both sides
-                h.send(200, {"status": "expired"}, headers=session.OWN + gone); return None
-            c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')", (nid, json.dumps({"kind": "pair-used", "h": t["h"]})))
+        w, a, used = code_read(t["h"])
+        if not a: h.send(200, {"status": "pending"}, headers=session.OWN); return None
+        a = dict(sealed_values.unseal(k_pair(cfg), a.get("w") or "") or {}, at=a.get("at"))   # who approved: sealed, so the row tells a reader nothing
+        add = t.get("a") if isinstance(t.get("a"), dict) else None
+        if used or (add or {}).get("k") != (w or {}).get("k") or (add and not attach.attach_bind(cfg, add, a)):   # one sign-in, named on both sides
+            h.send(200, {"status": "expired"}, headers=session.OWN + gone); return None
+        with transaction.tx(keys.OPERATOR) as c: took = c.execute("SELECT core_code_use(%s)", (t["h"],)).fetchone()[0]
+        if not took: h.send(200, {"status": "expired"}, headers=session.OWN + gone); return None
     except Exception: h.send(200, {"status": "pending"}, headers=session.OWN); return None   # busy: the browser polls again in 2 s
     return a, add
 
@@ -267,5 +201,5 @@ def pair_session(cfg, t, a, add):
     sid = secrets.token_urlsafe(16)
     sess = (dict({f: add[f] for f in ("e", "hd", "m", "k")}, p=d.get("p"), g=cfg["gen"], x=x, s=sid, **({"u": add["u"]} if add["m"] == "c" else {}))
             if add else dict({k: d[k] for k in ("p", "e", "hd", "m", "u", "k", "i") if k in d}, g=cfg["gen"], x=x, s=sid, pp=1, os=a.get("os")))
-    if session.session_value(cfg, sealed_values.seal(cfg["k_session"], sess)) != d.get("p"): return None   # admission narrowed, or signed out
+    if session.person(cfg, sealed_values.seal(cfg["k_session"], sess)) != d.get("p"): return None   # admission narrowed, or signed out
     return sess, x

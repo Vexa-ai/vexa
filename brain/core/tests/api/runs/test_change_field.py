@@ -13,6 +13,7 @@ sys.path.insert(0, BRAIN)
 from core.tests import client
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 from core.api.records import nodes as records_nodes
+from core.api.records import nodes as records_revisions
 from core.api.runs import triggers
 import json, types
 
@@ -25,13 +26,15 @@ reads = []
 def get_revision(caller, nid, rev, q=None): reads.append(rev); return {"id": nid, "rev": rev, "body": BODY[rev]}
 
 
-triggers.records_nodes = types.SimpleNamespace(body_of=records_nodes.body_of, get_revision=get_revision,
+triggers.records_revisions = types.SimpleNamespace(get_revision=get_revision)
+triggers.records_nodes = types.SimpleNamespace(body_of=records_nodes.body_of,
                                                node_or_none=lambda caller, nid, kinds=None: {"id": NODE, "rev": 3, "body": BODY[3]})
 triggers.runs_steps = types.SimpleNamespace(resolve=lambda *a: None)
 queued = []
 w = types.SimpleNamespace(op=None, from_hook=lambda *a: False, in_scope=lambda *a: True, fresh=lambda k, by: {"id": k, "by": by},
                           enqueue=lambda a, key, inp, depth, chain: queued.append((a["id"], inp["event"])))
 w.body_after = lambda *a: triggers.Triggers.body_after(w, *a)
+w.body_before = triggers.Triggers.body_before
 EVS = [{"id": 10, "source": "core", "node": NODE, "by": BY, "body": {"op": "node.edit", "rev": 2, "prev": json.dumps(BODY[1])}},
        {"id": 11, "source": "core", "node": NODE, "by": BY, "body": {"op": "node.edit", "rev": 3, "prev": json.dumps(BODY[2])}}]
 
@@ -47,17 +50,18 @@ C.add("the earlier edit's body is read once for both automations, the latest edi
 
 queued.clear()
 def unreadable(caller, nid, rev, q=None): raise triggers.errors.Fail(410, "revision %d is not kept" % rev)
-triggers.records_nodes.get_revision = unreadable
+triggers.records_revisions.get_revision = unreadable
 triggers.Triggers.fire(w, ME, EVS, [auto("on-g", "g")])
 C.add("a revision that cannot be read: the node as it is now decides, as before", sorted(queued) == [("on-g", 10), ("on-g", 11)], queued)
 queued.clear()
 def failing(caller, nid, rev, q=None): raise RuntimeError("no free connection")
-triggers.records_nodes.get_revision = failing
-triggers.Triggers.fire(w, ME, EVS, [auto("on-g", "g")])
-C.add("a read that fails with a database error: the event is still fired, the node as it is now deciding", sorted(queued) == [("on-g", 10), ("on-g", 11)], queued)
+triggers.records_revisions.get_revision = failing
+try: triggers.Triggers.fire(w, ME, EVS, [auto("on-g", "g")]); got = "fired"
+except RuntimeError: got = "raised"
+C.add("a read that fails with a database error: fire() raises and is tried again, never judging by the node as it is now", got == "raised" and queued == [], (got, queued))
 queued.clear()
 def busy(caller, nid, rev, q=None): raise triggers.errors.Fail(503, "busy, retry", reason="busy")
-triggers.records_nodes.get_revision = busy
+triggers.records_revisions.get_revision = busy
 try: triggers.Triggers.fire(w, ME, EVS, [auto("on-g", "g")]); got = "fired"
 except triggers.errors.Fail as f: got = f.status
 C.add("a revision read refused for now: fire() raises and is tried again, the node as it is now does not decide", got == 503 and queued == [], (got, queued))

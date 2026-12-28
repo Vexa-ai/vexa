@@ -34,8 +34,8 @@ def read_vocabulary(classdef, word, package, where):
         if word == "Collection" and name == "grants":
             if package.dir == BASE:          # a Collection of Base is no record of a package, so nothing would write the right
                 raise Refused("%s: grants stands on a package's own Collection, never on one of Base" % where)
-            for name, value in read_grants(line.value, word, where):
-                set_once(spec, name, value, where)
+            for granted, value in read_grants(line.value, word, where):
+                set_once(spec, granted, value, where)
                 check_readers(spec, where)
             continue
         elif name in spec:
@@ -45,7 +45,7 @@ def read_vocabulary(classdef, word, package, where):
                 raise Refused("%s: space = a Group's class name, declared here or imported" % where)
             spec[name] = line.value.id
             continue
-        spec[name] = spec[name] if name in spec else literal(line.value, where)
+        spec[name] = literal(line.value, where)
         if word == "Collection" and name == "name" and not (isinstance(spec[name], str) and spec[name].strip()):
             raise Refused("%s: a Collection's name is the text it is called by" % where)
         if word == "Collection" and name == "readers":
@@ -82,7 +82,9 @@ def check_each(spec, package, where):
 
 def check_readers(spec, where):
     """A Collection's readers see only, never change; package identities only, never a person, group or all"""
-    r = spec.get("readers", ["@identity:automations:none"])
+    if "readers" not in spec:
+        return
+    r = spec["readers"]
     if not (isinstance(r, list) and 1 <= len(r) <= 8 and len(set(r)) == len(r)
             and all(isinstance(x, str) and READER.fullmatch(x) for x in r)):
         raise Refused("%s: readers = [\"@identity:automations:<a package's folder name>\" or \"@seed:automation-identity:<uuid>\", ...], 1 to 8, each once: "
@@ -114,14 +116,12 @@ def read_group_class(classdef, word, package, where):
             raise Refused("%s: a Group's text says who its members are, in at most 1000 characters" % where)
     if "key" in spec and not (isinstance(spec["key"], str) and SEED_KEY_TEXT.match(spec["key"])):
         raise Refused("%s: a Group's key is a seed key such as meetings:group" % where)
-    if spec.get("key") in ("operator:group",):
-        raise Refused("%s: operator:group is the core's, never a package's" % where)
+    if isinstance(spec.get("key"), str) and spec["key"].startswith(CORE_GROUP_KEYS):
+        raise Refused("%s: %s is a core access group, never a package's" % (where, spec["key"]))
     if "members" in spec:
         if spec["members"] != [AUTOMATION_MEMBER]:
             raise Refused('%s: a Group\'s members is ["%s"] alone, this package\'s own automation identity: a person joins by '
                           "their own consent or the operator's press, never by the package" % (where, AUTOMATION_MEMBER))
-        if isinstance(spec.get("key"), str) and spec["key"].startswith(CORE_GROUP_KEYS):
-            raise Refused("%s: %s is a core access group: no package puts a member in it" % (where, spec["key"]))
     package.groups[classdef.name] = spec
 
 
@@ -229,8 +229,8 @@ def group_rights(package, collection, spec):
 def add_collections(packages, package, parts, change=()):
     """A Group for each audience, and the package's own Collections, each at its key and in its key space, changed by `change`."""
     # each audience a core Group, changed by who runs it (the operator's group): it adds and removes members (the core's member
-    # link, kind 1). Seen by no one else: a grant on a group shows its member list (08-walls closure_see), and a member needs no
-    # sight of the group to be in it (whoami lists it). Never filed in a collection (27-filing F4); it holds no grant, so being
+    # link, kind 1). Seen by no one else: a grant on a group shows its member list, and a member needs no
+    # sight of the group to be in it (whoami lists it). Never filed in a collection; it holds no grant, so being
     # in it shares nothing
     for audience in audiences_of(packages, package):
         add(parts, "groups/%s.json" % audience["key"].rsplit("/", 1)[-1],

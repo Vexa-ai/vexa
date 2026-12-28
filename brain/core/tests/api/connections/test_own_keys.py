@@ -11,13 +11,19 @@ sys.path.insert(0, BRAIN)
 
 from core.api import ports
 from core.api.connections import broker
+from core.api.connections import broker_sight
+from core.api.connections import connect_page as connections_pages
 from core.api.connections import calls
+from core.api.connections import key_form
 from core.api.connections import own_keys
 from core.api.connections import own_apps
 from core.api.request import transaction
 from core.api.signin import config
 from core.tests.api.stand_in import stand_in
 import io, json, os, re, sys, types, urllib.error, urllib.parse
+from core.api.signin import ended as signin_ended
+SIGNED_OUT = set()
+signin_ended.ended = lambda s: not s or s in SIGNED_OUT   # sign-outs as the database would answer them, kept here
 
 ME, MATE, TEAM, ACC, BROKER_ID, OTHER = ("%s-0000-4000-8000-00000000000%d" % (x * 8, i) for i, x in enumerate("abcdef"))
 RID = "12345678-1234-4123-8123-123456789abc"
@@ -41,6 +47,7 @@ STATE = {"by": ME, "seen_by": {ME, MATE}, "change": {ME}, "revoked_by": set(), "
 GROUPS = {ME: {TEAM, ACC}, MATE: {TEAM}}
 GBODY = {OTHER: json.dumps({"kind":"Group","name":"Admin"}), MATE: json.dumps({"kind":"Group","name":"Aliases","sign_ins":True}), TEAM: json.dumps({"kind": "Group", "name": "<Growth>"}), ACC: json.dumps({"kind": "Group", "name": "Account"})}
 WRITES = []
+DUE = set()   # the rows of sight_due: (person, broker, record)
 
 
 class Tx:
@@ -52,6 +59,11 @@ class Tx:
         elif "core_may_change" in sql:
             s.r = [(json.dumps(STATE["body"]), STATE["by"], s.who in STATE["change"])] if args[0] == RID and s.who in STATE["seen_by"] else []
         elif "revoked" in sql: s.r = [(args[1] in STATE["revoked_by"],)]
+        elif "core_session_ended" in sql: s.r = [(False,)]   # nobody signed out
+        elif "core_sight_due_add" in sql: DUE.add((s.who,) + tuple(args)); s.r = [(None,)]
+        elif "core_sight_due_keep" in sql: DUE.discard((s.who,) + tuple(args)); s.r = [(None,)]
+        elif "core_sight_due_take" in sql: s.r = sorted(DUE)
+        elif "core_sight_due_done" in sql: DUE.discard(tuple(args)); s.r = [(None,)]
         elif "FROM link" in sql: s.r = [(STATE.get("broker_sees", False),)]
         else: s.r = [(g, GBODY[g]) for g in args[0]]
         return s
@@ -59,18 +71,18 @@ class Tx:
     def fetchall(s): return s.r
 
 
-FAIL_WRITE = []
+FAIL_WRITE, FAIL_UNLINK = [], []
 
 
 def write(me, ops):
-    if FAIL_WRITE: raise Fail(409, "refused")
+    if FAIL_WRITE or (FAIL_UNLINK and any(o["op"] == "unlink" for o in ops)): raise Fail(409, "refused")
     WRITES.append((me, ops))
 
 
 stand_in(types.SimpleNamespace(seedkeys=types.SimpleNamespace(sid=lambda key: OTHER), Fail=Fail, ALL="00000000-0000-0000-0000-000000000001", tx=Tx, write=write))
 broker.account_group_of = lambda p: ACC
 calls.CFG = {"url": "http://broker", "k_token": b"k" * 32}
-calls.broker_identity = lambda: BROKER_ID
+calls.broker_identity_now = lambda: BROKER_ID
 calls.broker_ok = calls.broker_ok_now = lambda b: True
 config.CFG = {"origin": "https://brain.example.org"}
 VIEW = {"status": "ok", "id": RID, "title": "eu.acme.com", "host": "eu.acme.com", "warning": "", "why": "So Claude <b>can</b>.",
@@ -109,7 +121,7 @@ def page(form=None, rid=RID, q=None, **hd):
 
 
 def signed(form, sid="sid", rid=RID):
-    n, t = own_keys.fresh(sid, rid)
+    n, t = key_form.fresh(sid, rid)
     return dict(form, nonce=n, token=t)
 
 
@@ -259,6 +271,26 @@ BROKER["connect"] = (200, {"status": "no", "title": "eu.acme.com", "why": "This 
 check("a record changed since the page opened", "changed after the page opened" in page(signed({"key": KEY, "who": "me", "hash": "e" * 64})).text)
 BROKER["connect"] = (502, None)
 check("a broker that fails", "t try the key" in page(signed({"key": KEY, "who": "me", "hash": "f" * 64})).text and links()[-1][0] == "unlink")
+WRITES.clear(); FAIL_UNLINK.append(1)
+h = page(signed({"key": KEY, "who": "me", "hash": "f" * 64}))
+check("a taking back that fails is told, never swallowed, and kept as a row", "t try the key" in h.text and "keep trying" in h.text
+      and DUE == {(ME, BROKER_ID, RID)})
+FAIL_UNLINK.clear(); STATE["broker_sees"] = True
+_op = calls._operator; calls._operator = lambda: OTHER
+check("the worker takes the row and takes the sight back as its person", broker_sight.withdraw_pass() == {"done": 1, "left": 0}
+      and links()[-1] == ("unlink", BROKER_ID, RID, "see") and WRITES[-1][0] == ME and not DUE)
+STATE["broker_sees"] = False; DUE.add((ME, BROKER_ID, RID))
+check("a sight already gone ends its row with no write", broker_sight.withdraw_pass() == {"done": 1, "left": 0} and not DUE)
+DUE.add((ME, BROKER_ID, RID)); broker_sight.keep(ME, BROKER_ID, RID)
+check("a connect that went through drops the row", not DUE)
+calls._operator = _op
+check("one spending limit: per run within per month within the ceiling", key_form.spending_ok({"unit": 1, "month": key_form.MONTH_CENTS_MAX})
+      and not key_form.spending_ok({"unit": 1, "month": key_form.MONTH_CENTS_MAX + 1}) and not key_form.spending_ok({"unit": 5, "month": 4})
+      and not key_form.spending_ok({"unit": True, "month": 4}) and not key_form.spending_ok({"unit": 1}))
+class _H:
+    def send(s, status, raw=b"", **k): s.status, s.text = status, raw.decode(); return status
+r = _H(); connections_pages.refusal(r, "<b>x</b>")
+check("a refusal escapes its why", "<b>x" not in r.text and "&lt;b&gt;x" in r.text and r.status == 403)
 BROKER["connect"] = (404, {"status": "refused", "reason": "not_found"})
 check("a broker that cannot read the record: gone", page(signed({"key": KEY, "who": "me", "hash": "f" * 64})).status == 404)
 FAIL_WRITE.append(1)

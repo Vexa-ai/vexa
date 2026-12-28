@@ -42,7 +42,7 @@ class Brain(Protocol):
     def read(self, key: str, ended: bool = False, here: bool = False) -> dict | None:
         """The body of the live record that packages left at a key, an ended one's too when asked: GET /v1/nodes?of=<whose>&key=<key>[&ended=1].
         For everyone it is the operator's. At a group it is that group's, else the nearest one above it that has one; `here`: that group's
-        only. install/kept.py asks for the packages' own: which version is in force, and which files a release was made from."""
+        only. install/in_force.py asks for the packages' own: which version is in force, and which files a release was made from."""
 
     def ahead(self, keys: list[str]) -> None:
         """These keys will be read, of ended records too: a brain far away brings them together. Nothing is said of what is missing."""

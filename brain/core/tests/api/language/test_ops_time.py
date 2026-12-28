@@ -1,4 +1,4 @@
-"""Seam A's time and aggregate ops (core/api/language/ops/time.py), through automations.value as a
+"""Seam A's time and aggregate ops (core/api/language/times.py), through automations.value as a
 package's tree runs them: each op, its edges (absent, never a guess), the year-3000 bound, the SQL reading of null, and that none of them
 reads the clock."""
 
@@ -9,9 +9,9 @@ BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, BRAIN)
 
 from core.api.language import check as language_check
-from core.api.language.ops import bounds
-from core.api.language.ops import core
-from core.api.language.ops import time
+from core.api.language import op_size
+from core.api.language import ops as core
+from core.api.language import times
 from core.api.language import values
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 import json, os, sys
@@ -75,14 +75,14 @@ check("time_part answers a whole number", type(V(op("time_part", g("record.t"), 
 check("sum of a group_count's counts is every item that is an object", V(op("sum_by", op("group_count", g("record.items"), "who"), "count")) == (True, 7))
 
 # one fixed set: these ops are in it, once, and none reads the clock
-for n in time.ARITY:
-    check("%s is in the one fixed set with its arity" % n, core.ARITY.get(n) == time.ARITY[n] and n in core.OPS)
+for n in times.ARITY:
+    check("%s is in the one fixed set with its arity" % n, core.ARITY.get(n) == times.ARITY[n] and n in core.OPS)
     check("%s reads no clock" % n, not core.uses_clock(op(n, g("record.t"), "day")))
-check("every op here has a run", set(time.OPS) == set(time.ARITY))
-check("every literal arg names an op here", set(time.LITERAL_ARGS) <= set(time.ARITY))
+check("every op here has a run", set(times.OPS) == set(times.ARITY))
+check("every literal arg names an op here", set(times.LITERAL_ARGS) <= set(times.ARITY))
 check("the checker takes each op in an automation's value", all(
-    (lambda: (language_check._value(op(n, g("record.items"), "n" if time.LITERAL_ARGS.get(n, {}).get(1) == "path" else time.LITERAL_ARGS.get(n, {}).get(1, (1,))[0], *(["UTC"] * (time.ARITY[n][0] - 2))), "v"), True)[1])()
-    for n in time.ARITY))
+    (lambda: (language_check._value(op(n, g("record.items"), "n" if times.LITERAL_ARGS.get(n, {}).get(1) == "path" else times.LITERAL_ARGS.get(n, {}).get(1, (1,))[0], *(["UTC"] * (times.ARITY[n][0] - 2))), "v"), True)[1])()
+    for n in times.ARITY))
 
 # local time: the day and clock of a moment in a named zone, and back; the skipped and the repeated hour
 Z = "Europe/Lisbon"
@@ -100,6 +100,6 @@ for x, want in (
 ):
     got = V(x)
     check("%s %s -> %s" % (x["op"], json.dumps(x["args"])[:70], want), got == ((True, want) if want is not None else NO))
-check("an over-large list is absent", V(op("count_by", [{}] * (bounds.LIST_TOP + 1), "n")) == NO)
+check("an over-large list is absent", V(op("count_by", [{}] * (op_size.LIST_TOP + 1), "n")) == NO)
 
 print("%s: %d failed" % ("FAIL" if failed else "ok", failed)); sys.exit(1 if failed else 0)

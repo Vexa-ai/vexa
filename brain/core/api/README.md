@@ -17,8 +17,8 @@ nobody     ──> runs: automations and agents, by the same way
 ```
 
 The database decides about access: the API says honestly who is calling and asks, and the answer is yes, or no with the reason. One rule
-is still judged here too: a person who came in by open sign-in gives nobody outside a share in what is theirs (`records/budget.py`). The
-database holds the same rule, and every difference between the two answers is counted (`records/write_rules.py`); the copy here goes when
+is still judged here too: a person who came in by open sign-in gives nobody outside a share in what is theirs (`limits/budget.py`). The
+database holds the same rule, and every difference between the two answers is counted (`limits/write_rules.py`); the copy here goes when
 the count has stayed at none. It connects
 as the role `core_app` alone, which owns nothing. What it keeps between two calls is only a copy or a count of what it can read again,
 so any number of these processes run side by side.
@@ -30,24 +30,28 @@ does not exist.
 ## The tree
 
 The list goes from the ground up: each folder stands only on those before it. When a folder needs something of one after it, it
-names it in its `above.py`, and `server/wiring.py` hands it in at the start. The code check (`shared/checks/gates/codegate`) holds this.
+names it in its `needs_above.py`, and `server/wiring.py` hands it in at the start. The code check (`shared/checks/gates/codegate`) holds this.
 
 ```
 api/
   README.md       this page
   ports.py        what the API reaches outside itself: the broker, the sign-in provider, the open web, the database's connections
-  fakes.py        stand-ins for those, for the tests
   request/        who acts, one transaction, one bound on time, a refusal in plain words
-  language/       what an automation, a tool or a mapping may say
-  records/        read and write records, follow changes
+  language/       what an automation, a tool or a mapping may say; ops/ the functions an expression may call
+  records/        read and write records
+  stream/         the stream of changes: who listens, who wakes, the one leader that keeps it
+  limits/         the operator's limits and the write budget
   signin/         a person comes in, stays in, leaves
+  erase/          erasing a record, and a person's own account
   connections/    a person's other services, through the broker
-  runs/           what happens without a person: automations and agents
+  runs/           what happens without a person: the queue, the worker, schedules; steps/ what an automation's step does
+  agent/          an agent's run: turns, model, chat, tasks
   tools/          what is offered for the record in front of you
   mcp/            an agent comes in
-  server/         the table of routes, and the start that puts it together
+  pages/          the web pages: the panel, the installed sites, the sign-in pages
+  test_doors/     doors for tests only: test accounts and the end-to-end person
+  server/         the table of routes, the doors, and the start that puts it together
   requirements.txt, osv-scanner.toml   what it is installed with, and the known findings of its check
-  stand-up.sh     a database and this process on a test machine, for the tests that need them
 ```
 
 ## Where to look

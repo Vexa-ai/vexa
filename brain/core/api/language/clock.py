@@ -65,7 +65,7 @@ def now_too_far(x, lim):
 
 
 def clock_of(ctx):
-    """the one clock of the run ctx belongs to (runs/steps.py run sets it, Unix seconds, under a key no path can name), as a UTC time;
+    """the one clock of the run ctx belongs to (runs/step_kinds/run.py run sets it, Unix seconds, under a key no path can name), as a UTC time;
     outside a run: this process's own clock"""
     t = ctx.get("_clock") if isinstance(ctx, dict) else None
     return datetime.datetime.now(datetime.timezone.utc) if t is None else datetime.datetime.fromtimestamp(t, datetime.timezone.utc)
@@ -103,3 +103,37 @@ EPOCH, MS = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc), datetim
 
 
 def now_text(): return datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+import datetime
+import re
+import zoneinfo
+
+NAME = re.compile(r"^[A-Z][A-Za-z0-9_+-]{0,31}(/[A-Z][A-Za-z0-9_+-]{0,31}){0,2}\Z")
+CLOCK = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]\Z")
+DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+
+
+def zone(name):
+    """the zone of that name, or None"""
+    if not isinstance(name, str) or not NAME.match(name): return None
+    try: return zoneinfo.ZoneInfo(name)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError): return None
+
+
+def local(seconds, z):
+    """the local date and time of a moment (Unix seconds) in the zone z"""
+    return datetime.datetime.fromtimestamp(seconds, z)
+
+
+def moment(day, clock, z):
+    """the moment (Unix seconds) of a local date and "HH:MM" in the zone z"""
+    h, m = clock.split(":")
+    return int(datetime.datetime(day.year, day.month, day.day, int(h), int(m), tzinfo=z).timestamp())   # fold 0: the first of two, past a gap
+
+
+def date_of(text):
+    """the date a text such as "2026-10-25" names, or None"""
+    if not isinstance(text, str) or not DAY.match(text): return None
+    try: return datetime.date.fromisoformat(text)
+    except ValueError: return None

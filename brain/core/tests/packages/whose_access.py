@@ -23,6 +23,26 @@ from lib import *
 
 C = Checks(); J = json.dumps; rnd = random.Random(3); DB = "core_whose_access"
 w = World(DB); w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
+# The question this test asks of the core, for one release: whose access it would move (the API asks core_release_access while it writes).
+# It is made here, as the core's owner, for the test alone.
+ACCESS = r"""CREATE FUNCTION core_apply_access(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE d jsonb := public.core_apply_diff(mgr, items); adds jsonb; plain uuid[]; everyone CONSTANT uuid := public.core_all();
+BEGIN
+  SELECT coalesce(jsonb_agg(x.l), '[]') INTO adds FROM (
+    SELECT jsonb_build_object('src', i->>'id', 'dst', l->>'dst', 'kind', l->'kind') AS l FROM jsonb_array_elements(d->'items') i, jsonb_array_elements(i->'links') l
+    UNION ALL SELECT jsonb_build_object('src', g->>'holder', 'dst', i->>'id', 'kind', g->'kind') FROM jsonb_array_elements(d->'items') i, jsonb_array_elements(i->'grants') g) x;
+  plain := ARRAY(SELECT (i->>'id')::uuid FROM jsonb_array_elements(d->'items') i
+                  WHERE i->>'state' = 'create' AND i->>'kind' IN ('Setup', 'Kind', 'Type', 'Tool')
+                    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(i->'links') l WHERE l->>'kind' = '5'
+                                      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(d->'items') o WHERE o->>'id' = l->>'dst')));
+  RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('who', m.who, 'record', m.record, 'key', k.key, 'was', m.was, 'now', m.now, 'beneath', m.beneath)
+                                    ORDER BY k.o, m.record, m.who, m.now), '[]')
+            FROM public.core_access_moves(adds, '[]') m
+            LEFT JOIN LATERAL (SELECT items->((i.o - 1)::int)->>'key' AS key, i.o FROM jsonb_array_elements(d->'items') WITH ORDINALITY i(e, o) WHERE i.e->>'id' = m.record::text LIMIT 1) k ON true
+           WHERE NOT (m.record = ANY (plain) AND ((m.who = everyone AND m.now = 'see') OR (m.who = public.core_operator_group() AND m.now = 'change'))));
+END$$;"""
+w.su.execute("SET ROLE core_owner"); w.su.execute(ACCESS); w.su.execute("RESET ROLE")
 OP = w.person(9961, J({"kind": "Person", "name": "operator"})); w.su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
 postgres.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=2, open=True, kwargs={"prepare_threshold": 0}); keys.OPERATOR = OP
 people = [w.person(9962 + i, J({"kind": "Person", "name": "p%d" % i})) for i in range(6)]

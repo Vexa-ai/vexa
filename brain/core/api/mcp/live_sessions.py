@@ -5,25 +5,24 @@ import os
 import socket
 import threading
 import time
-import traceback
 
 from core.api.request import context
 from core.api.request import errors
-from core.api.request import held
+
 from core.api.tools import offer
 from core.api.tools import session as tools_session
 from core.api.tools import tool_list
 
 # ---- listChanged: GET /mcp opens an SSE stream that says notifications/tools/list_changed when the caller's tool list changes ------
 # ONE shared list per process per caller key (caller, chosen collections, a task token's bound: everything tx() and declared() read),
-# rebuilt only when the change listener's tool version moves (records/listener.py reads core_tools_moved per changed window), then
+# rebuilt only when the change listener's tool version moves (stream/listener.py reads core_tools_moved per changed window), then
 # fanned out only when the list really changed. At idle no database work.
 # A stream holds NO thread, since one waking thread per held stream would starve the API at a thousand streams. After the handshake the
 # socket is handed to this process's one stream hub (one thread, a timer heap): the connection's thread returns at once, and an idle
 # stream is a socket and a few fields.
 # The hub wakes only for (1) the listener's tool version moving (one callback, then one rebuild per caller key, in a small worker pool,
 # never per stream), (2) its timer heap: a keep-alive comment per stream every SSE_PING_S (staggered), a stream's
-# end at MCP_SSE_MAX_S, a key's clocks the database writes nothing for (a gone tool's `until`; SSE_REFRESH_S for a link's until),
+# end at MCP_SSE_MAX_S, a key's clocks the database writes nothing for (a gone tool's `until`),
 # (3) posted work (a stream joining, a build done, a write to a node open in a session), and (4) one process-wide check every
 # MCP_SSE_POLL_S (the listener up or down; while it is down each caller key rebuilds every MCP_SSE_POLL_S, never each stream).
 SSE_MAX_S = float(os.environ.get("MCP_SSE_MAX_S", "600"))
@@ -99,12 +98,12 @@ class _Hub:
                 fns = list(h.posted); h.posted.clear()
             for fn in fns:
                 try: fn()
-                except Exception: traceback.print_exc()
+                except Exception as e: errors.log_fault("a stream", e)
             now = time.monotonic()
             while h.timers and h.timers[0][0] <= now:
                 fn = h.pop()[2]
                 try: fn()
-                except Exception: traceback.print_exc()
+                except Exception as e: errors.log_fault("a stream", e)
 
     def worker(h):
         while True:
@@ -112,7 +111,7 @@ class _Hub:
                 while not h.jobs: h.jcv.wait()
                 job = h.jobs.popleft()
             try: job()
-            except Exception: traceback.print_exc()
+            except Exception as e: errors.log_fault("a stream", e)
 
     # ---- streams
     def add(h, st, me, coll):
@@ -121,7 +120,7 @@ class _Hub:
             if k is None: k = _ENTRIES[st.key] = _Key(st.key, me, coll)
             if st.session is not None:
                 _SESSION_STREAMS.setdefault(st.session, set()).add(st)
-        k.streams.add(st); tool_list.SSE_COUNTS["streams"] += 1
+        k.streams.add(st)
         if k.h is not None and k.h != st.h and k.seen is not None: h.send(st, SSE_EVENT); st.h = k.h   # moved while it opened
         h.at(time.monotonic() + SSE_PING_S * (0.5 + 0.5 * ((id(st) >> 4) % 997) / 997.0), lambda: h.ping(st))   # staggered
         h.at(st.end, lambda: h.drop(st))
@@ -134,7 +133,7 @@ class _Hub:
                 if st.sock.recv(1, socket.MSG_PEEK) == b"": h.drop(st); return
             except (BlockingIOError, InterruptedError): pass
             except OSError: h.drop(st); return
-        tool_list.SSE_COUNTS["pings"] += 1; h.send(st, b": ping\n\n")
+        h.send(st, b": ping\n\n")
         if not st.gone: h.at(time.monotonic() + SSE_PING_S, lambda: h.ping(st))
 
     def send(h, st, b):
@@ -158,7 +157,7 @@ class _Hub:
 
     def drop(h, st):
         if st.gone: return
-        st.gone = True; tool_list.SSE_COUNTS["streams"] -= 1
+        st.gone = True
         if st.sock is not None:
             try: st.sock.close()
             except OSError: pass
@@ -258,8 +257,8 @@ class _Hub:
         k.busy = True
         def job():
             context.AGENT.bound = k.key[2]                          # what tx() passes to the core for this key (a task token's bound)
-            try: r = tool_list._build(None, k.me, k.coll)
-            except Exception: r = None; traceback.print_exc()
+            try: r = tool_list.build(k.me, k.coll)
+            except Exception as e: r = None; errors.log_fault("a stream", e)
             h.post(lambda: h.built(k, r))
         with h.jcv: h.jobs.append(job); h.jcv.notify()
 
@@ -267,14 +266,13 @@ class _Hub:
         k.busy = False
         if r is None: k.built = time.monotonic(); k.exp = k.built + SSE_POLL_S; return h.plan(k)
         lst, seen, at, exp = r
-        h.take(k, tool_list._hash(lst), seen, at, exp)
+        h.take(k, tool_list.digest(lst), seen, at, exp)
         h.plan(k)
 
     def take(h, k, nh, seen, at, exp):
         if k.built and at < k.built: return                  # an older build than the one it has
         k.seen, k.built, k.exp = seen, at, exp
         if nh != k.h:
-            if k.h is not None: tool_list.SSE_COUNTS["changed"] += 1
             k.h = nh
             for st in list(k.streams):                       # the fan-out: only streams whose client saw another list
                 if st.session is not None:               # a session stream: told only if what fits it changed
@@ -291,13 +289,13 @@ _SESSION_STREAMS: dict = {}         # session id -> its held streams (owned like
 def fitting_now(me, coll, session):
     """(hash of the tools that fit the session's open node now, the open node's id): what a session stream compares"""
     fitting = offer.only_fitting(me, tool_list.tools_list_kept(me, coll), session)
-    return tool_list._hash(fitting), tools_session.open_node_id(me, session)
+    return tool_list.digest(fitting), tools_session.open_node_id(me, session)
 
 
 def session_changed(session):
     """a call in this process put another node open in this session: the session's streams here are told if what fits
-    changed. A stream held by another process learns it when its caller's list is next rebuilt (at most
-    SSE_REFRESH_S)."""
+    changed. A stream held by another process learns it when its caller's list is next rebuilt (the tool
+    counter moves)."""
     if session is None:
         return
     for one in _HUB:                                         # none yet: no stream to tell
@@ -329,7 +327,7 @@ def sse(h, me, coll=None, session=None):
             mine = fl = _OPENING[key] = [threading.Event(), None]   # this opener builds; the key's other openers wait for it
     if mine is not None:
         try:
-            lst, seen, at, exp = tool_list._build(None, me, coll); fl[1] = (tool_list._hash(lst), (seen, at, exp))
+            lst, seen, at, exp = tool_list.build(me, coll); fl[1] = (tool_list.digest(lst), (seen, at, exp))
         finally:
             with _HLK:
                 _OPENING.pop(key, None)
@@ -339,7 +337,7 @@ def sse(h, me, coll=None, session=None):
     if fl is not None:
         fl[0].wait(30)
         if fl[1] is None:                                    # the shared build failed: build alone
-            lst, seen, at, exp = tool_list._build(None, me, coll); fl = [None, (tool_list._hash(lst), (seen, at, exp))]
+            lst, seen, at, exp = tool_list.build(me, coll); fl = [None, (tool_list.digest(lst), (seen, at, exp))]
         base, fresh = fl[1]
     h.send_response(200)
     h.send_header("Content-Type", "text/event-stream"); h.send_header("Cache-Control", "no-store"); h.send_header("X-Content-Type-Options", "nosniff")
@@ -348,7 +346,7 @@ def sse(h, me, coll=None, session=None):
     except (BrokenPipeError, ConnectionResetError, OSError): return
     sock = getattr(h, "connection", None)
     if sock is not None:
-        sock.setblocking(False); held.keep(sock)
+        sock.setblocking(False); context.keep(sock)
     fitting, open_node = fitting_now(me, coll, session) if session is not None else (None, None)
     st = _Stream(sock, None if sock is not None else h.wfile, key, base, session, open_node, fitting)
     def opened():

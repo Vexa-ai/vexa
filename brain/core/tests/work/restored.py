@@ -1,16 +1,18 @@
-"""A brain restored from a copy onto another server takes none of its history for news (core/sql/work/due.sql, core_stream_restored).
-Run twice, by a script that copies the database between the two: STAGE=copy on the first server, whose transaction numbers are high, and
-STAGE=restored on a fresh one, whose numbers start low.
-  copy      an automation on the edit of a card; the card is edited three times and each edit runs once; the worker keeps its place
-  restored  the worker starts; the server's numbers climb past those of the copy's facts; nothing of the copy runs again, and an edit
-            made on this server runs once"""
+"""A brain restored from a copy onto another server goes on from its worker's own place: nothing is skipped and nothing runs twice
+(core/sql/reading/stream.sql: positions are data, copied with the facts). Run twice, by a script that copies the database between the two:
+STAGE=copy on the first server, whose transaction numbers are high, and STAGE=restored on a fresh one, whose numbers start low.
+  copy      an automation on the edit of a card; the card is edited three times and each edit runs once; the worker keeps its place;
+            a fourth edit is made, and the copy is taken before the worker turns again
+  restored  the worker starts from its kept place: the fourth edit runs once and none of the first three again, also as the server's
+            numbers pass the copy's; an edit made on this server runs once"""
 import contextlib, io, json, os, sys, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from lib import *
 BRAIN = os.path.join(REPO)
 sys.path[:0] = [BRAIN, os.path.join(BRAIN, "shared", "stand")]
 from psycopg_pool import ConnectionPool
-from core.api.records import batch, keys, limits, nodes
+from core.api.records import batch, keys, nodes
+from core.api.limits import limits
 from core.api.request import postgres
 from core.api.runs import loading, worker
 from core.tests.api import stand_in   # noqa: F401
@@ -22,6 +24,7 @@ def pool(): postgres.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size
 def process(op):
     x = worker.Worker(op); x.L = types.SimpleNamespace(up=False, alone=lambda: True); assert x.on(), "the worker is not on"; x.active = True; return x
 def turn(x):
+    with postgres.pool.connection() as cn: cn.execute("SELECT core_change_seq(10000)")   # the leader's sequencer: what changed gets its positions
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
         for _ in range(4): x.changed = True; x.triggers()
         while (r := x.claim_one()): x.run_held(r[0], r[1])
@@ -56,6 +59,7 @@ if STAGE == "copy":
     for i in range(1, 4): write([{"op": "edit", "id": c, "rev": nodes.get_node(OP, c)["rev"], "body": {"kind": "Card", "name": "v%d" % i}}]); turn(p)
     turn(p); n = w.one("SELECT count(*) FROM fact WHERE node = %s AND body->>'kind' = 'seen'", (c,))
     C.add("copy: each of three edits runs once", n == 3, (n, said.getvalue()[-600:]))
+    p.keep_place(); write([{"op": "edit", "id": c, "rev": nodes.get_node(OP, c)["rev"], "body": {"kind": "Card", "name": "v4"}}])   # not run before the copy
     json.dump({"op": OP, "card": c, "box": BOX, "top": w.one("SELECT max(tx)::text FROM fact")}, open(KEPT, "w"))
     finish("restored_copy", C, "the copy is made on a server with high numbers", {"top_tx": w.one("SELECT max(tx)::text FROM fact")}, "invented cards")
 else:
@@ -68,8 +72,8 @@ else:
     on_edit(w, lambda ops: batch.write(OP, ops), OP, k["box"], "installed after the restore", "later"); turn(p)
     climb(su, top - now0 + 200)   # the numbers climb past every fact of the copy
     turn(p); turn(process(OP))
-    C.add("restored: nothing of the copy's history runs again as the numbers pass it", seen(c) == 3, (seen(c), said.getvalue()[-900:]))
+    C.add("restored: the edit the copy had not run runs once, and none of the three before it again", seen(c) == 4, (seen(c), said.getvalue()[-900:]))
     C.add("restored: an automation installed after the restore takes none of the copy's edits for news", seen(c, "later") == 0, seen(c, "later"))
     batch.write(OP, [{"op": "edit", "id": c, "rev": nodes.get_node(OP, c)["rev"], "body": {"kind": "Card", "name": "made here"}}]); turn(p)
-    C.add("restored: an edit made on this server runs once, for each automation", seen(c) == 4 and seen(c, "later") == 1, (seen(c), seen(c, "later")))
-    finish("restored", C, "a restored brain takes no history for news", {"from_tx": now0, "copy_top_tx": top}, "invented cards; two servers on bbb")
+    C.add("restored: an edit made on this server runs once, for each automation", seen(c) == 5 and seen(c, "later") == 1, (seen(c), seen(c, "later")))
+    finish("restored", C, "a restored brain goes on from its own place", {"from_tx": now0, "copy_top_tx": top}, "invented cards; two servers")

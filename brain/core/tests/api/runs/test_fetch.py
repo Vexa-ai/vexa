@@ -13,7 +13,7 @@ from core.api.language import forms
 from core.api.language import values
 from core.api.runs import open_web
 from core.api.runs import outcomes
-from core.api.runs import steps
+from core.api.runs import step_kinds
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in
 import time, base64, http.client, http.server, io, os, socket, sys, threading, types
@@ -174,8 +174,8 @@ facts = []
 class Fail(Exception):
     def __init__(s, status): s.status = status
 stand_in(types.SimpleNamespace(Fail=Fail, seedkeys=types.SimpleNamespace(key_id=lambda op, k: "key:" + k)))
-steps.resolve = lambda t, ctx, op: t
-steps.act = lambda caller, ops, cause=None, pre=None: facts.append((caller, ops)) or [{"id": "new-node"}]
+step_kinds.resolve = lambda t, ctx, op: t
+step_kinds.act = lambda caller, ops, cause=None, pre=None: facts.append((caller, ops)) or [{"id": "new-node"}]
 s = object.__new__(worker.Worker); s.op, s.wid = "op", "wid"
 s.wrote = lambda ctx, cause, aid, node, what: cause
 ctx = {"record": {"site": "https://open.example/doc"}, "_raw": {"key": "k1"}}

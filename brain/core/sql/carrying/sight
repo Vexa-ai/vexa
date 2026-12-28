@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Does anybody see or change more than before? Asked by the carry at its end, and by anybody after it, with the door still shut:
+#   core/sql/carrying/sight <older database> <new database>
+# For the 100 identities with the most rights of their own, the 100 members with the most rights through a group, the worker and the operator, each base decides by its
+# own rule which of the same records they may see (core_may_see_any) and change (core_changes_as): the older base's functions (step 146),
+# read only, the new ones on the new base. The records are the carried ones, at most PROBE_IDS (20,000) of them, the same sample on both
+# sides (by the hash of the id). It prints «sees_more», «sees_less», «changes_more», «changes_less» as «<name> <count> <seconds>», and
+# exits 1 when anybody sees or changes more. Less is what the new rule closes on purpose (a missing right, a missing caller close).
+set -euo pipefail
+older=${1:?the older database, then the new one}
+newer=${2:?the new database}
+probe=${PROBE_IDS:-20000}
+[[ "$probe" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "stop PROBE_IDS none 0 not_a_number" >&2; exit 2; }
+PSQL="${PSQL:-psql} -v VERBOSITY=sqlstate"
+said=$(mktemp); trap 'rm -f "$said"' EXIT
+from() { PGOPTIONS='-c default_transaction_read_only=on' $PSQL -X -q -v ON_ERROR_STOP=1 -d "$older" -At "$@" 2>>"$said"; }
+into() { $PSQL -X -q -v ON_ERROR_STOP=1 -d "$newer" -At "$@" 2>>"$said"; }
+part=$SECONDS
+line() { printf '%s %s %s\n' "$1" "$2" "$((SECONDS - part))"; part=$SECONDS; }
+stop() {
+    local state; state=$(grep -o '^ERROR: *[0-9A-Z]\{5\}' "$said" | tail -1 | grep -o '[0-9A-Z]\{5\}$' || true)
+    printf 'stop sight %s %s %s\n' "${state:-none}" "$((SECONDS - part))" "$1" >&2; exit 1
+}
+
+ids=$(into -c "SET ROLE core_owner; SELECT '{' || string_agg(id::text, ',') || '}'
+                 FROM (SELECT id FROM public.node ORDER BY hashtext(id::text), id LIMIT $probe) x") || stop ids
+# the 100 holders of the most rights of their own (mostly groups and «all»), and the 100 members with the most rights through a group
+who=$(into -c "SET ROLE core_owner;
+  SELECT p FROM (SELECT src AS p FROM public.link WHERE kind IN (2, 3) GROUP BY src ORDER BY count(*) DESC, src LIMIT 100) own
+  UNION SELECT p FROM (SELECT m.src AS p FROM public.link m JOIN public.link r ON r.src = m.dst AND r.kind IN (2, 3)
+                        WHERE m.kind = 1 GROUP BY m.src ORDER BY count(*) DESC, m.src LIMIT 100) through
+  UNION SELECT public.core_worker() UNION SELECT public.core_operator()") || stop who
+# the same questions for either base, one identity at a time: what it may see, and what it may change, of the sample. The older base is asked
+# for a change only where the identity may see (there a right to change is one to see): a pair that this left out by mistake would be counted as
+# «changes_more» and stop the carry, never pass. The new base is asked about every record. AT_ONCE sessions a side share the identities
+ask() {   # <the records asked for a change: every, or seen> <part> <parts>
+    printf '\\set ids %s\nSET ROLE core_owner;\n' "$ids"
+    local of=":'ids'::uuid[]" n=0; [ "$1" = every ] || of="public.core_may_see_any(:'ids'::uuid[])"
+    for p in $who; do
+        n=$((n + 1)); [ $((n % $3)) = "$2" ] || continue
+        printf "SELECT set_config('core.caller', '%s', false) \\\\g /dev/null\n" "$p"
+        printf "COPY (SELECT '%s', 's', x FROM unnest(public.core_may_see_any(:'ids'::uuid[])) x
+               UNION ALL SELECT '%s', 'c', x FROM unnest($of) x WHERE public.core_changes_as('%s', x)) TO STDOUT;\n" "$p" "$p" "$p"
+    done
+}
+into -c "SET ROLE core_owner; SET client_min_messages = warning; DROP SCHEMA IF EXISTS carry_sight CASCADE; CREATE SCHEMA carry_sight;
+         CREATE UNLOGGED TABLE carry_sight.older (p uuid, k text, id uuid); CREATE UNLOGGED TABLE carry_sight.newer (p uuid, k text, id uuid)" || stop lists
+parts=${AT_ONCE:-2}; asked=()
+for ((k = 0; k < parts; k++)); do
+    ask seen "$k" "$parts" | from -f - | into -c "SET ROLE core_owner" -c "COPY carry_sight.older FROM STDIN" & asked+=($!)
+    ask every "$k" "$parts" | into -f - | into -c "SET ROLE core_owner" -c "COPY carry_sight.newer FROM STDIN" & asked+=($!)
+done
+failed=; for a in "${asked[@]}"; do wait "$a" || failed=1; done
+[ -z "$failed" ] || stop asked
+line sight:identities "$(wc -w <<<"$who" | tr -d ' ')"
+more=0
+for k in s c; do
+    name=$([ $k = s ] && echo sees || echo changes)
+    m=$(into -c "SET ROLE core_owner; SELECT count(*) FROM (SELECT p, id FROM carry_sight.newer WHERE k = '$k' EXCEPT SELECT p, id FROM carry_sight.older WHERE k = '$k') d")
+    l=$(into -c "SET ROLE core_owner; SELECT count(*) FROM (SELECT p, id FROM carry_sight.older WHERE k = '$k' EXCEPT SELECT p, id FROM carry_sight.newer WHERE k = '$k') d")
+    line "${name}_more" "$m"; line "${name}_less" "$l"; more=$((more + m))
+done
+into -c "SET ROLE core_owner; SET client_min_messages = warning; DROP SCHEMA carry_sight CASCADE" || stop drop
+[ "$more" = 0 ] || stop more

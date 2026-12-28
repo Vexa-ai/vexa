@@ -9,14 +9,14 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from core.api.runs.agent.research import Research
-from core.api.runs.agent_answers import selection
+from core.api.agent.research import Research
+from core.api.agent.answers import selection
 
 MODEL = "claude-sonnet-4-6"
 
 
 class WebTest(unittest.TestCase):
-    @patch("core.api.runs.agent.research.signed")
+    @patch("core.api.agent.research.signed")
     def test_browser_only(self, send):
         core = SimpleNamespace(
             mcp=SimpleNamespace(declared=lambda p: {"request_web_update": ({"id":"tool"},)}),

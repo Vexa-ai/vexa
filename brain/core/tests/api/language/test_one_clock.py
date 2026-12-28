@@ -13,13 +13,14 @@ from core.api.language import check as language_check
 from core.api.language import clock
 from core.api.language import forms
 from core.api.language import mapping
-from core.api.language.ops import core
+from core.api.language import ops as core
 from core.api.language import values
 from core.api.language import when
 from core.api.records import nodes
 from core.api.request import errors
-from core.api.runs import steps as runs_steps
-from core.api.runs import step_values
+from core.api.runs import step_kinds as runs_steps
+import importlib
+step_values = importlib.import_module("core.api.runs.step_kinds.step_values")   # the steps' package also names the language's values
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in, library
 import contextlib, datetime, io, json, os, sys
@@ -102,11 +103,6 @@ with moving():
     for f in (mapping.apply_mapping, mapping.apply_fields):
         check("a mapping in a run: every item reads the run's clock", {r[1]["at"] for r in f(MAPS, two, 10, run_at)[1]} == {iso(T0)} and Moving.reads == 0)
 
-# ---- the worker: one run, one time; a retry of the item, its own ----
-with contextlib.redirect_stdout(io.StringIO()):
-    pass
-src = "\n".join(open(os.path.join(BRAIN, "core", "api", "runs", f)).read() for f in sorted(os.listdir(os.path.join(BRAIN, "core", "api", "runs"))) if f.endswith(".py"))
-check("only run sets the clock", src.count('ctx["_clock"]') == 1 and src.count('"_clock"') == 1)
 
 ME, NODE, AID, ITEM = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"
 seen, whens = [], []

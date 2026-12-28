@@ -6,17 +6,22 @@
 -- A caller whose own node has ended has no side: it sees and changes nothing (records/ends.sql).
 --
 -- No function here takes a caller id: the caller is read from core.caller. None returns a body, a grant or a membership. With no
--- caller set the answer is false, or no rows. A node that does not exist answers the same as one the caller may not see.
+-- caller set the answer is false, or no rows; core_grant_ended and core_audience_allows refuse instead (42501). A node that does not exist answers the same as one the caller may not see.
 -- Every table is named with its schema and the search path is pinned, so a temporary table cannot stand in for one.
 SET ROLE core_owner;
 
--- The caller's side: the caller, every group the caller is a member of, and "all". Used by the walls, once per query.
+-- The side of w: w, every group w is a member of at any depth, and "all"; nothing when w is NULL. Whether w has ended is for the caller
+-- to ask: core_groups asks it, core_may_change_kept and core_changes_as must not. No SET, so it is inlined where it is used.
+CREATE FUNCTION core_side(w uuid) RETURNS uuid[] LANGUAGE sql STABLE AS $$
+  SELECT CASE WHEN w IS NULL THEN '{}'::uuid[]
+              ELSE ARRAY(SELECT w UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = w AND c.kind = 1 UNION ALL SELECT public.core_all()) END
+$$;
+
+-- The caller's side, empty for an ended caller. Used by the walls, once per query.
 CREATE FUNCTION core_groups() RETURNS uuid[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
 BEGIN
-  IF me IS NULL OR public.core_caller_ended() THEN RETURN '{}'::uuid[]; END IF;   -- an ended caller's side is empty
-  RETURN ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-               UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
+  IF public.core_caller_ended() THEN RETURN '{}'::uuid[]; END IF;
+  RETURN public.core_side(nullif(current_setting('core.caller', true), '')::uuid);
 END$$;
 
 -- True when this transaction's caller is an ended node. Read as the owner, so the policy on node_end does not apply.
@@ -42,8 +47,7 @@ BEGIN
       RETURN EXISTS (SELECT 1 FROM public.link a
         WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
           AND a.kind BETWEEN %2$s AND 3
-          AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-                                                  UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid))
+          AND COALESCE(a.src, a.src) = ANY (public.core_side(me))
           AND (a.until IS NULL OR a.until > now())
           AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = me));   -- an ended caller may nothing
     END$$ $f$, split_part(t, ':', 1), split_part(t, ':', 2));
@@ -51,24 +55,8 @@ BEGIN
 END$do$;
 
 -- ---- The same answer for many nodes at once
--- The ids among these the caller may see: core_may_see's rule for each, in one call, with the caller's side worked out once. The same two
--- pins. No caller, or NULL: none. NULLs and repeats are dropped, and the answer has no order.
-CREATE FUNCTION core_may_see_any(ids uuid[]) RETURNS uuid[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET plan_cache_mode = force_generic_plan AS $$
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-        g uuid[];
-BEGIN
-  IF me IS NULL OR ids IS NULL OR public.core_caller_ended() THEN RETURN '{}'::uuid[]; END IF;
-  g := ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
-  RETURN ARRAY(SELECT DISTINCT u.x FROM unnest(ids) u(x) WHERE u.x IS NOT NULL AND EXISTS (SELECT 1 FROM public.link a
-    WHERE a.dst = ANY (ARRAY[u.x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = u.x AND c.kind = 5))
-      AND a.kind BETWEEN 2 AND 3
-      AND COALESCE(a.src, a.src) = ANY (g)
-      AND (a.until IS NULL OR a.until > now())));
-END$$;
-
 -- The ids among these the caller may see, each with whether it may also change it: one probe an id, whose highest kind answers both. The
--- core's own functions read rights through this one; the application is not given it, since core_may_see_any and core_may_change say the same.
+-- core's own functions read rights through this one; the application is given its ids (core_may_see_any) and core_may_change.
 CREATE FUNCTION core_access(ids uuid[]) RETURNS TABLE (id uuid, chg boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
 #variable_conflict use_column
@@ -76,8 +64,7 @@ DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
         g uuid[];
 BEGIN
   IF me IS NULL OR ids IS NULL OR public.core_caller_ended() THEN RETURN; END IF;
-  g := ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
+  g := public.core_side(me);
   RETURN QUERY
     SELECT t.x, t.k = 3 FROM (
       SELECT u.x, (SELECT max(a.kind) FROM public.link a
@@ -88,6 +75,9 @@ BEGIN
         FROM (SELECT DISTINCT v.x FROM unnest(ids) AS v(x) WHERE v.x IS NOT NULL) u OFFSET 0) t   -- OFFSET 0: one probe per id, not one per use of k
      WHERE t.k IS NOT NULL;
 END$$;
+-- The ids among these the caller may see, for the application: core_access's ids. NULLs and repeats are dropped; no order.
+CREATE FUNCTION core_may_see_any(ids uuid[]) RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT ARRAY(SELECT a.id FROM public.core_access(ids) a) $$;
 
 -- The nodes in the caller's own space, newest first by id, below the cursor `before` (NULL: from the top), at most 500: what is granted
 -- to the caller or to a group it is in (not to "all"), directly or through a collection at any depth.
@@ -128,8 +118,8 @@ END$$;
 -- its node. That is so for source confirm; and, unless it is a worker's record of a run, for the sources core, core:…,
 -- consent and the reserved ones (core_reserved_source).
 CREATE FUNCTION core_fact_change_only(source text, body jsonb, res text[]) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
-  SELECT source = 'confirm' OR (NOT coalesce(source = 'worker' AND (body->>'kind') = 'run', false)
-         AND (source = 'core' OR left(source, 5) = 'core:' OR source = 'consent' OR source = ANY (res)))
+  SELECT coalesce(source = 'confirm' OR (NOT coalesce(source = 'worker' AND (body->>'kind') = 'run', false)
+         AND (source = 'core' OR left(source, 5) = 'core:' OR source = 'consent' OR source = ANY (res))), true)   -- cannot tell: it needs change
 $$;
 
 -- ---- Other questions about rights
@@ -147,10 +137,7 @@ CREATE FUNCTION core_may_change_kept(x uuid) RETURNS boolean LANGUAGE sql STABLE
   SELECT EXISTS (SELECT 1 FROM public.link a
     WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
       AND a.kind = 3
-      AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT nullif(current_setting('core.caller', true), '')::uuid
-                             UNION ALL SELECT c.anc FROM public.closure c
-                                        WHERE c.node = nullif(current_setting('core.caller', true), '')::uuid AND c.kind = 1
-                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid))
+      AND COALESCE(a.src, a.src) = ANY (public.core_side(nullif(current_setting('core.caller', true), '')::uuid))
       AND (a.until IS NULL OR a.until > now()))
 $$;
 
@@ -176,22 +163,11 @@ BEGIN
   IF NOT public.core_may_see(x) THEN
     RETURN (SELECT max(a.until) FROM public.link a WHERE a.dst = ANY (xs) AND a.kind IN (2, 3) AND a.src = me AND a.until <= now());
   END IF;
-  IF public.core_rights_read_rows() THEN       -- the last time the caller left a group that still holds a live change grant here
-    RETURN GREATEST(
-      (SELECT max(a.until) FROM public.link a
-        WHERE a.dst = ANY (xs) AND a.kind = 3 AND a.src = ANY (public.core_groups()) AND a.until <= now()),
-      (SELECT max(r.removed_at) FROM public.link g JOIN public.right_end r ON r.holder = me AND r.node = g.src AND r.kind = 1
-        WHERE g.dst = ANY (xs) AND g.kind = 3 AND (g.until IS NULL OR g.until > now()) AND NOT g.src = ANY (public.core_groups())));
-  END IF;
-  RETURN GREATEST(
+  RETURN GREATEST(        -- a change grant of the caller's side that ran out, or the caller's leaving a group that still holds a live one here
     (SELECT max(a.until) FROM public.link a
       WHERE a.dst = ANY (xs) AND a.kind = 3 AND a.src = ANY (public.core_groups()) AND a.until <= now()),
-    (SELECT max(m.at) FROM public.fact m
-      WHERE m.node = me AND m.source = 'core' AND m.body->>'op' = 'link.remove' AND m.body->>'side' = 'src' AND m.body->>'kind' = '1'
-        AND EXISTS (SELECT 1 FROM public.link g, public.fact h
-                     WHERE g.dst = ANY (xs) AND g.kind = 3 AND (g.until IS NULL OR g.until > now()) AND NOT g.src = ANY (public.core_groups())
-                       AND h.node = g.src AND h.source = 'core' AND h.body->>'op' = 'link.remove' AND h.body->>'side' = 'dst'
-                       AND h.body->>'kind' = '1' AND h.body->>'lid' = m.body->>'lid')));
+    (SELECT max(r.removed_at) FROM public.link g JOIN public.right_end r ON r.holder = me AND r.node = g.src AND r.kind = 1
+      WHERE g.dst = ANY (xs) AND g.kind = 3 AND (g.until IS NULL OR g.until > now()) AND NOT g.src = ANY (public.core_groups())));
 END$$;
 
 -- ---- Who else would read it
@@ -202,7 +178,7 @@ CREATE FUNCTION core_audience_allows(sources uuid[], targets uuid[], personal bo
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 DECLARE me uuid := public.core_caller();
-        everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
+        everyone CONSTANT uuid := public.core_all();
 BEGIN
   IF me IS NULL OR public.core_caller_ended() OR personal IS NULL
      OR coalesce(cardinality(sources), 0) = 0 OR coalesce(cardinality(targets), 0) = 0

@@ -22,8 +22,8 @@ SEE, CHANGE, IN = 2, 3, 5
 
 # ---- the world of the file, made through the same functions the API calls
 def world():
-    adm = connect("spike"); adm.execute("DROP DATABASE IF EXISTS %s WITH (FORCE)" % DB); adm.execute("CREATE DATABASE %s" % DB); adm.close()
-    made = subprocess.run([os.path.join(SQL, "create-database.sh"), DB], env={**os.environ, "FIRST_OPERATOR_EMAIL": OLGA}, capture_output=True, text=True)
+    adm = connect("spike"); adm.execute("DROP DATABASE IF EXISTS %s WITH (FORCE)" % real(DB)); adm.execute("CREATE DATABASE %s" % real(DB)); adm.close()
+    made = subprocess.run([os.path.join(SQL, "create-database.sh"), real(DB)], env={**os.environ, "FIRST_OPERATOR_EMAIL": OLGA}, capture_output=True, text=True)
     if made.returncode: raise RuntimeError(made.stderr[-1500:])
     su = connect(DB); su.execute("ALTER ROLE core_app PASSWORD 'spike'")
     w = World(DB, su, app_conn(DB)); n = {"all": ALL, "olga": made.stdout.split()[-1]}

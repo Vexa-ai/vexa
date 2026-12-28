@@ -4,10 +4,9 @@ import collections
 import datetime
 import threading
 import time
-import traceback
 
 from core.api.language import clock
-from core.api.language import triggers as language_triggers
+from core.api.language import when_written as language_triggers
 from core.api.records import nodes as records_nodes
 from core.api.request import context
 from core.api.request import errors
@@ -18,49 +17,44 @@ from core.api.runs import loading
 from core.api.runs import outcomes
 from core.api.runs import rows
 from core.api.runs import state as runs_state
-from core.api.runs import steps as runs_steps
+from core.api.runs import step_kinds as runs_steps
 from core.api.runs import triggers
 
 
 def tick(w):
     """One turn of the queue loop: looks whether events wait at the queue's head, and wakes a runner when a run was queued here, and
-    every CLAIM_S (RENEW_S when runs are claimed everywhere) for a lease that ran out. A process that does not lead hears of no run: where runs
-    are claimed everywhere it looks on each turn, one small read of what is open. The runners take the runs."""
+    every CLAIM_S for a lease that ran out. The runners take the runs."""
     w.waits = w.events_open()
     with w.lk: named, w.queue_named = w.queue_named, False
     if named or w.enq or not w.L.up or time.monotonic() >= w.next_claim:
-        w.enq = False; w.kick(); w.next_claim = time.monotonic() + (runs_state.CLAIM_S if not runs_state.EVERYWHERE else runs_state.RENEW_S if w.first else 0)
+        w.enq = False; w.kick(); w.next_claim = time.monotonic() + runs_state.CLAIM_S
 
 
 def lease():
-    """What a claim asks for. When one process claims, a lease outlasts the longest run (10 steps, 3 tries of 20 s each). When every process
-    does, it is short and renewed."""
-    return {"seconds": runs_state.LEASE_S, "in_order": True} if runs_state.EVERYWHERE else {"seconds": 3600}
+    """What a claim asks for: only the leading process claims, so a lease outlasts the longest run (10 steps, 3 tries of 20 s each)."""
+    return {"seconds": 3600}
 
 
-NOT_OURS = ("23514", "42501")     # core_renew's refusals: done, or another's lease; not to be seen any more
 
+def failed_how(x):
+    """What the log says of a failure: its type and sqlstate, never its text, which may quote a record's values"""
+    return " ".join(filter(None, (type(x).__name__, getattr(x, "sqlstate", None))))
 
 class NotBegun(Exception):
     """the core was busy before the run's first step: nothing of it is written or sent, so it may be tried again"""
 
 
+LEASE_MARGIN_S = 60   # a run stops writing this long before its lease ends, so a late write never meets the next claimer's
+
+
 class Kept:
-    """a claimed item's lease renewed while its run goes on. `lost` once the database says it is no longer this run's, or once it ran out
-    unrenewed: the item may be taken again, so this run writes nothing more (steps.py) and its end is refused"""
-    def __init__(s, wid, c): s.wid, s.c, s.end, s.lost, s.until = wid, c, threading.Event(), False, time.monotonic() + runs_state.LEASE_S
-    def __enter__(s):
-        context.LOCAL.kept = s
-        if runs_state.EVERYWHERE: threading.Thread(target=s.keep, daemon=True, name="worker-lease").start()
-        return s
-    def __exit__(s, *a): s.end.set(); context.LOCAL.kept = None
-    def keep(s):
-        while not s.end.wait(runs_state.RENEW_S):
-            asked = time.monotonic()
-            try: rows.renew(s.wid, s.c["item"], s.c["lease"], runs_state.LEASE_S); s.until = asked + runs_state.LEASE_S
-            except Exception as e:
-                s.lost = s.lost or getattr(e, "sqlstate", None) in NOT_OURS or time.monotonic() + runs_state.RENEW_S >= s.until
-                if not s.end.is_set(): runs_state.bump("errors"); print("worker: a lease was not renewed (%s)" % type(e).__name__, flush=True)
+    """the claimed item a run holds, for the run's own thread. `lost` once its lease, counted from its claim (the core's until), is near its
+    end: the item may then be taken again, so this run writes nothing more (step_kinds/__init__.py) and its end is refused"""
+    def __init__(s, wid, c): s.wid, s.c, s.until = wid, c, datetime.datetime.fromisoformat(c["until"]).timestamp() - LEASE_MARGIN_S
+    @property
+    def lost(s): return time.time() >= s.until
+    def __enter__(s): context.LOCAL.kept = s; return s
+    def __exit__(s, *a): context.LOCAL.kept = None
 
 
 class Queue:
@@ -72,7 +66,7 @@ class Queue:
     def nrun(s):
         """How many runners this process starts: RUNNERS, but never more than the request pool's maximum less POOL_KEEP, so the loops and
         the API's requests always find a free connection. Raise the pool and the runners follow."""
-        if getattr(s, "_nrun", None) is None:
+        if s._nrun is None:
             p = postgres.pool; pmax = getattr(p, "max_size", None)
             s._nrun = runs_state.RUNNERS if not isinstance(pmax, int) else max(1, min(runs_state.RUNNERS, pmax - runs_state.POOL_KEEP))
         return s._nrun
@@ -102,25 +96,24 @@ class Queue:
                     if not r: break
                     s.kick()   # took one: the next runner claims the next
                     if r is not runs_state.HANDED: s.run_held(*r)
-            except Exception:
+            except Exception as x:
                 with runs_state.CL: figures.PHASES["work"] += 1; runs_state.C["errors"] += 1
-                print("worker: runner %d failed (counted); it waits for the next kick" % k, flush=True); traceback.print_exc()
+                print("worker: runner %d failed (counted): %s; it waits for the next kick" % (k, failed_how(x)), flush=True)
                 time.sleep(s.tick)
             finally:
                 with runs_state.CL: runs_state.RUN["busy"] -= 1
 
     def may_claim(s):
         """This process may claim now: the last look found it so (s.active) and, while the listener is up, it still holds the lock that
-        makes it lead. That is read from memory, so a lock lost between two turns stops the runners at once. With EVERYWHERE the lock is not
-        needed."""
-        L = getattr(s, "L", None)
-        return s.active and not s.stop and (runs_state.EVERYWHERE or L is None or not L.up or bool(L.leader))
+        makes it lead. That is read from memory, so a lock lost between two turns stops the runners at once."""
+        L = s.L
+        return s.active and not s.stop and (L is None or not L.up or bool(L.leader))
 
     def claim_one(s):
         """One claim, under claim_lk, so claims in this process follow the queue's order -> None (nothing to claim, or HELD_MAX items
         already wait behind held keys), HANDED, or (claim, order key). The order key is serial_of's: the item's trigger node, or a hook
         item's own event; None for a schedule slot without a node. An item whose key another runner holds is handed to that runner, and this
-        one claims on, so no runner waits for another. With EVERYWHERE no key is held here: the database's claim keeps the order."""
+        one claims on, so no runner waits for another."""
         context.AGENT.v = "worker"
         with s.claim_lk:
             if s.waiting >= runs_state.HELD_MAX: return None   # bounded, so few leases are held unrun
@@ -133,7 +126,7 @@ class Queue:
             if not language_triggers.is_slot(b.get("trigger")):
                 # an event item, open until done, for /readyz only; run_one sets its node's own time
                 with runs_state.CL: s.open_ev[c["item"]] = time.time()
-            if tgt is None or runs_state.EVERYWHERE: return c, None   # the claim itself keeps a key's items in order
+            if tgt is None: return c, None
             if tgt in s.holding:
                 s.holding[tgt].append(c); s.waiting += 1; return runs_state.HANDED
             s.holding[tgt] = collections.deque(); return c, tgt
@@ -157,9 +150,9 @@ class Queue:
             try:
                 with Kept(s.wid, c): s.run_one(c)
             except NotBegun: s.give_back([c])   # the process is stopping: another one runs it
-            except Exception:
+            except Exception as x:
                 with runs_state.CL: figures.PHASES["work"] += 1; runs_state.C["errors"] += 1
-                print("worker: an item's run or done failed (counted); its lease runs out and it is claimed again", flush=True); traceback.print_exc()
+                print("worker: run %s failed: %s" % (c["item"], failed_how(x)), flush=True); s.end_failed(c)
             finally:
                 with runs_state.CL: s.open_ev.pop(c["item"], None)   # done or given up: no longer an open event item
             if s.stop:   # what is handed and not started is given back
@@ -178,7 +171,7 @@ class Queue:
         is lost it is left to the run that has the item now, which files what happened. Within BUSY_CUT_S of an item that went through
         every pause of BUSY_WAITS before its first step and was still busy (not cut off at its own bound), the core is taken as overloaded:
         an item gets only the first BUSY_STEP pauses, so the runners do not all sleep."""
-        waits = runs_state.BUSY_WAITS if time.monotonic() >= getattr(s, "busy_cut_till", 0.0) else runs_state.BUSY_WAITS[:runs_state.BUSY_STEP]
+        waits = runs_state.BUSY_WAITS if time.monotonic() >= s.busy_cut_till else runs_state.BUSY_WAITS[:runs_state.BUSY_STEP]
         for wait in waits:
             try: return s.run_once(c)
             except NotBegun:
@@ -205,14 +198,13 @@ class Queue:
         item, lease = c["item"], c["lease"]
         # for the run fact (last_run)
         context.LOCAL.started, context.LOCAL.writes, context.LOCAL.applied, context.LOCAL.run_as, context.LOCAL.item, context.LOCAL.auto = clock.now_text(), 0, 0, None, item, None
-        context.LOCAL.eff = context.LOCAL.hands = None; context.LOCAL.fact_source = ""   # a run's own state, per thread, fresh for each item
+        context.LOCAL.eff = context.LOCAL.hands = context.LOCAL.answered = None; context.LOCAL.fact_source = ""   # a run's own state, per thread, fresh for each item
         cause_of = lambda b: runs_chain.item_cause(b.get("automation") or item, b.get("automation_rev"), item, b.get("depth"), chain=b.get("chain"))
-        ib = records_nodes.body_of(c) if c.get("body") else {}; cause = cause_of(ib)   # as claimed, until it is read
+        ib = records_nodes.body_of(c); cause = cause_of(ib)
         try:
             try:
-                it = c if c.get("by") else records_nodes.node_or_none(s.op, item); ib = records_nodes.body_of(it) if it else {}; cause = cause_of(ib)
-                if it: s.aged(item, it.get("at"))
-                why = s.guard(it, ib)
+                s.aged(item, c.get("at"))
+                why = s.guard(c, ib)
                 if why:
                     runs_state.bump("refused"); res = {"refused": why}
                     loading.record(s.wid, item, {"op": "refused", "why": why}, cause)
@@ -225,11 +217,12 @@ class Queue:
                 busy = isinstance(e, errors.Fail) and errors.for_now(e)
                 cut = (getattr(e, "extra", None) or {}).get("reason") == "bound"
                 if busy and not (item in s.begun or (last and cut)): raise NotBegun from e
-                runs_state.bump("errors"); runs_state.bump("failed"); traceback.print_exc()
+                runs_state.bump("errors"); runs_state.bump("failed"); print("worker: run %s failed: %s" % (item, failed_how(e)), flush=True)
                 res = {"failed": outcomes.BUSY % e.status if busy else "internal error (%s)" % type(e).__name__}
                 # with the lease lost, the run that holds the item now files what happened
                 if str(ib.get("automation")) in s.autos and not runs_steps.lease_lost():
-                    s.last_run(str(ib["automation"]), ib, item, "failed", res["failed"], None, cause)
+                    try: s.last_run(str(ib["automation"]), ib, item, "failed", res["failed"], None, cause)
+                    except Exception as x: runs_state.bump("errors"); print("worker: run %s: its end was not said: %s" % (item, failed_how(x)), flush=True)   # the item still ends below
             s.done(item, lease, res)
         finally: context.LOCAL.auto = context.LOCAL.eff = context.LOCAL.hands = None; s.begun.discard(item)
 
@@ -242,6 +235,13 @@ class Queue:
             except errors.Fail as f:
                 if not errors.for_now(f) or runs_steps.lease_lost() or not s.pause(wait): raise
         return rows.done(s.wid, a)
+
+    def end_failed(s, c):
+        """A run that broke after it began, or whose end was not filed: it is ended as failed once more, in a transaction of its own, so
+        it is not made again when its lease runs out. When that fails too, the lease runs out and the item is claimed again."""
+        if runs_steps.lease_lost(): return
+        try: rows.done(s.wid, {"item": c["item"], "lease": c["lease"], "result": {"failed": "its end was not filed"}})
+        except Exception: print("worker: an item's end was not filed; its lease runs out and it is claimed again", flush=True)
 
     def aged(s, item, at):
         """An open event item's age counts from when its node was made (/readyz)."""
@@ -259,7 +259,7 @@ class Queue:
             if until is not None and time.monotonic() > until: break
             try:
                 if rows.release(s.wid, {"item": c["item"], "lease": c["lease"]}).get("released"): n += 1
-            except Exception: traceback.print_exc()
+            except Exception as x: print("worker: run %s was not given back: %s" % (c["item"], failed_how(x)), flush=True)
             with runs_state.CL: s.open_ev.pop(c["item"], None)
         with runs_state.CL: runs_state.C["released"] += n
         return n
@@ -318,8 +318,7 @@ class Queue:
         gen, n = runs_state.AGAIN[0] + 1, 0   # the count goes on once every item is queued: a pass done again uses the same keys
         for aid, a in list(s.autos.items()):
             last = {}   # per trigger node: the run of its newest event, whose input is still current
-            told = [(r["said"], r["body"]) for r in rows.newest_of(s.wid, aid)]   # and those from before the runs had a table
-            told += [(f.get("body"), None) for f in (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts", [])]
+            told = [(r["said"], r["body"]) for r in rows.newest_of(s.wid, aid)]
             for b, ib in told:
                 b = b if isinstance(b, dict) else {}
                 it = b.get("item")

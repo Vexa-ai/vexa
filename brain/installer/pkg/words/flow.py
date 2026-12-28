@@ -110,7 +110,7 @@ def read_move(call, where):
             if not isinstance(keyword.value, ast.Name):
                 raise Refused("%s: %s names a class Base declares" % (where, keyword.arg))
             move["_" + keyword.arg] = keyword.value.id
-        elif keyword.arg == "lease":    # R2 (core step 56): take: the session's writes carry this record as their cause until an end
+        elif keyword.arg == "lease":    # take: the session's writes carry this record as their cause until an end
             lease = literal(keyword.value, where)
             if lease not in ("take", "end"):
                 raise Refused(where + ": lease is \"take\" (the move's record is the session's lease) or \"end\"")
@@ -174,7 +174,7 @@ def flow_fields(flow):
 
 def moves_of(flow):
     """kind.v1 moves: a record is made in a start stage; a move to S is allowed from each stage some move names. A move that
-    needs an act is left out: Kind/2 cannot ask for its approval (core gaps G6, G29), so until it can, nobody may make it"""
+    needs an act is left out: Kind/2 cannot ask for its approval, so until it can, nobody may make it"""
     to = {}
     for move in flow.moves.values():
         if "_act" in move:
@@ -221,14 +221,10 @@ def move_tools(flow, type_name, flow_data_, says_next=False):
         if says_next:                                       # a record that says what comes next says it on every move
             props["next"] = {"type": "string", "maxLength": 200, "description": "what comes next, or what was done"}
             sets["next"] = {"$in": "next"}
-        # the stage it moves from, checked by the core as it writes: one stage is named; of several, the agent says which it
-        # read (from). A stage that occurs inside another stage's name cannot be checked so (the core counts text): left to Kind/2
-        others = [t for t in flow.stages]
-        checkable = all(sum(s in t for t in others) == 1 for s in move["from"])
-        expect = None
-        if checkable and len(move["from"]) == 1:
+        # the stage it moves from, checked by the core as it writes: one stage is named; of several, the agent says which it read
+        if len(move["from"]) == 1:
             expect = {STAGE_FIELD: move["from"][0]}
-        elif checkable:
+        else:
             props["from"] = {"type": "string", "enum": list(move["from"]), "description": "the stage it is in now, as you read it"}
             expect = {STAGE_FIELD: {"$in": "from"}}
         edit = dict({"op": "edit", "id": {"$in": "record"}, "rev": {"$in": "rev"}}, **checked_set(sets, expect))
@@ -247,7 +243,7 @@ def move_tools(flow, type_name, flow_data_, says_next=False):
             "calls": [edit,
                       {"op": "fact", "node": {"$in": "record"}, "body": moved, "source": "tool:%s_%s" % (snake(name), snake(flow.name))}],
             # the move's own fact: the record's history of moves, read by a View as facts(it, "moved"), time from the fact
-            # no "on": the core ties a tool with "on" to the open record, and such a tool is held (G20). The record is named by
+            # no "on": the core ties a tool with "on" to the open record, and such a tool is held. The record is named by
             # id; the core checks the caller may change it, the patch checks its kind and its stage (so a record of another kind,
             # or in another stage, is refused in any Kind mode), and a Kind/2 in refuse mode checks the move too
         })

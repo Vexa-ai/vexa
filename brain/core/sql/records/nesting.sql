@@ -23,7 +23,7 @@ END$$;
 -- writes wait for each other. The setting core.member or core.filing says what this transaction holds: '', 'shared' or 'alone'.
 CREATE FUNCTION core_tie_lock(k smallint, low uuid, high uuid, adds boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE g text := CASE k WHEN 1 THEN 'core.member' ELSE 'core.filing' END; kl int := CASE k WHEN 1 THEN 7001 ELSE 7005 END;
-        m text := coalesce(current_setting(g, true), ''); n int := coalesce(nullif(current_setting(g || '_ties', true), ''), '0')::int; own boolean := false;
+        m text := coalesce(current_setting(g, true), ''); n int; own boolean := false;
 BEGIN
   -- The setting is a hint anybody may write, so each claim is checked against the lock itself: a try on a lock this transaction holds
   -- alone answers at once from its own memory, and the shared lock is taken again, which costs as little.
@@ -39,6 +39,9 @@ BEGIN
     own := EXISTS (SELECT 1 FROM public.node n WHERE n.id = low AND n.xmin::text::bigint = pg_current_xact_id()::text::bigint % 4294967296)
            AND public.core_made_here(low);
   END IF;
+  -- the ties this transaction keyed of the kind, counted in a setting of its own; one that is not a count from 0 up takes the lock alone
+  n := coalesce(nullif(current_setting(g || '_ties', true), ''), '0')::int;
+  IF n < 0 THEN n := 256; END IF;
   IF adds AND (own OR n < 256) THEN
     PERFORM pg_advisory_xact_lock_shared(kl); IF m = '' THEN m := 'shared'; PERFORM set_config(g, m, true); END IF;
     IF own THEN PERFORM pg_advisory_xact_lock_shared(kl, hashtext(high::text)); RETURN; END IF;
@@ -82,7 +85,9 @@ CREATE TRIGGER a_tie_lock_d BEFORE DELETE ON link FOR EACH ROW WHEN (OLD.kind IN
 
 -- One body for both kinds; each kind has its own lock (7001 member, 7005 in), so the two do not wait for each other.
 -- A cycle is refused per kind. A loop that mixes the kinds is not a cycle: no walk follows both.
-CREATE FUNCTION link_closure() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- Planned for each call's own records: a generic plan of «anything under s» reads the whole closure where one ancestor holds most rows.
+CREATE FUNCTION link_closure() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+SET plan_cache_mode = force_custom_plan AS $$
 DECLARE s uuid; d uuid; k smallint; sgn int; maxd int; up int; dn int;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
@@ -140,10 +145,8 @@ END$$;
 CREATE TRIGGER link_closure_iud AFTER INSERT OR DELETE ON link FOR EACH ROW EXECUTE FUNCTION link_closure();
 CREATE TRIGGER link_closure_u  BEFORE UPDATE ON link FOR EACH ROW EXECUTE FUNCTION link_closure();
 
--- ---- Upkeep, for the owner: check, compare and repair
--- A difference means a bug or a hand edit: report it, then repair. Never TRUNCATE: it stops every read for the whole rebuild.
--- Every derived table of the core has the same four functions: _rebuilt (what it must be), _diff, _check (how many rows differ) and
--- _repair. operating/report.sql runs every _check.
+-- ---- A made table: checked, and rebuilt from the links (operating/made.sql)
+-- A difference means a bug or a hand edit: the report shows the check, the carry rebuilds. Never TRUNCATE: it stops every read.
 --
 -- How many closure rows fail the one-step rule; 0 means closure is right. It takes no lock (one statement sees link and closure at the
 -- same moment) and walks no graph, so its cost does not grow with the number of parallel routes. A row is right when
@@ -161,37 +164,33 @@ $$;
 
 -- What closure must be, from the links alone, with path counts. It follows every path once, so its cost grows with the sum of all path
 -- counts: fine for groups and collections as people make them, not for a graph with millions of parallel routes.
-CREATE FUNCTION core_closure_rebuilt() RETURNS TABLE (kind smallint, node uuid, anc uuid, paths bigint)
+CREATE FUNCTION core_closure_from_links() RETURNS TABLE (kind smallint, node uuid, anc uuid, paths bigint)
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH RECURSIVE up(kind, node, anc) AS (
     SELECT l.kind, l.src, l.dst FROM public.link l WHERE l.kind IN (1, 5)
     UNION ALL                                    -- every path, so the paths can be counted
     SELECT up.kind, up.node, l.dst FROM up JOIN public.link l ON l.kind = up.kind AND l.src = up.anc)
-  SELECT up.kind, up.node, up.anc, count(*)::bigint FROM up GROUP BY 1, 2, 3
+    CYCLE anc SET looped USING path              -- a path that comes back to an end it passed stops there: a broken store still ends
+  SELECT up.kind, up.node, up.anc, count(*)::bigint FROM up WHERE NOT up.looped GROUP BY 1, 2, 3
 $$;
 
--- core_closure_diff(): exactly the rows that are wrong, missing (stored is NULL) or extra (expected is NULL). No lock.
-CREATE FUNCTION core_closure_diff() RETURNS TABLE (kind smallint, node uuid, anc uuid, stored bigint, expected bigint)
-LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(c.kind, r.kind), coalesce(c.node, r.node), coalesce(c.anc, r.anc), c.paths, r.paths
-  FROM public.closure c FULL JOIN public.core_closure_rebuilt() r ON c.kind = r.kind AND c.node = r.node AND c.anc = r.anc
-  WHERE c.paths IS DISTINCT FROM r.paths
-$$;
-
--- Rebuild from the links alone, then fix only the rows that differ. Returns how many rows it changed. It takes both kinds' locks alone
+-- Makes closure again from the links alone, changing only the rows that differ. Returns how many rows it changed. It takes both kinds' locks alone
 -- first (7001 member, 7005 in): member and in writes wait for it; reads never do.
-CREATE FUNCTION core_closure_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+CREATE FUNCTION core_closure_rebuild() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET lock_timeout = '10s' AS $$
 DECLARE a bigint; b bigint;
 BEGIN
   PERFORM pg_advisory_xact_lock(7001); PERFORM pg_advisory_xact_lock(7005);
   PERFORM set_config('core.member', 'alone', true), set_config('core.filing', 'alone', true);
+  -- what follows closure (sort keys, search documents) is made by its own rebuild after this one (core_made_rebuild), not row by row here
+  ALTER TABLE public.closure DISABLE TRIGGER USER;
   DROP TABLE IF EXISTS pg_temp.core_closure_rb;
-  CREATE TEMP TABLE core_closure_rb ON COMMIT DROP AS SELECT r.kind, r.node, r.anc, r.paths FROM public.core_closure_rebuilt() r;
+  CREATE TEMP TABLE core_closure_rb ON COMMIT DROP AS SELECT r.kind, r.node, r.anc, r.paths FROM public.core_closure_from_links() r;
   DELETE FROM public.closure c WHERE NOT EXISTS (SELECT 1 FROM pg_temp.core_closure_rb r WHERE r.kind = c.kind AND r.node = c.node AND r.anc = c.anc);
   GET DIAGNOSTICS a = ROW_COUNT;
   INSERT INTO public.closure AS c (node, kind, anc, paths) SELECT r.node, r.kind, r.anc, r.paths FROM pg_temp.core_closure_rb r
     ON CONFLICT (node, kind, anc) DO UPDATE SET paths = EXCLUDED.paths WHERE c.paths <> EXCLUDED.paths;
   GET DIAGNOSTICS b = ROW_COUNT;
-  ANALYZE public.closure;                        -- a repaired table needs fresh statistics, or membership writes crawl
+  ALTER TABLE public.closure ENABLE TRIGGER USER;
+  ANALYZE public.closure;                        -- a rebuilt table needs fresh statistics, or membership writes crawl
   RETURN a + b;
 END$$;

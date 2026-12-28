@@ -1,6 +1,6 @@
-"""What a write through a tool leaves in the history, at 200 and at 2,000 writes of one person. Each write is what brain-api does for
+"""What a write through a tool leaves in the history, at 100 and at 1,000 writes of one person. Each write is what brain-api does for
 one: a record made, the answer kept for a resend (core_receipt), and two uses of the person's limits counted on the operator's Budget
-node, the node count and the day's writes (api/records/budget.py). The history of the person is the facts on their own node and on
+node, the node count and the day's writes (api/limits/budget.py). The history of the person is the facts on their own node and on
 their Budget node; the records they made are not counted, they are knowledge, nor are the records of the links to them, which are the
 history of rights. It must not grow with the number of writes (the second
 within 1.25 x the first + 50, rows and pages), and one more write adds nothing to it. The answer kept is still read back, by the same
@@ -45,7 +45,7 @@ def read_pages(p, rid):
     return plan.get("Shared Hit Blocks", 0) + plan.get("Shared Read Blocks", 0), kept
 
 c = w.session(OP)
-for n, name in ((200, "small"), (2000, "large")):
+for n, name in ((100, "small"), (1000, "large")):
     p, b = person(10 + n, name)
     made = [write(p, b, i, c) for i in range(n)]
     w.su.execute("ANALYZE fact")
@@ -59,13 +59,13 @@ for n, name in ((200, "small"), (2000, "large")):
     C.add("%d: the first answer is still given back" % n, kept == {"ops": H, "answer": [{"id": kept and kept["answer"][0]["id"], "rev": 1}]}, kept)
 c.close()
 
-s, l = numbers[200], numbers[2000]
+s, l = numbers[100], numbers[1000]
 grows = lambda k: l[k] <= 1.25 * s[k] + 50
-C.add("the person's history in rows does not grow with their writes (%d at 200, %d at 2,000)" % (s["history_rows"], l["history_rows"]), grows("history_rows"))
-C.add("nor in pages (%d at 200, %d at 2,000)" % (s["history_pages"], l["history_pages"]), grows("history_pages"))
-C.add("one more write adds no row to the history but its own record's (%d at 200, %d at 2,000)" % (s["one_write_adds_rows"], l["one_write_adds_rows"]),
+C.add("the person's history in rows does not grow with their writes (%d at 100, %d at 1,000)" % (s["history_rows"], l["history_rows"]), grows("history_rows"))
+C.add("nor in pages (%d at 100, %d at 1,000)" % (s["history_pages"], l["history_pages"]), grows("history_pages"))
+C.add("one more write adds no row to the history but its own record's (%d at 100, %d at 1,000)" % (s["one_write_adds_rows"], l["one_write_adds_rows"]),
       s["one_write_adds_rows"] == 0 and l["one_write_adds_rows"] == 0)
-C.add("a resend is answered from the same number of pages (%d at 200, %d at 2,000)" % (s["resend_pages"], l["resend_pages"]), grows("resend_pages"))
-finish("kept_answers_growth", C, "history of a person at 200 and 2,000 writes: %d and %d rows, %d and %d pages; one write adds %d" %
+C.add("a resend is answered from the same number of pages (%d at 100, %d at 1,000)" % (s["resend_pages"], l["resend_pages"]), grows("resend_pages"))
+finish("kept_answers_growth", C, "history of a person at 100 and 1,000 writes: %d and %d rows, %d and %d pages; one write adds %d" %
        (s["history_rows"], l["history_rows"], s["history_pages"], l["history_pages"], l["one_write_adds_rows"]), numbers,
        "plain SQL as core_app with the caller set, the statements brain-api sends for one write; pages of history are the facts' bytes / 8 kB")

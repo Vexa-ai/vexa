@@ -5,12 +5,11 @@ import hmac
 import json
 import time
 
-from core.api.records import erase
+from core.api import erase
 from core.api.records import keys
 from core.api.request import transaction
 from core.api.signin import config
 from core.api.signin import credentials
-from core.api.signin import pair
 from core.api.signin import round_trip
 from core.api.signin import sealed_values
 from core.api.signin import session
@@ -42,20 +41,20 @@ def attach_proof(cfg, h):
     return {f: a[f] for f in ("e", "hd", "m", "u", "k")}
 
 
-def attach_start(cfg, hh, add):
-    """the fact that code hh adds sign-in add["k"]: {kind attach-start, h, k, m, s: who it is, sealed with k_attach} on signin:pairs.
-    The table never keeps who in clear; only this core shows it, to the person approving. -> True when written"""
+def attach_start(cfg, hh, add, x):
+    """code hh adds sign-in add["k"]: the code's row says so until its end x ({k, m, s: who it is, sealed with k_attach,
+    so the row tells a reader nothing). Only this core shows it, to the person approving. -> True when written"""
+    adds = {"k": add["k"], "m": add["m"], "s": sealed_values.seal(k_attach(cfg), {"e": add["e"]}), "at": int(time.time())}
     try:
-        nid = pair.pair_node()
         with transaction.tx(keys.OPERATOR) as c:
-            c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')", (nid, json.dumps(
-                {"kind": "attach-start", "h": hh, "k": add["k"], "m": add["m"], "s": sealed_values.seal(k_attach(cfg), {"e": add["e"]}), "at": int(time.time())})))
-        return True
-    except Exception: return False
+            return bool(c.execute("SELECT core_code_adds(%s, %s, to_timestamp(%s))", (hh, json.dumps(adds), x)).fetchone()[0])
+    except Exception as e:
+        print("signin: attach_start failed (%s)" % type(e).__name__, flush=True)
+        return False
 
 
 def attach_seen(cfg, w, me, d):
-    """for a code that adds a sign-in (its attach-start fact w): {e, k, m} when the approving person me may add it, else {status,
+    """for a code that adds a sign-in (what its row says it adds, w): {e, k, m} when the approving person me may add it, else {status,
     error}; None for a plain code. Never to the install root; the same kind of sign-in, or an allow-list one to an open person on the
     operator's invite list (kind_ok); the approver's own sign-in of the last FRESH_SECONDS, so a cookie left open or taken cannot give
     a lasting sign-in"""
@@ -69,7 +68,7 @@ def attach_seen(cfg, w, me, d):
 
 
 def attach_bind(cfg, add, a):
-    """under the code's lock, sign-in `add` becomes a credential of the approving person (the approval a): that person is neither the
+    """before the code is marked used, sign-in `add` becomes a credential of the approving person (the approval a): that person is neither the
     operator nor erased, of the same kind of sign-in, and the sign-in is still unused, or already this person's (a retry). -> True"""
     d = a.get("d") if isinstance(a.get("d"), dict) else {}
     p = d.get("p")

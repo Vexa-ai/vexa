@@ -26,6 +26,7 @@
 #                               step = this image's sha): each step file carries every change between two consecutive
 #                               hashes (core/sql itself is install-only).
 #   >  seq                   -> refuse: no downgrade
+#   at no line of the ledger (a brain made before the steps began again) -> refuse and name core/sql/carry
 set -euo pipefail
 cd /app
 STEPS=core/sql/steps; SEQ=$(tail -1 $STEPS/ledger | cut -d' ' -f1); SHA=$(core/sql/create-database.sh --hash); APP=${APP_ROLE:-core_app}
@@ -69,6 +70,9 @@ if [ -z "$have" ]; then
   [ "${BOOTSTRAP_FIXTURE:-}" = 1 ] || P -f shared/deploy/sql/worker-collections.sql >/dev/null
   echo "migrate: installed core at step $SEQ (sql $SHA)"; exit 0
 fi
+# a database of this ledger was recorded at one of its lines; any other was made before the steps began again
+awk -v n="$have" -v h="$hsha" '$1 == n && $2 == h { found = 1 } END { exit !found }' $STEPS/ledger || [ "$have" = "$SEQ" ] || {
+  echo "migrate: REFUSED: the database is at step $have of an older ledger; carry its records into a new database: core/sql/carry <this database> <a new one>"; exit 1; }
 if [ "$have" -gt "$SEQ" ]; then echo "migrate: REFUSED: the database is at step $have, this image is at $SEQ; no downgrade"; exit 1; fi
 if [ "$have" = "$SEQ" ]; then
   [ "$hsha" != "$SHA" ] && { echo "migrate: REFUSED: step $SEQ recorded with sql $hsha, this image has $SHA: core/sql changed without a new step"; exit 1; }
@@ -86,7 +90,7 @@ for n in $(seq $((have+1)) "$SEQ"); do
   { echo "BEGIN; SET LOCAL lock_timeout = '5s';"; echo "\\set alone '$(names locks_alone)'"; echo "\\set shared '$(names locks_shared)'"
     cat shared/deploy/sql/step-locks.sql $STEPS/$n.sql; echo ";"
     printf '%s\n' 'RESET ROLE; SET ROLE core_owner;' "SELECT to_regprocedure('public.core_table_class_must()') IS NOT NULL AS classed \\gset" \
-      '\if :classed' 'SELECT public.core_table_class_must() \g /dev/null' '\endif'   # a table with no class: the step is refused whole
+      '\if :classed' 'SELECT public.core_table_class_must(), public.core_timing_probes_make() \g /dev/null' '\endif'   # a table with no class: the step is refused whole
     echo "RESET ROLE; INSERT INTO brain_deploy.schema_version(seq, sql_sha, build, compat_min) VALUES ($n, '$to', '${BRAIN_BUILD:-}', $cm); COMMIT;"; } | P
   echo "migrate: applied step $n (code from step $cm on still runs)"; hsha=$to
 done

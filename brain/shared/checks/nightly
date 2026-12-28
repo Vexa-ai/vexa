@@ -2,7 +2,7 @@
 # shared/checks/nightly · the nightly review: every done-line that has a check runs, and one scoreboard says,
 # per line, PASS / OPEN (known debt, listed) / NOT BUILT / NO CHECK YET / FAIL. Exit 1 only on a FAIL (a regression), so a red night
 # means something got worse; the OPEN and NOT BUILT rows are the remaining work.
-# Runs on main (or any tree). Stand tests need the stand (shared/checks/core_suite.sh, docker); worker_test needs shared/deploy/proofs/workercheck.sh (docker).
+# Runs on main (or any tree). Stand tests need the stand (core/tests/run, docker); worker_test needs shared/deploy/proofs/workercheck.sh (docker).
 #   shared/checks/nightly            everything
 #   NIGHTLY_SKIP_DOCKER=1 shared/checks/nightly    static and offline lines only (no stand, no image)
 # Writes results/nightly.json (one row per done-line) and results/nightly.txt (the scoreboard).
@@ -25,7 +25,7 @@ python3 core/tests/api/run.py runs/ >/dev/null 2>&1 && put 5 PASS "offline: the 
 if [ -z "${NIGHTLY_SKIP_DOCKER:-}" ]; then
   # 7 (78), 5 / 20 / 21 / 1 (79): the stand, fresh databases
   rm -f results/check-78_install_landing.json results/check-79_setup_conformance.json   # last night's answer is not this one's
-  { shared/checks/gates/seal check && CHECK_ONLY="78 79" shared/checks/core_suite.sh; } > results/nightly-stand.out 2>&1
+  { shared/checks/gates/seal check && core/tests/run --only core/tests/78 --only core/tests/79; } > results/nightly-stand.out 2>&1
   j() { python3 -c "import json,sys;d=json.load(open('results/check-$1.json'));print(d['pass'])" 2>/dev/null; }
   [ "$(j 78_install_landing)" = True ] && put 7 PASS "78_install_landing" || put 7 FAIL "78_install_landing did not pass (results/nightly-stand.out)"
   r79=$(j 79_setup_conformance)

@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from core.api.runs.agent.chat import Dialogue
-from core.api.runs.agent.model_door import ListenerRefused
-from core.api.runs.agent.model_loop import Proposal, model_loop, public_result
-from core.api.runs.agent.written import Written
+from core.api.agent.chat import Dialogue
+from core.api.agent.model_door import AgentRefused
+from core.api.agent.model_loop import Proposal, model_loop, public_result
+from core.api.agent.written import Written
 
 
 class ChatTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class ChatTest(unittest.TestCase):
                 return {"stop_reason": "end_turn"}
             return {"stop_reason": "tool_use", "content": [dict(id="x", name="brain_mcp", input=calls.pop(0))]}
         core = SimpleNamespace(Fail=PermissionError, mcp=SimpleNamespace(unwrap=lambda name, args: (name, args)))
-        with patch("core.api.runs.agent.model_loop.signed", respond):
+        with patch("core.api.agent.model_loop.signed", respond):
             answer = model_loop(core, (), {}, "prompt", lambda: None, consent, rpc, None, lambda data: None, steps,
                                 proposal=proposal)
         return answer, steps, sent
@@ -86,10 +86,10 @@ class ChatTest(unittest.TestCase):
                 raise look
             if look:
                 tool[0] = look
-        with patch("core.api.runs.agent.chat.time.sleep", sleep), self.assertRaises(Stop):
-            Dialogue(core, "me").poll(Written(SimpleNamespace(subscribe=lambda fn: None, up=lambda: False), "me"))   # nothing names a change: read at every turn
+        with patch("core.api.agent.chat.time.sleep", sleep), self.assertRaises(Stop):
+            Dialogue(core, "me").poll(Written(SimpleNamespace(subscribe=lambda fn: None, up=lambda: False), "me"))   # nothing names a change: the tools read at every turn
         self.assertEqual(calls, ["find", "get_node", "declared", "declared",   # refused, under the tools read then
-                                 "declared", "find",                          # not read again
+                                 "declared",                                  # not read again: at most one look every SLOW_S while the listener is down
                                  "declared", "find", "get_node", "declared", "declared"])   # read again once the request tool changed
 
     def test_a_submission_without_its_proof(self):
@@ -102,8 +102,8 @@ class ChatTest(unittest.TestCase):
 
     def test_consent_is_read_before_each_tool(self):
         def consent():
-            raise ListenerRefused("changed")
-        with self.assertRaises(ListenerRefused):
+            raise AgentRefused("changed")
+        with self.assertRaises(AgentRefused):
             self.loop([dict(method="tools/list")], lambda *a: self.fail("a tool ran without consent"), consent=consent)
 
 

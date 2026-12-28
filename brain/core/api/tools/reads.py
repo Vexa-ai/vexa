@@ -3,8 +3,9 @@
 import threading
 
 from core.api.connections import reader
-from core.api.records import changes
-from core.api.records import nodes
+from core.api.stream import changes
+from core.api.records import count
+from core.api.records import whoami
 from core.api.records import search
 from core.api.request import context
 from core.api.request import errors
@@ -93,20 +94,22 @@ def run_read(me, step, vouched=False, reads=None):
     if op == "walk":
         return search.walk(me, as_query(inputs))
     if op == "count":
-        return nodes.count(me, as_query(inputs))
+        return count.count(me, as_query(inputs))
     if op == "connection":   # the door's reader path for one node
         return reader.reader_read(me, inputs.get("node"), inputs.get("call"), inputs.get("pick"), inputs.get("after"), inputs.get("lim"), inputs.get("args"))
     if op == "stream":
         if isinstance(inputs.get("nodes"), list):
             inputs["nodes"] = reads["ids"](inputs["nodes"])
         return changes.stream(me, as_query(inputs))
-    return nodes.whoami(me, as_query(inputs))
+    if op == "whoami":
+        return whoami.whoami(me, as_query(inputs))
+    raise errors.Fail(400, "unknown read %r" % (op,), reason="refused")
 
 
-def as_query(inputs):
+def as_query(inputs, leave=()):
     """Inputs as the REST door reads its query string: each value a one-item list of text (true and false as a query
-    string writes them, not Python's True and False)."""
-    return {key: [query_text(value)] for key, value in inputs.items()}
+    string writes them, not Python's True and False), the inputs named in leave left out."""
+    return {key: [query_text(value)] for key, value in inputs.items() if key not in leave}
 
 
 def query_text(value):

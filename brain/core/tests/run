@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""core/tests/run · every test of the core and the installer, side by side, against one throwaway Postgres 17 in memory. Page: run.md.
+  core/tests/run [--only <folder or file>]... [--jobs N] [--pg host:port] [--json file] [--file-limit 30] [--limit 180]
+Exit 0 only when every file ran and passed."""
+import argparse, json, os, shutil, subprocess, sys, time, uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))           # brain/core/tests
+BRAIN = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOTS = [HERE, os.path.join(BRAIN, "installer")]   # where test files live; under installer/ only in folders named tests
+SKIP = {"lib.py", "client.py", "api_text.py", "lc.py", "shapes.py", "kind_node.py", "land_reads.py", "conftest.py", "__init__.py",
+        "stand_in.py", "listen_standin.py", "run.py", "doubles.py", "names.py", "run_tests.py", "alone.py", "package.py", "fake.py", "in_memory.py"}   # helpers, not tests
+PG_IMAGE = "postgres:17.12"
+SLOW = {os.path.join(HERE, l.split()[0]) for l in open(os.path.join(HERE, "slow.txt")) if l.strip() and not l.startswith("#")}   # slow by themselves: 150 s
+SLOW_LIMIT = int(os.environ.get("RUN_SLOW_LIMIT", 150))
+TEMPLATE = "core_template"
+
+def files(only):
+    """every *.py test under ROOTS but helpers and folders named lib or helpers; --only keeps those under the given paths"""
+    out = []
+    for root in ROOTS:
+        for d, subs, names in os.walk(root):
+            subs[:] = sorted(s for s in subs if not s.startswith((".", "_")) and s not in ("lib", "helpers", "fixtures", "runner"))
+            if root != HERE and "tests" not in os.path.relpath(d, root).split(os.sep): continue
+            out += [os.path.join(d, n) for n in sorted(names) if n.endswith(".py") and n not in SKIP and not n.startswith("_") and not n.endswith("_lib.py")]
+    if only:
+        keep = [os.path.abspath(o) for o in only]
+        out = [f for f in out if any(f == k or f.startswith(k.rstrip("/") + "/") or f == k + ".py" for k in keep)]
+    return out
+
+def sh(cmd, limit=60, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=limit, **kw)
+
+def start_pg(label):
+    """one Postgres 17 on tmpfs, no fsync, labelled; it removes itself after 15 minutes whatever happens here"""
+    name = "core-tests-run-" + label
+    r = sh(["docker", "run", "-d", "--rm", "--name", name, "--label", "core-tests-run=" + label,
+            "--tmpfs", "/var/lib/postgresql/data", "--shm-size", "1g", "-p", "127.0.0.1::5432",
+            "-e", "POSTGRES_USER=spike", "-e", "POSTGRES_PASSWORD=spike", PG_IMAGE,
+            "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=1000"])
+    if r.returncode: sys.exit("docker run failed: " + r.stderr)
+    subprocess.Popen(["sh", "-c", "sleep 900; docker rm -fv %s" % name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(60):
+        if sh(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "spike", "-q"]).returncode == 0: break
+        time.sleep(0.5)
+    port = sh(["docker", "port", name, "5432"]).stdout.split("\n")[0].rsplit(":", 1)[1]
+    return name, "127.0.0.1", port
+
+def load_template(env):
+    """the schema, once: create-database.sh into core_template, the stand's two answers set, then marked a template"""
+    psql = env["PSQL"].split() + ["-d", "spike", "-v", "ON_ERROR_STOP=1", "-c"]
+    sh(psql + ["DROP DATABASE IF EXISTS %s" % TEMPLATE], env=env); sh(psql + ["CREATE DATABASE %s" % TEMPLATE], env=env)
+    r = sh([os.path.join(BRAIN, "core", "sql", "create-database.sh"), "--tables", TEMPLATE], limit=120, env=env)
+    if r.returncode: sys.exit("the schema did not load:\n" + (r.stdout + r.stderr)[-3000:])
+    for q in ("ALTER ROLE core_app PASSWORD 'spike' CONNECTION LIMIT -1",):   # this throwaway base alone: files side by side open many
+        r = sh(env["PSQL"].split() + ["-d", TEMPLATE, "-v", "ON_ERROR_STOP=1", "-c", q], env=env)
+        if r.returncode: sys.exit("template step failed: %s\n%s" % (q, r.stderr))
+    sh(psql + ["ALTER DATABASE %s WITH IS_TEMPLATE true ALLOW_CONNECTIONS false" % TEMPLATE], env=env)
+
+NEEDS_API = ("api/smoke.py", "api/docs_examples.py", "api/mcp_examples.py")   # they talk to brain-api over HTTP
+
+def start_api(env, results):
+    """one brain-api on a copy of the template with the fixture core-company and a key made here; -> (its environment, the process)"""
+    import random, socket, urllib.request
+    db, keys, port = "core_api", os.path.join(results, "api-keys"), random.randint(20000, 40000)
+    sh(env["PSQL"].split() + ["-d", "spike", "-c", "CREATE DATABASE %s TEMPLATE %s" % (db, TEMPLATE)], env=env)
+    fx = os.path.join(BRAIN, "shared", "stand", "fixtures", "core-company")
+    r = sh(["bash", "load.sh", db], cwd=fx, env=env)
+    if r.returncode: return dict(API_REFUSED="core-company did not load: " + r.stderr[-300:]), None
+    first = open(os.path.join(BRAIN, "core", "sql", "first-operator.sql")).read()   # what a new Brain has beside the fixture: the record of limits (the operator's group is the fixture's)
+    first = first[first.index("-- the default Limits record"):first.index("\n", first.index("core_key_id('operator:limits'), 2)")) + 1]
+    import hashlib; h = hashlib.md5(b"1").hexdigest(); x = "%012x7%s8%s" % (1700000000001, h[13:16], h[17:32])   # the fixture's root, fx.id(1)
+    root = "%s-%s-%s-%s-%s" % (x[:8], x[8:12], x[12:16], x[16:20], x[20:])
+    r = sh(env["PSQL"].split() + ["-d", db, "-v", "ON_ERROR_STOP=1", "-v", "operator=" + root], env=env,
+           input="BEGIN;\nSET LOCAL ROLE core_app;\nSELECT set_config('core.caller', '%s', true);\n%s\nCOMMIT;\n" % (root, first))
+    if r.returncode: print("the operator's group and limits did not load: " + r.stderr[-300:], file=sys.stderr)
+    os.makedirs(keys); sh([env["PY"], "-m", "core.api.request.caller_tokens", "keygen", keys], env=dict(env, PYTHONPATH=BRAIN))
+    e = dict(env, PYTHONPATH=BRAIN, BRAIN_DSN="host=%s port=%s dbname=%s user=core_app password=spike" % (env["PGHOST"], env["PGPORT"], db),
+             BRAIN_PUBKEY=os.path.join(keys, "signer.pub"), BRAIN_SIGNER_KEY=os.path.join(keys, "signer.key"), DEV_MOCK_SIGNIN="1",
+             API_PORT=str(port), WEBAPP_PORT=str(port + 1))
+    api = subprocess.Popen([env["PY"], "-m", "core.api.server.app"], env=e, stdout=open(os.path.join(results, "api.log"), "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    for _ in range(60):
+        try: urllib.request.urlopen("http://127.0.0.1:%d/v1/health" % port, timeout=1); break
+        except Exception: time.sleep(0.25)
+    else: print("brain-api did not answer: " + open(os.path.join(results, "api.log")).read()[-800:], file=sys.stderr)
+    return dict(BRAIN_API="http://127.0.0.1:%d" % port, BRAIN_SIGNER_KEY=e["BRAIN_SIGNER_KEY"], BRAIN_PERSON_KEYS=os.path.join(keys, "persons"), BRAIN_OPERATOR=root), api
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    a.add_argument("--only", action="append", default=[]); a.add_argument("--jobs", type=int, default=int(os.environ.get("RUN_JOBS", 0)) or min(os.cpu_count() or 4, 64))
+    a.add_argument("--pg", help="host:port of a Postgres 17 to use (user and password spike); none starts one")
+    a.add_argument("--json", default=None); a.add_argument("--file-limit", type=float, default=None, help="seconds a file; 30 alone, 60 when more than 16 run at once"); a.add_argument("--limit", type=float, default=180)
+    a.add_argument("--slow", type=float, default=10, help="a passing file over this many seconds gets its line")
+    o = a.parse_args(); t0 = time.time(); label = uuid.uuid4().hex[:8]
+    o.file_limit = o.file_limit or (60 if o.jobs > 16 else 30)
+    todo = sorted(files(o.only), key=lambda f: f not in SLOW)   # the slow ones start first, so they end inside the whole
+    env = dict(os.environ, PGUSER="spike", PGPASSWORD="spike", CORE_APP_CONNECTIONS="-1",   # a test that installs again keeps it unlimited
+               CORE_TEMPLATE=TEMPLATE, STAND_LIMITS="core/tests/run",
+               PYTHONPATH=os.pathsep.join([HERE, os.path.join(HERE, "packages"), BRAIN, os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "shared", "stand"), os.environ.get("PYTHONPATH", "")]),
+               FIXTURE=os.path.join(HERE, "fixture.sh"), PY=os.environ.get("PY", sys.executable))
+    box = None
+    if o.pg: env["PGHOST"], env["PGPORT"] = o.pg.rsplit(":", 1)
+    else: box, env["PGHOST"], env["PGPORT"] = start_pg(label)
+    env["PGURL"] = "postgresql://spike:spike@%s:%s/spike" % (env["PGHOST"], env["PGPORT"])   # loading/carry makes its own two bases on it
+    env["PSQL"] = os.environ.get("PSQL") or ("docker exec -i %s psql -U spike -q -X" % box if box else "psql -X -q -h %s -p %s -U spike" % (env["PGHOST"], env["PGPORT"]))
+    results = os.path.join(os.environ.get("TMPDIR", "/tmp"), "core-tests-run-" + label); os.makedirs(results)
+    try:
+        t = time.time(); load_template(env); load_s = time.time() - t
+        api = None
+        if any(f.endswith(NEEDS_API) for f in todo): extra, api = start_api(env, results); env.update(extra)
+        rows = run_all(todo, env, results, o, t0)
+    finally:
+        if locals().get("api"): os.killpg(api.pid, 9)
+        if box: sh(["docker", "rm", "-fv", box])
+        if os.environ.get("RUN_KEEP"): print("logs kept in " + results)   # one log a file, numbered in the order started
+        else: shutil.rmtree(results, ignore_errors=True)
+    return report(rows, o, load_s, time.time() - t0)
+
+def run_all(todo, env, results, o, t0):
+    """each file its own process, its own RUN_TAG (so names never meet), its own limit; the whole ends at --limit"""
+    rows, live, queue = [], {}, list(todo)
+    while (queue or live) and time.time() - t0 < o.limit:
+        while queue and len(live) < o.jobs:
+            f = queue.pop(0); i = len(rows) + len(live)
+            e = dict(env, RUN_TAG="_r%d" % i, RESULTS=results, SPIKE="R%d" % i)
+            if not f.startswith(HERE + os.sep):   # the installer's own names (doubles, pkg) go before the core tests' helpers
+                e["PYTHONPATH"] = os.pathsep.join([os.path.dirname(f), os.path.join(BRAIN, "installer"), BRAIN, os.environ.get("PYTHONPATH", "")])
+            log = open(os.path.join(results, "%d.log" % i), "w+")
+            live[f] = (subprocess.Popen([env["PY"], f], cwd=os.path.dirname(f), env=e, stdout=log, stderr=subprocess.STDOUT, start_new_session=True), time.time(), log)
+        for f, (p, s, log) in list(live.items()):
+            took = time.time() - s
+            limit = SLOW_LIMIT if f in SLOW else o.file_limit
+            if p.poll() is None and took < limit: continue
+            if p.poll() is None: os.killpg(p.pid, 9); p.wait(); state = "killed after %ds" % limit
+            else: state = "passed" if p.returncode == 0 else "failed (exit %d)" % p.returncode
+            log.seek(0); text = log.read()[-1500:].strip(); log.close()
+            tail = " / ".join(l.strip() for l in text.split("\n")[-3:]) if state != "passed" else ""
+            last = text.split("\n")[-1].strip() if text else ""
+            if state == "passed" and last.startswith("skipped: "): tail = last   # it ended green without testing: shown, never taken for a pass
+            rows.append(dict(file=os.path.relpath(f, BRAIN), state=state, seconds=round(took, 1), last=tail, skipped=bool(tail) and state == "passed")); del live[f]
+        time.sleep(0.05)
+    for f, (p, s, log) in live.items():
+        os.killpg(p.pid, 9); p.wait(); log.close()
+        rows.append(dict(file=os.path.relpath(f, BRAIN), state="not run: the whole passed %ds" % o.limit, seconds=round(time.time() - s, 1), last=""))
+    rows += [dict(file=os.path.relpath(f, BRAIN), state="not run: the whole passed %ds" % o.limit, seconds=0, last="") for f in queue]
+    return rows
+
+def report(rows, o, load_s, total):
+    n = lambda k: sum(1 for r in rows if (r["state"] == "passed") == (k == "passed") and r["state"].startswith("not run") == (k == "not run"))
+    for r in sorted(rows, key=lambda r: r["file"]):
+        if r["state"] != "passed" or r["seconds"] > o.slow or r.get("skipped"):   # a row not run at the limit is red by its own name, as a failed one
+            print("%-60s %-22s %5.1fs %s" % (r["file"], r["state"] if r["state"] != "passed" else "skipped" if r.get("skipped") else "slow", r["seconds"], r["last"][:160]))
+    nr = [r for r in rows if r["state"].startswith("not run")]
+    s = dict(passed=n("passed"), failed=n("failed"), not_run=len(nr), skipped=sum(1 for r in rows if r.get("skipped")), seconds=round(total, 1), template_seconds=round(load_s, 1))
+    print("passed %(passed)d (of them skipped %(skipped)d), failed %(failed)d, not run %(not_run)d, seconds %(seconds)d" % s)
+    if o.json:
+        with open(o.json, "w") as f: json.dump(dict(s, files=rows), f, indent=1)
+    return 0 if s["failed"] == 0 and s["not_run"] == 0 and rows else 1
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -6,18 +6,18 @@ import time
 import uuid
 
 from core.api.records import batch
-from core.api.records import erase
+from core.api import erase
 from core.api.records import keys
 from core.api.records import operations
 from core.api.records import writers
 from core.api.request import errors
+from core.api.request import expiring
 from core.api.request import transaction
 from core.api.signin import admit
-from core.api.signin import pair
-from core.api.signin import session
+from core.api.signin import ended
 
 CREDENTIAL = "credential:"   # a sign-in's record: this prefix and the sha256 of its issuer and subject, a key in the operator's namespace
-CLIVE: dict = {}                   # (k, person) -> (checked, live): credential_live's answers, kept PAIR_REVOKE_TTL seconds
+READ = expiring.Expiring()         # (k, person) -> (when read, live): credential_live's answers, as ended.py keeps its own
 
 # ---- one person, several sign-ins ---------------------------------------------------------------------------------------
 # A sign-in is a credential of a person: the issuer's subject (iss, sub). A credential with no record signs in as the person its subject
@@ -53,17 +53,13 @@ def credential_of(k, mode, quiet=True):
 
 def credential_live(k, p):
     """a seal of an added sign-in (a session's, or a connector token's) still names person p: credential_of, read at most every
-    PAIR_REVOKE_TTL seconds per (k, p). The database unreachable: the last answer (none: live), as in pair.pair_revoked"""
+    ended.FRESH seconds per (k, p). An answer is believed ended.TRUSTED seconds; past that, the database unreachable: not live"""
     now = time.time()
-    with session.LOCK:
-        hit = CLIVE.get((k, p))
-        if hit and now - hit[0] < pair.PAIR_REVOKE_TTL: return hit[1]
+    hit = READ.get((k, p))
+    if hit and now - hit[0] < ended.FRESH: return hit[1]
     try: live = credential_of(k, None, quiet=False) == p
-    except Exception: live = bool(not hit or hit[1])
-    with session.LOCK:
-        if len(CLIVE) > 20000:
-            for x in [x for x, v in CLIVE.items() if now - v[0] > pair.PAIR_REVOKE_TTL]: del CLIVE[x]
-        CLIVE[(k, p)] = (now, live)
+    except Exception: return bool(hit and hit[1])
+    READ.put((k, p), now + ended.TRUSTED, (now, live))
     return live
 
 
@@ -89,4 +85,6 @@ def unused(cfg, mode, e, sub, k):
         p = admit.after_erase(p) if p else None
         if not p or p == op: return False
         with transaction.tx(p) as c: return not c.execute("SELECT 1 FROM node WHERE id = %s", (p,)).fetchone()
-    except Exception: return False
+    except Exception as exc:
+        print("signin: unused failed (%s)" % type(exc).__name__, flush=True)
+        return False

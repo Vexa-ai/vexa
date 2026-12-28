@@ -8,11 +8,13 @@ import sys
 BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 sys.path.insert(0, BRAIN)
 
-from core.api.signin import end_to_end_person
+from core.api.test_doors import end_to_end_person
 from core.api.connections import calls
 from core.api.connections import grants
+from core.api.records import keys as records_keys
 from core.api.signin import new_account
-from core.api.signin import accounts_for_tests
+from core.api.signin import test_people
+from core.api.test_doors import accounts_for_tests
 from core.tests import client
 from core.tests.api.stand_in import stand_in
 import calendar, json, os, sys, time, types
@@ -24,9 +26,9 @@ OP = "00000000-0000-4000-8000-0000000000aa"
 FG = {"connection": "vexa-meetings", "automation": "auto-1", "broker": "broker-1", "days": 90}
 
 # ---- owner_of / qualifies ----------------------------------------------------------------------------------------------------
-C.add("unset: off", end_to_end_person.owner_of({}.get) is None)
-C.add("the owner's Person", end_to_end_person.owner_of({"BRAIN_TEST_E2E_PERSON": ME}.get) == ME)
-try: end_to_end_person.owner_of({"BRAIN_TEST_E2E_PERSON": "someone"}.get); C.add("a bad value refuses the start", False)
+C.add("unset: off", test_people.e2e_owner({}.get) is None)
+C.add("the owner's Person", test_people.e2e_owner({"BRAIN_TEST_E2E_PERSON": ME}.get) == ME)
+try: test_people.e2e_owner({"BRAIN_TEST_E2E_PERSON": "someone"}.get); C.add("a bad value refuses the start", False)
 except SystemExit: C.add("a bad value refuses the start", True)
 cfg = {"e2e_owner": ME}
 C.add("the owner's allow-list session qualifies", end_to_end_person.qualifies(cfg, ME, {"m": "a"}))
@@ -55,17 +57,19 @@ class Tx:
 
 WRITES, CALLS, ROWS = [], [], {"marked": [(1,)], "due": []}
 S = types.SimpleNamespace(Fail=Fail, seedkeys=types.SimpleNamespace(OPERATOR=OP),
-                          write=lambda caller, ops, **k: WRITES.append((caller, ops)) or [{}],
+                          write=lambda caller, ops, **k: WRITES.append((caller, ops)) or [{"id": "grant-of-" + caller}],
                           tx=lambda who: Tx(ROWS["due"] if who == ME and ROWS.get("mode") == "due" else ROWS["marked"]))
 stand_in(S)
 calls.CFG = {"url": "http://broker"}
+calls._operator = lambda: OP   # the database's operator, as write_grant reads it
+records_keys.OPERATOR = OP   # the install root this test names
 grants.SIGNIN_BROKER_S = 5
 grants.first_grant = lambda: FG
-grants.grant_sight = lambda *a: None
+grants.grant_sight = types.SimpleNamespace(grant_sight=lambda *a: None)
 calls.call = lambda cfg, role, actor, session, method, path, body=b"", key=None, timeout=20: CALLS.append(
     (role, actor, session, method, path, json.loads(body))) or (200, {"status": "requested"})
 new_account.group_id = lambda p: "group-of-" + p
-new_account.grant_id = lambda p, d: "grant-of-" + p
+grants.grant_of = lambda p, c, a: "grant-of-" + p
 ERASED = []
 accounts_for_tests.erase_test = lambda me, tp, door: ERASED.append((me, tp, door)) or (200, {})
 
@@ -86,7 +90,7 @@ end_to_end_person.start(ME, TP, "n1", "sid-1")
 C.add("the marker is written before the press answers, the rest after", ORDER == [("thread", 1)], ORDER)
 mark = WRITES[0]
 C.add("the marker is the owner's, on the test person", mark[0] == ME and mark[1][0]["node"] == TP
-      and mark[1][0]["body"] == {"kind": end_to_end_person.MARK, "by": ME, "n": "n1"} and mark[1][0]["source"] == "signin")
+      and mark[1][0]["body"] == {"kind": test_people.E2E_MARK, "by": ME, "n": "n1"} and mark[1][0]["source"] == "signin")
 g = WRITES[1]
 body = g[1][0]["body"]
 exp = calendar.timegm(time.strptime(body["expires"], "%Y-%m-%dT%H:%M:%SZ"))
@@ -98,15 +102,15 @@ C.add("the broker is asked as the test person, in its new session",
       CALLS[0] == ("human", TP, "sid-1", "POST", "/api/broker-grants/grant-of-%s/e2e" % TP, {"owner": ME}), CALLS[0])
 
 # ---- marked: the doors that would act as the test person --------------------------------------------------------------------
-C.add("a marked test person is refused", end_to_end_person.marked(ME, TP) is True)
+C.add("a marked test person is refused", test_people.e2e_marked(ME, TP) is True)
 ROWS["marked"] = []
-C.add("any other test person is not", end_to_end_person.marked(ME, TP) is False)
+C.add("any other test person is not", test_people.e2e_marked(ME, TP) is False)
 real_tx = S.tx
 S.tx = lambda who: (_ for _ in ()).throw(OSError("down"))
-C.add("unsure (a read that fails): refused", end_to_end_person.marked(ME, TP) is True)
+C.add("unsure (a read that fails): refused", test_people.e2e_marked(ME, TP) is True)
 S.tx = real_tx
 ROWS["marked"] = [(1,)]
-C.add("read as the owner, by the marker's source, writer and kind", end_to_end_person.MARKED.count("%s") == 4 and "by = %s::uuid" in end_to_end_person.MARKED)
+C.add("read as the owner, by the marker's source, writer and kind", test_people.MARKED.count("%s") == 4 and "by = %s::uuid" in test_people.MARKED)
 
 # ---- the end -----------------------------------------------------------------------------------------------------------------
 del CALLS[:]

@@ -52,7 +52,7 @@ END$$;
 -- The rights core_account_rights gave: the link it wrote, by its number (link.seq). A link somebody gave by hand is not in it, not even one
 -- given again after this one ended, as that has a number of its own. No login reads it.
 CREATE TABLE core_declared_right (
-  node   uuid NOT NULL,                   -- no key to node: the erase takes a deleted record's rows out itself (records/erase.sql)
+  node   uuid NOT NULL,                   -- no key to node: the erase takes a deleted record's rows out itself (erase/erase.sql)
   holder uuid NOT NULL,
   kind   smallint NOT NULL,
   link   bigint NOT NULL,
@@ -84,52 +84,21 @@ BEGIN
   INSERT INTO public.core_declared_node VALUES (n) ON CONFLICT DO NOTHING;
 END$$;
 
--- x is a member of the operator's group, or once was, at any depth, as the change record tells it: what an operator made stays an operator's
--- when the member leaves.
-CREATE FUNCTION core_operator_was(x uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  IF public.core_operator_member(x) THEN RETURN true; END IF;
-  RETURN EXISTS (WITH RECURSIVE m(node) AS (
-      SELECT public.core_operator_group()
-      UNION
-      SELECT s.node FROM m JOIN public.fact d ON d.node = m.node AND d.source = 'core' AND d.body->>'op' = 'link.add'
-                                AND d.body->>'kind' = '1' AND d.body->>'side' = 'dst'
-        JOIN public.fact s ON s.tx = d.tx AND s.source = 'core' AND s.body->>'op' = 'link.add' AND s.body->>'side' = 'src'
-                          AND s.body->>'lid' = d.body->>'lid')                       -- the two halves of one member link carry one number
-    SELECT 1 FROM m WHERE m.node = x);
-END$$;
+-- Whether a declaration made the person's node n: its mark says so (core_declared_node). A node with no mark was not made by one.
+CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.core_declared_node d WHERE d.node = n) $$;
 
--- Whether a declaration made the person's node n: its mark says so. A node with no mark, from before there were marks, is told by the write
--- that made it: sign-in wrote the node and what its entry names in one transaction, as the person, so the change record of that transaction
--- holds a right on it for a group that an operator made, or its filing in a collection that an operator made. A node the person made at the
--- same key has neither.
-CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM public.core_declared_node d WHERE d.node = n) THEN RETURN true; END IF;
-  RETURN EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
-     JOIN public.fact h ON h.tx = m.tx AND h.node = n AND h.by = person AND h.source = 'core' AND h.body->>'op' = 'link.add'
-          AND ((h.body->>'side' = 'dst' AND h.body->>'kind' IN ('2', '3')) OR (h.body->>'side' = 'src' AND h.body->>'kind' = '5'))
-     JOIN public.fact o ON o.tx = m.tx AND o.node <> n AND o.source = 'core' AND o.body->>'op' = 'link.add' AND o.body->>'lid' = h.body->>'lid'
-     JOIN public.core_creator c ON c.node = o.node
-    WHERE m.by = person AND c.holder <> person AND public.core_operator_was(c.holder));
-END$$;
-
--- Whether holder once had a right of kind k on n that was taken away, as the change record tells it: the two halves of an end carry one number.
--- With the rows read (access/rights-now.sql), one row of the last removal.
+-- Whether holder once had a right of kind k on n that was taken away: its row of rights in force (access/right-ends.sql). Only member, see,
+-- change and owner rights end that way; any other kind answers no.
 CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF k IN (1, 2, 3, 6) AND public.core_rights_read_rows() THEN
-    RETURN EXISTS (SELECT 1 FROM public.right_end r WHERE r.holder = p_holder AND r.node = n AND r.kind = k AND r.removed_at IS NOT NULL);
-  END IF;
-  RETURN EXISTS (SELECT 1 FROM public.fact d JOIN public.fact u ON u.tx = d.tx AND u.node = p_holder AND u.source = 'core'
-                         AND u.body->>'lid' = d.body->>'lid' AND u.body->>'side' = 'src'
-                  WHERE d.node = n AND d.body->>'kind' = k::text AND d.source = 'core' AND d.body->>'op' = 'link.remove' AND d.body->>'side' = 'dst');
+  RETURN EXISTS (SELECT 1 FROM public.right_end r WHERE r.holder = p_holder AND r.node = n AND r.kind = k AND r.removed_at IS NOT NULL);
 END$$;
 
 -- For one person, as that person: each declared right that is missing on a node a declaration made for them is added. A right that was there and
 -- was ended is not given again, whoever gave it and whoever ended it, and a node the person made at a declared key is left as it is. One this
 -- function gave that the entry no longer declares stays, and is counted in a notice. A right somebody gave by hand stays, declared or not. A
--- right names its group by the operator's key or by id. -> how many rights were added
+-- right names its Group by id; one named otherwise is not given. -> how many rights were added
 CREATE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
@@ -151,14 +120,8 @@ BEGIN
     declared := '{}'; whole := true;
     FOR r IN SELECT x FROM jsonb_array_elements(e->'rights') x LOOP
       k := CASE r->>'kind' WHEN 'see' THEN 2 WHEN 'change' THEN 3 END;
-      IF k IS NULL OR jsonb_typeof(r->'group') IS DISTINCT FROM 'string' THEN whole := false; CONTINUE; END IF;
-      IF r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-        holder := (r->>'group')::uuid;                            -- the Group's id, as a landed declaration names it
-      ELSE
-        PERFORM set_config('core.caller', op::text, true);
-        holder := public.core_key_id(r->>'group');                -- in an older brain: the operator's node at that key
-        PERFORM set_config('core.caller', person::text, true);
-      END IF;
+      IF k IS NULL OR NOT pg_input_is_valid(r->>'group', 'uuid') THEN whole := false; CONTINUE; END IF;
+      holder := (r->>'group')::uuid;
       declared := declared || (holder || ' ' || k);
       CONTINUE WHEN EXISTS (SELECT 1 FROM public.link l WHERE l.src = holder AND l.dst = n AND l.kind = k AND (l.until IS NULL OR l.until > now()));
       CONTINUE WHEN public.core_right_ended(holder, n, k);
@@ -167,7 +130,7 @@ BEGIN
         INSERT INTO public.core_declared_right VALUES (n, holder, k, s)
           ON CONFLICT ON CONSTRAINT core_declared_right_pkey DO UPDATE SET link = excluded.link;
         changed := changed + 1;
-      EXCEPTION WHEN OTHERS THEN NULL;                             -- refused (the rules, a Group not seeded): left as it is
+      EXCEPTION WHEN insufficient_privilege OR check_violation OR foreign_key_violation THEN NULL;   -- refused (the rules, a Group not seeded): left as it is
       END;
     END LOOP;
     CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full is not counted
@@ -231,7 +194,7 @@ END$$;
 
 CREATE FUNCTION core_account_in(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); was text := current_setting('core.caller', true); why text; n uuid;
+DECLARE me uuid := public.core_caller(); was text := current_setting('core.caller', true); why text; n uuid; opened boolean;
 BEGIN
   IF me IS NULL OR public.core_caller_ended() OR public.core_bounded_until() IS NOT NULL
      OR NOT (me = person OR public.core_is_operator(me)) THEN
@@ -244,15 +207,16 @@ BEGIN
     RETURN 'there';
   END IF;
   BEGIN
-    INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
+    opened := public.core_sweep_begin();
     PERFORM set_config('core.caller', person::text, true);         -- the Person's link (link.by), as at sign-in
-    PERFORM set_config('core.sweep', '1', true);                   -- link_rights: the check above stands for "change on the collection"
     INSERT INTO public.link (src, dst, kind) VALUES (n, target, 5);
-    PERFORM set_config('core.sweep', '', true);
     PERFORM set_config('core.caller', coalesce(was, ''), true);
-    DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
-  EXCEPTION WHEN OTHERS THEN                                       -- the depth trigger, a check of its kind, ...: nothing written, the mark undone with it
-    RETURN 'refused: ' || left(SQLERRM, 200);
+    PERFORM public.core_sweep_end(opened);
+  EXCEPTION WHEN insufficient_privilege OR check_violation OR foreign_key_violation OR unique_violation OR raise_exception THEN
+                                                                   -- a refusal (the depth trigger, a check of its kind, ...): nothing written,
+                                                                   -- the mark undone with it. A lock timeout or a deadlock is raised
+    RETURN 'refused: ' || CASE SQLSTATE WHEN '42501' THEN 'not allowed by the rights or the rules' WHEN '23514' THEN 'against a law of links'
+                                         ELSE 'not allowed' END;        -- the reason, never the message: it names ids
   END;
   RETURN 'filed';
 END$$;

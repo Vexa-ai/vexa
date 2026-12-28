@@ -1,4 +1,4 @@
-"""The five schema checks (pkg/schema/checks.py), the ceilings beside the packages (ceilings.py), and that both are a signal only:
+"""The five schema checks (pkg/moves/checks.py), the ceilings beside the packages (ceilings.py), and that both are a signal only:
 no compiled record changes, no brain is asked, nothing is refused.
 
     python3 installer/pkg/tests/schema_checks_test.py
@@ -11,11 +11,11 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES                                       # noqa: E402
-from pkg import schema                                                   # noqa: E402
-from pkg.compiler import compile_package                                 # noqa: E402
-from pkg.disk import from_disk                                           # noqa: E402
-from pkg.schema.checks import CHECKS, findings                           # noqa: E402
-from pkg.schema.ceilings import lowered                                  # noqa: E402
+from pkg import moves                                                   # noqa: E402
+from pkg.release import compile_package                                 # noqa: E402
+from pkg.read import from_disk                                           # noqa: E402
+from pkg.moves.checks import CHECKS, findings                           # noqa: E402
+from pkg.moves.ceilings import lowered                                  # noqa: E402
 from pkg.send import Change                                              # noqa: E402
 
 SOURCE = '''"""Sample: a book, who lent it, and the loan."""
@@ -74,7 +74,7 @@ def compiled(**said):
 
 def found(check, **said):
     files_of, parts = compiled(**said)
-    return findings(files_of, "sample", schema.bodies_of(parts))[check]
+    return findings(files_of, "sample", moves.bodies_of(parts))[check]
 
 
 class Text(unittest.TestCase):
@@ -124,7 +124,7 @@ class Loan(Node):''' % said)
         text = text.replace('{"kind": "Loan"}', '{"kind": "Loan", "stage": "asked"}').encode()
         files_of = lambda name: {"package.py": text} if name == "sample" else disk(name)
         parts = compile_package(files_of, "sample")
-        return parts, findings(files_of, "sample", schema.bodies_of(parts))
+        return parts, findings(files_of, "sample", moves.bodies_of(parts))
 
     def test_its_text_gives_its_reason(self):
         plain, before = self.compiled("")
@@ -190,12 +190,12 @@ class LendAtTheDesk(Tool):
 package = Package("Desk", "1.0.0", uses={"Base": "^1.0", "Sample": "^1.0"})
 '''
         files_of = lambda name: {"sample": {"package.py": text}, "desk": {"package.py": lib}}.get(name) or disk(name)
-        bodies = schema.bodies_of(compile_package(files_of, "desk"))
+        bodies = moves.bodies_of(compile_package(files_of, "desk"))
         self.assertEqual(findings(files_of, "desk", bodies)["needs"], ["tool lend_at_the_desk makes Loan without book"])
 
     def test_a_link_from_an_input_that_may_be_left_out(self):
         files_of, parts = compiled(loanmeta='requires = ["book"]', meta='stands_alone = "a book"', swap=LINKED)
-        bodies = schema.bodies_of(parts)
+        bodies = moves.bodies_of(parts)
         tool = next(b for b in bodies if b["kind"] == "Tool")
         tool["input_schema"]["required"] = []
         self.assertEqual(findings(files_of, "sample", bodies)["needs"], ["tool lend makes Loan without book"])
@@ -229,7 +229,7 @@ class NothingElseChanges(unittest.TestCase):
     def test_the_checks_leave_the_records_as_they_are(self):
         files_of, parts = compiled(**self.SAID)
         before = dict(parts)
-        schema.signal(files_of, "sample", schema.bodies_of(parts), {})
+        moves.signal(files_of, "sample", moves.bodies_of(parts), {})
         self.assertEqual(parts, before)
         self.assertEqual(compile_package(files_of, "sample"), before)
 
@@ -237,19 +237,19 @@ class NothingElseChanges(unittest.TestCase):
 class Signal(unittest.TestCase):
     def test_above_the_ceiling_names_what_is_new(self):
         files_of, parts = compiled(book="story = Field(max=900)\n    tale = Field(max=900)")
-        bodies = schema.bodies_of(parts)
+        bodies = moves.bodies_of(parts)
         held = {"sample": {"text": ["Book.story"], "needs": ["Book"]}}
-        field = schema.signal(files_of, "sample", bodies, held)
+        field = moves.signal(files_of, "sample", bodies, held)
         self.assertEqual(field["above"], {"text": ["Book.tale"]})
-        self.assertIn("above the ceiling: text Book.tale", schema.said("sample", field))
+        self.assertIn("above the ceiling: text Book.tale", moves.said("sample", field))
         held["sample"]["text"].append("Book.gone")                       # as many as allowed: within
-        self.assertEqual(schema.signal(files_of, "sample", bodies, held)["above"], {})
+        self.assertEqual(moves.signal(files_of, "sample", bodies, held)["above"], {})
 
     def test_no_file_no_ceiling_and_a_new_package_starts_at_none(self):
         files_of, parts = compiled()
-        bodies = schema.bodies_of(parts)
-        self.assertNotIn("above", schema.signal(files_of, "sample", bodies, None))
-        self.assertEqual(schema.signal(files_of, "sample", bodies, {})["above"], {"needs": ["Book"]})
+        bodies = moves.bodies_of(parts)
+        self.assertNotIn("above", moves.signal(files_of, "sample", bodies, None))
+        self.assertEqual(moves.signal(files_of, "sample", bodies, {})["above"], {"needs": ["Book"]})
 
     def test_a_ceiling_only_falls(self):
         now = {"sample": {"text": ["a", "c"]}, "new": {"text": ["d"]}}
@@ -261,15 +261,15 @@ class Signal(unittest.TestCase):
             with tempfile.TemporaryDirectory() as root:
                 with open(os.path.join(root, "schema-ceilings.json"), "w", errors="surrogateescape") as f:
                     f.write(text)
-                held = schema.ceilings_of([root])
-                self.assertIn("cannot be read", schema.said("sample", schema.signal(files_of, "sample", schema.bodies_of(parts), held)))
+                held = moves.ceilings_of([root])
+                self.assertIn("cannot be read", moves.said("sample", moves.signal(files_of, "sample", moves.bodies_of(parts), held)))
                 with self.assertRaises(SystemExit):
-                    schema.every([root], ceilings=True)
+                    moves.every([root], ceilings=True)
 
     def test_a_check_that_fails_stops_nothing(self):
-        field = schema.signal(lambda name: None, "sample", [], {})
+        field = moves.signal(lambda name: None, "sample", [], {})
         self.assertIn("error", field)
-        self.assertIn("not checked", schema.said("sample", field))
+        self.assertIn("not checked", moves.said("sample", field))
 
     def test_an_install_says_one_line_where_the_folder_keeps_ceilings(self):
         with tempfile.TemporaryDirectory() as root:
@@ -277,11 +277,11 @@ class Signal(unittest.TestCase):
             with open(os.path.join(root, "sample", "package.py"), "w") as f:
                 f.write(source(book="story = Field(max=900)"))
             parts = compile_package(from_disk(PACKAGES, root), "sample")
-            change = Change("Sample", "1.0.0", tuple({"key": "", "body": body} for body in schema.bodies_of(parts)))
-            self.assertEqual(list(schema.of_changes([change], [PACKAGES, root])), [])
+            change = Change("Sample", "1.0.0", tuple({"key": "", "body": body} for body in moves.bodies_of(parts)))
+            self.assertEqual(list(moves.of_changes([change], [PACKAGES, root])), [])
             with open(os.path.join(root, "schema-ceilings.json"), "w") as f:
                 json.dump({"sample": {"needs": ["Book"]}}, f)
-            self.assertEqual(list(schema.of_changes([change], [PACKAGES, root])),
+            self.assertEqual(list(moves.of_changes([change], [PACKAGES, root])),
                              ["schema sample: text 1 · link 0 · needs 1 · next 0 · words 0 · above the ceiling: text Book.story"])
 
 

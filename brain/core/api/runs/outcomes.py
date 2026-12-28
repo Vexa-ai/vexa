@@ -32,17 +32,17 @@ STALE = "conflict: the target's revision changed between the step's read and its
 def stale(f):
     """A write refused because the node it edits has a newer revision than the step read (409 stale_revision)."""
     return getattr(f, "status", None) == 409 and (getattr(f, "extra", None) or {}).get("reason") == "stale_revision"
+RIGHTS_WORD = "account refused"   # what again() queues once more: the word of "account target:"
 REASONS = (("not installed:", "not installed"),   # first, before any word its text has
            # why load() leaves one out; a checker's text may say "grant", so these come before it
            ("contract refused:", "contract refused"), ("not the operator's:", "not the operator's"),
-           ("account target:", "account refused"), ("hop writer:", "hop refused"),   # before "grant", which their texts may hold
+           ("account target:", RIGHTS_WORD), ("hop writer:", "hop refused"),   # before "grant", which their texts may hold
            ("grant was revoked or expired", "grant ended"), ("grant expired", "grant ended"), ("grant", "no grant"),
            ("loop:", "loop"), ("cap:", "cap"), ("limits:", "limits"), ("changed after", "changed after queued"), ("schedule has no trigger", "schedule reads the trigger"),
            ("broker:", None), ("agent:", "agent refused"), ("the core refused", "core refused"), ("internal error", "internal"), ("mapping", "mapping refused"),
            ("may not see", "no rights"), ("may not change", "no rights"), ("drift", "drift"), ("self-held", "identity not self-held"),
            ("only run_as", "not handed over"), ("in a collection", "not handed over"), ("copy", "copy refused"),
            ("conflict:", "conflict"))
-RIGHTS_WORD = REASONS[3][1]   # what again() queues once more: the word of "account target:"
 
 
 def reason_word(text, state):

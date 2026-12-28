@@ -5,8 +5,8 @@ import json
 from core.api.language import check
 from core.api.language import clock
 from core.api.language import forms
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import values
 from core.api.runs import state
 

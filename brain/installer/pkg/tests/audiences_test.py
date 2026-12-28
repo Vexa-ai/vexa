@@ -4,9 +4,9 @@ is a core Group, and a person is in it by the core's member link; the Members en
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES
-from pkg.disk import from_disk
-from pkg.compiler import compile_package
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
 
 fails = []
 def check(name, ok, why=""):

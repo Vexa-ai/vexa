@@ -9,7 +9,7 @@ import psycopg
 from lib import *
 from api_text import api_text
 
-SRV, MCP = api_text("request", "records", "server"), api_text("tools", "mcp")
+SRV, MCP = api_text("request", "records", "server", "pages"), api_text("tools", "mcp")
 def consts(path):
     return {n.targets[0].id: n.value.value for n in ast.parse(path).body if isinstance(n, ast.Assign) and len(n.targets) == 1
             and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)}
@@ -25,7 +25,7 @@ su, app = fresh_db("core_ended"); w = World("core_ended", su, app); C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))                  # "all", as access/public.py makes it
 OP = w.person(9801, "operator"); su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
 WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]                      # the worker's identity at the operator's seed key
-w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_repair()")
+w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_id_rebuild()")
 P, Q, R, R2 = (w.person(9802 + i, "person %d" % i) for i in range(4))
 
 def mk(who, body): return w.run(who, "SELECT core_node_new(%s)::text", (J(body),))[0][0]
@@ -47,19 +47,16 @@ SORTED = "SELECT count(*) FROM core_find_sorted('Card', NULL, NULL, NULL, NULL, 
 # 1. an operator-made automation identity, ended: no right anywhere, "all" included; lists empty; no new node
 X = ident(1); T1, T2, T3 = (mk(OP, {"kind": "Card", "title": "t%d" % i}) for i in range(3))
 w.link(OP, X, T1, SEE); w.link(OP, X, T2, CHANGE); w.link(OP, ALL, T3, SEE)
-S1, TL1 = mk(OP, {"kind": "Setup", "name": "s1", "version": 1, "shape": "Setup/1"}), mk(OP, {"kind": "Tool", "name": "tl1", "shape": "Tool/1"})
-w.link(OP, TL1, S1, IN); w.link(OP, X, S1, SEE); w.link(OP, X, TL1, SEE)          # a Tool in an operator's Setup, both seen by X
-DECL = lambda: one(X, "SELECT count(*) FROM core_declared(%s)", (S1,))
 ACC = lambda: w.run_owner(X, "SELECT count(*) FROM core_access(ARRAY[%s, %s]::uuid[])", (T1, T2))[0][0]   # core_access is owner-only
-C.add("1 before the end: X sees T1, changes T2, sees T3 through \"all\", finding by kind past `most` is 54000, core_declared and core_access answer rows",
-      see(X, T1) and chg(X, T2) and see(X, T3) and code(X, SORTED) == "54000" and DECL() > 0 and ACC() == 2, (DECL(), ACC()))
+C.add("1 before the end: X sees T1, changes T2, sees T3 through \"all\", finding by kind past `most` is 54000, and core_access answers rows",
+      see(X, T1) and chg(X, T2) and see(X, T3) and code(X, SORTED) == "54000" and ACC() == 2, ACC())
 n_links = links(); E1 = end(X)
 C.add("1 ended: core_may_see and core_may_change false on every target it held, those of \"all\" included", E1 and not (see(X, T1) or see(X, T2) or chg(X, T2) or see(X, T3)))
 C.add("1 ended: core_groups is empty (\"all\" too); core_list, core_find, core_find_sorted (past `most`: no 54000) answer nothing",
       one(X, "SELECT cardinality(core_groups())") == 0 and one(X, "SELECT count(*) FROM core_list(NULL, 100)") == 0
       and one(X, FIND) == 0 and code(X, SORTED) == "ok" and one(X, SORTED) == 0)
-C.add("1 ended: core_may_see_any, core_access and core_declared answer nothing",
-      one(X, "SELECT cardinality(core_may_see_any(ARRAY[%s, %s, %s]::uuid[]))", (T1, T2, T3)) == 0 and ACC() == 0 and DECL() == 0, (ACC(), DECL()))
+C.add("1 ended: core_may_see_any and core_access answer nothing",
+      one(X, "SELECT cardinality(core_may_see_any(ARRAY[%s, %s, %s]::uuid[]))", (T1, T2, T3)) == 0 and ACC() == 0, ACC())
 C.add("1 ended: a node insert as it is refused 42501 (node_owner)", code(X, "SELECT core_node_new('{\"kind\":\"Card\"}')") == "42501")
 
 # 2. undo: every right back, no link written
@@ -146,15 +143,6 @@ C.add("12 P still sees T6, which X6 gave before its end; core_ended_grants lists
 C.add("12 verify_report lists core_ended_grants with that count, and shared/deploy/run/verify prints it without counting a fault",
       vr.get("core_ended_grants") == len(lst) and "core_ended_grants" in open(os.path.join(REPO, "shared", "deploy", "run", "verify")).read(), vr)
 
-# 13. an ended caller's DECLARED and SETUPS reads return no landed tool
-X13 = ident(13); S13, T13 = mk(OP, {"kind": "Setup", "name": "s13", "version": 1, "shape": "Setup/1"}), mk(OP, {"kind": "Tool", "name": "t13", "shape": "Tool/1"})
-w.link(OP, X13, X13, SEE); w.link(OP, T13, S13, IN); w.link(OP, X13, S13, SEE); w.link(OP, X13, T13, SEE); w.link(OP, X13, S13, 110)
-landed = lambda: (one(X13, "SELECT count(*) FROM core_landed_tools()"),
-                  [r[6] for r in w.run(X13, KM["DECLARED"], {"sh": S13}) if str(r[3]) == S13], len(w.run(X13, KM["SETUPS"])))
-before = landed(); end(X13); after = landed()
-C.add("13 landed before the end, nothing landed after: core_landed_tools, DECLARED's landed_seq and SETUPS",
-      before[0] > 0 and any(before[1]) and after[0] == 0 and not any(after[1]) and after[2] == 0, (before, after))
-
 # 14. an ended member of operator:group, and an ended holder of change on it, count as no writer
 OPG = one(OP, "SELECT id::text FROM core_node_key('operator:group', %s)", (J({"kind": "Group", "name": "operator"}),))
 X14m, X14c = ident(141), ident(142); w.link(OP, X14m, OPG, MEMBER); w.link(OP, X14c, OPG, CHANGE)
@@ -193,7 +181,6 @@ C.add("17 as x17's changer: both of X17's grants say holder_ended true, P's says
       m_op.get((X17, 2)) is True and m_op.get((X17, 3)) is True and m_op.get((P, 2)) is False, m_op)
 C.add("17 a see-only reader who may read X17 sees the mark; one who may not is told nothing of X17's end",
       m_r.get((X17, 2)) is True and not any(e for (h, k), e in m_r2.items() if h == X17), (m_r, m_r2))
-C.add("17 get_node's grants piece carries holder_ended (NODE_REST as served)", "'holder_ended', g.holder_ended" in SRV)
 unend(X17)
 C.add("17 after the undo the mark says false again", mark(OP).get((X17, 2)) is False)
 

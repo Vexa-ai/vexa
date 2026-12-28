@@ -12,9 +12,9 @@ from types import SimpleNamespace
 import unittest
 import urllib.error
 
-from core.api.runs.agent.live_notes import LiveHarness
-from core.api.runs.agent.model_door import ListenerRefused, ResearchError, signed
-from core.api.runs.agent.model_loop import model_loop
+from core.api.agent.live_notes import LiveHarness
+from core.api.agent.model_door import AgentRefused, ResearchError, signed
+from core.api.agent.model_loop import model_loop
 from core.tests.api.runs.agent.contract_examples import Contract
 
 CONTRACT = Contract("inference.v1")
@@ -78,7 +78,7 @@ class InferenceContractTest(unittest.TestCase):
             if value["http"] == 200:
                 self.assertEqual(ask(Broker(value), request), value["body"]["answer"])
             else:
-                with self.assertRaises((ListenerRefused, RuntimeError, urllib.error.HTTPError)):
+                with self.assertRaises((AgentRefused, RuntimeError, urllib.error.HTTPError)):
                     ask(Broker(value), request)
 
     def test_each_reason_is_an_error_whatever_the_call(self):
@@ -87,7 +87,7 @@ class InferenceContractTest(unittest.TestCase):
             request = next(e["value"] for e in CONTRACT.named("request") if e["value"]["call"] == call)
             for reason in reasons["refused_reason"]["enum"] + reasons["failed_reason"]["enum"]:
                 body = {"status": "refused", "reason": reason}
-                with self.subTest(call=call, reason=reason), self.assertRaises((ListenerRefused, ResearchError, RuntimeError)):
+                with self.subTest(call=call, reason=reason), self.assertRaises((AgentRefused, ResearchError, RuntimeError)):
                     ask(Broker({"http": 409, "body": body}), request)
 
     def test_each_stream_is_read(self):
@@ -97,7 +97,7 @@ class InferenceContractTest(unittest.TestCase):
             if value["last"]["status"] == "ok":
                 self.assertEqual(ask(Broker(value), request, drafts.append), value["last"]["answer"])
             else:
-                with self.assertRaises(ListenerRefused) as raised:
+                with self.assertRaises(AgentRefused) as raised:
                     ask(Broker(value), request, drafts.append)
                 self.assertEqual(raised.exception.args, (value["last"]["reason"],))
             self.assertEqual(drafts, [d["draft"] for d in value["drafts"]])
@@ -105,7 +105,7 @@ class InferenceContractTest(unittest.TestCase):
     def test_a_refused_stream_is_refused(self):
         request = next(e["value"] for e in CONTRACT.named("request") if e["value"]["args"].get("task") and "messages" in e["value"]["args"])
         for value in self.examples("stream", "refuse"):
-            with self.assertRaises((ValueError, ListenerRefused)):
+            with self.assertRaises((ValueError, AgentRefused)):
                 ask(Broker(value), request)
 
     def test_rounds_with_tools(self):

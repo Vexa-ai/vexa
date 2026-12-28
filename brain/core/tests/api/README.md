@@ -22,9 +22,9 @@ python3 core/tests/api/records/test_apply.py   # one, with all it prints
 ```
 
 A service outside the API (the broker, the sign-in provider, the open web, the database) is asked through `core/api/ports.py`. A test
-puts one of `core/api/fakes.py` there with `ports.instead(...)`, so it opens no connection.
+puts one of `core/tests/doubles.py` there with `ports.instead(...)`, so it opens no connection.
 
 ## With a running API
 
-The tests that `run.py` names in `NEEDS_API` write to a running API and its database. `core/api/stand-up.sh` starts both
+The tests that `run.py` names in `NEEDS_API` write to a running API and its database. `core/tests/stand-up.sh` starts both
 ([how](../../api/README.md)); then run the test's file as above. Never point them at a database with records that matter: they write.

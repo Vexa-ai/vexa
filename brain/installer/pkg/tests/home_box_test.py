@@ -6,9 +6,9 @@ import json, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api"), os.path.dirname(os.path.abspath(__file__))]
 from where import PACKAGES  # noqa: E402
-from pkg import disk  # noqa: E402
-from pkg.compiler import compile_package  # noqa: E402
-from pkg.load import Refused  # noqa: E402
+from pkg.read import from_disk  # noqa: E402
+from pkg.release import compile_package  # noqa: E402
+from pkg.read import Refused  # noqa: E402
 from pkg.install.beside import check_beside  # noqa: E402
 from pkg.words import HOME_MAX, contributions_of  # noqa: E402
 
@@ -21,7 +21,7 @@ def check(what, ok, why=""):
     print("ok  " if ok else "FAIL", what, "" if ok else why)
 
 
-files_of = disk.from_disk(PACKAGES)
+files_of = from_disk(PACKAGES)
 VIEWS = "views/deals.py"
 BOX = '''    rank = 60
 '''

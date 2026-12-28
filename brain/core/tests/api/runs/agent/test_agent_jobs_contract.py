@@ -15,13 +15,13 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-from core.api.runs.agent.chat import Dialogue
-from core.api.runs.agent.live_notes import Listener
-from core.api.runs.agent.model_door import ListenerRefused, ResearchError
-from core.api.runs.agent_answers import selection
-from core.api.runs.agent.research import Research
-from core.api.runs.agent.start import SESSION_TOOLS
-from core.api.runs.agent.tasks import CloudTask
+from core.api.agent.chat import Dialogue
+from core.api.agent.live_notes import Listener
+from core.api.agent.model_door import AgentRefused, ResearchError
+from core.api.agent.answers import selection
+from core.api.agent.research import Research
+from core.api.agent.start import SESSION_TOOLS
+from core.api.agent.tasks import CloudTask
 from core.tests.api.runs.agent.contract_examples import Contract
 
 CONTRACT = Contract("agent-jobs.v1")
@@ -134,8 +134,8 @@ class AgentJobsContractTest(unittest.TestCase):
         takers = (lambda: listener.start_job(job, selection([PROFILE], job["by"], "meetings")),
                   lambda: Research(core, job["by"]).update(job), lambda: Dialogue(core, job["by"]).answer(job),
                   lambda: CloudTask(core, job["by"]).update(job, ACTION))
-        with patch("core.api.runs.agent.live_notes.signed", model), patch("core.api.runs.agent.research.signed", model), patch("core.api.runs.agent.chat.signed", model), \
-                patch("core.api.runs.agent.live_notes.threading.Thread", Inline), patch("core.api.runs.agent.live_notes.time.sleep", once), \
+        with patch("core.api.agent.live_notes.signed", model), patch("core.api.agent.research.signed", model), patch("core.api.agent.chat.signed", model), \
+                patch("core.api.agent.live_notes.threading.Thread", Inline), patch("core.api.agent.live_notes.time.sleep", once), \
                 patch.object(CloudTask, "execute", execute), patch.object(Dialogue, "brain_turn", turn or self.brain_turn):
             for take in takers:
                 try:
@@ -160,7 +160,7 @@ class AgentJobsContractTest(unittest.TestCase):
 
     def test_each_job_is_taken_and_finished(self):
         self.assertEqual({t: self.run_job(e["value"]) for t, e in JOBS.items()}, {
-            "a live notes job": ["claim_agent_job", "read_transcript", "job_beat", "job_beat", "finish_agent_job"],
+            "a live notes job": ["claim_agent_job", "read_transcript", "job_beat", "finish_agent_job"],   # a beat only when what it says changed
             "a web update a person asked for": ["claim_agent_job", "job_beat", "save_web_update", "finish_agent_job"],
             "a plain chat request": ["claim_chat_request", "reply_chat", "finish_chat_request"],
             "a chat request that may read the brain":
@@ -171,9 +171,9 @@ class AgentJobsContractTest(unittest.TestCase):
         def model(*identity, operation="messages", messages=None, **more):
             if messages is None:
                 return answers("ready")
-            raise (ResearchError if operation == "web_search" else ListenerRefused)("budget_exceeded")
+            raise (ResearchError if operation == "web_search" else AgentRefused)("budget_exceeded")
         def turn(*args):
-            raise ListenerRefused("budget_exceeded")
+            raise AgentRefused("budget_exceeded")
         for title, example in JOBS.items():
             with self.subTest(title):
                 self.assertTrue(self.run_job(example["value"], model, turn)[-1].startswith("fail_"))
@@ -201,7 +201,7 @@ class AgentJobsContractTest(unittest.TestCase):
         def loop(core, identity, params, prompt, check, consent, rpc, progress, activity, steps, proposal):
             return proposal(change)
         core.toolsession.open_in_session = lambda *a: None
-        with patch("core.api.runs.agent.chat.signed", broker), patch("core.api.runs.agent.chat.model_loop", loop):
+        with patch("core.api.agent.chat.signed", broker), patch("core.api.agent.chat.model_loop", loop):
             Dialogue(core, job["by"]).brain_turn(job, None, said.append)
         self.fits("activity", said[0])
         args = [job["body"]["thread"], job["body"]["binding"], change]

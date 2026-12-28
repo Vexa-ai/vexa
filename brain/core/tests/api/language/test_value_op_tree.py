@@ -1,4 +1,4 @@
-"""The op-tree value: {op, args} over the fixed op set of core/api/language/ops/shape.py.
+"""The op-tree value: {op, args} over the fixed op set of core/api/language/shape.py.
 Each op; nesting; the guard (always on: 64 nodes and 8 deep pass, 65 and 9 are refused by the checker and absent at run time); each
 existing value form giving the same result written as ops; automation.v1 and mapping.v1 (checker and schema); the copy scanners see a get."""
 
@@ -12,9 +12,9 @@ from core.api.language import check as language_check
 from core.api.language import convert
 from core.api.language import forms
 from core.api.language import mapping
-from core.api.language.ops import bounds
-from core.api.language.ops import core
-from core.api.language.ops import shape
+from core.api.language import op_size
+from core.api.language import ops as core
+from core.api.language import shape
 from core.api.language import values
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 import datetime, json, os, sys
@@ -100,7 +100,7 @@ check("9 deep is refused by the checker", refused(chain(9)))
 check("9 deep is absent at run time", V(chain(9)) == NO)
 nested65 = op("add", *([op("add", 1, 1)] * 21), 1, 1)     # 1 + 21 * 3 + 2 = 66 nodes over nested ops
 check("nodes are counted through nested ops", shape.too_big(nested65) is not None and refused(nested65))
-check("the guard takes no setting", not any(k.startswith("BRAIN_OP") for k in os.environ) and not hasattr(core, "GUARD") and bounds.NODES == 64 and bounds.DEPTH == 8)
+check("the guard takes no setting", not any(k.startswith("BRAIN_OP_") for k in os.environ) and not hasattr(core, "GUARD") and op_size.NODES == 64 and op_size.DEPTH == 8)
 check("a huge args list is refused, not walked", refused(op("add", *([1] * 100000))))
 
 # ---- the checker ----
@@ -185,7 +185,7 @@ t0 = time.time(); got = V(op("unique", list(range(10000)) * 1))
 check("unique of 10,000 distinct ints is one pass (was 11 s at 3,000)", got == (True, list(range(10000))) and time.time() - t0 < 0.5)
 check("unique keeps _same: 1 is 1.0, true is not 1, nested values compare by value", V(op("unique", [1, 1.0, True, [1], [1.0], [True], {"a": 1}, {"a": 1.0}, None, None, "1"])) == (True, [1, True, [1], [True], {"a": 1}, None, "1"]))
 check("unique past 10,000 items is absent", V(op("unique", [0] * 10001)) == NO)
-check("the value guard is fixed, not a setting", bounds.STR_TOP == 65536 and bounds.LIST_TOP == 10000)
+check("the value guard is fixed, not a setting", op_size.STR_TOP == 65536 and op_size.LIST_TOP == 10000)
 # keys: the checker refuses an op tree in a create's or a snapshot's own key; the worker evaluates one that got there anyway
 CB = dict(B, steps=[{"action": "create", "in": "@seed:x", "key": op("lower", "K"), "body": {"kind": "E"}}])
 check("a create's own key as an op tree is refused by the checker", language_check.check_automation(CB) is not None)

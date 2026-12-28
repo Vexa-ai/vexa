@@ -9,23 +9,23 @@ that of the person who made the group: their own sign-in (`signin`) will do. Any
 
 | Where | What |
 |---|---|
+| `corepath.py` | where the brain's folders are, from this file's own place: the core, its contracts, the packages and the broker's list. Every folder may use it |
+
+An install goes to the brain whole, in one request; a release too large for one goes in parts, in order, and a part never names a later one.
 | `sdk.py` | the words a package imports (`from pkg import Node, Field, Tool, …`) |
 | `read/` | a folder's text to what it declares: the files, the Package line, modules, StepTemplates, a Seeded's fields. Runs nothing |
 | `words/` | one file for each kind of word: what it may say, and the record it makes |
 | `release/` | a package to its release: every record it writes, who gets which right, and its digest |
 | `send/` | the sign-in, one request to the brain and its answer in words |
-| `schema/` | a signal: what a package's Types say twice, or hold as text where a link belongs; and the mover from a field to a link |
+| `moves/` | a signal: what a package's Types say twice, or hold as text where a link belongs; and the mover from a field to a link |
 | `install/` | from the names a person typed to the changes the brain is asked for |
 | `__main__.py` | `python3 -m pkg`: build, try, install, back, end and signin |
-| `corepath.py` | where the core, the contracts and the packages folder are |
-| `released_copy.py` | for `install/boundary.py`, where there is no git: `release.json` names every file of a released copy. `python3 -m pkg.released_copy <build>` writes it in an exported copy |
-| `outside_list.py` | `python3 -m pkg.outside_list`: the hashes in the broker's `connection_pins.v1.json`, compared with the packages; `--write` refreshes them, and never adds a call or a caller |
-| `unowned.json` | the names that packages refer to and no package declares, by package: the installer refuses any other, and the list only gets shorter |
-| `old_names.py` | the module names that tests, packages' own among them, still import |
-| `../doubles/` | stand-ins for the brain and the page reader, for the tests |
+| `install/released_copy.py` | for `install/boundary.py`, where there is no git: `release.json` names every file of a released copy. `python3 -m pkg.install.released_copy <build>` writes it in an exported copy |
+| `release/outside_list.py` | `python3 -m pkg.release.outside_list`: the hashes in the broker's `connection_pins.v1.json`, compared with the packages; `--write` refreshes them, and never adds a call or a caller |
+| `unowned.json` | the names that packages refer to and no package declares, by package, each with why: the installer refuses any other, and the list only gets shorter |
 
 Of these folders each uses only the ones above it, and from outside a folder only what its `__init__.py` names is used. The files beside
-them are for all. Tests look inside, and so do the names in `old_names.py`. `tests/doors_test.py` holds this.
+them are for all. Tests look inside. `tests/doors_test.py` holds this.
 
 ## An Entry's home: `view = {..., "home": [<block>, ...]}`
 
@@ -150,3 +150,7 @@ that is no whole number 1 to 200; a where that is not `==`/`!=` comparisons join
 A reader handed an `order`, `desc` or `lim` of another shape keeps no row.
 
 `pkg` at the repo root is a link here. Tests: `tests/`.
+
+# Where things lie
+
+`corepath.py`: where the core's files, its contracts, Vexa's content and the packages lie, from this file's own place. The outside list is pkg/release/outside_list.py, the released copy pkg/install/released_copy.py.

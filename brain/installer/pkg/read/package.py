@@ -116,10 +116,10 @@ def load(name, files, readers, templates=None, seeded=None):
         elif is_key_line(statement):
             continue
         elif is_list_line(statement):
-            name = assigned_name(statement)
-            if name in package.lists:
-                raise Refused("%s: %s declared twice" % (where, name))
-            package.lists[name] = read_list(statement.value, where)
+            list_name = assigned_name(statement)
+            if list_name in package.lists:
+                raise Refused("%s: %s declared twice" % (where, list_name))
+            package.lists[list_name] = read_list(statement.value, where)
         elif isinstance(statement, ast.ClassDef):
             if statement.name in seen:
                 raise Refused("%s: %s declared twice" % (where, statement.name))

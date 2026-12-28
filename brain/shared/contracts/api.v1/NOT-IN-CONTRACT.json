@@ -43,7 +43,7 @@
     ],
     "pins": {
      "H.shell": "1c58b28720e06694",
-     "records.settings.declared": "ccde51f2ad54ba41"
+     "records.settings.declared": "b531505b21929d00"
     }
    },
    "key": "http main exact /panel /app",
@@ -67,7 +67,7 @@
     ],
     "pins": {
      "H.shell": "1c58b28720e06694",
-     "records.settings.declared": "ccde51f2ad54ba41"
+     "records.settings.declared": "b531505b21929d00"
     }
    },
    "key": "http main prefix /panel/",
@@ -94,9 +94,9 @@
      "H.by_path": "daab1229b4713524",
      "H.root_answer": "099feda86b6815d3",
      "H.shell_map": "3dc237866cf9cd9b",
-     "records.settings.declared": "ccde51f2ad54ba41",
-     "server.web_paths.one_segment": "6cce7f11d2f62b0a",
-     "server.web_paths.web_target": "155f02f204fb950a"
+     "pages.web_paths.one_segment": "6cce7f11d2f62b0a",
+     "pages.web_paths.web_target": "155f02f204fb950a",
+     "records.settings.declared": "b531505b21929d00"
     }
    },
    "key": "http main else /",
@@ -120,7 +120,7 @@
     ],
     "pins": {
      "H.dev": "a8132502a9e810b0",
-     "server.dev_signin.DEV_SIGNIN": "6ebe46593d669b9b"
+     "signin.session.DEV_SIGNIN": "6ebe46593d669b9b"
     }
    },
    "key": "http main prefix /dev/",
@@ -214,8 +214,8 @@
     "pins": {
      "W.host": "ae82fb3942865124",
      "W.webdev": "19b4527559c370b5",
-     "records.settings.declared": "ccde51f2ad54ba41",
-     "server.web_paths.web_host": "2f0b3871a960f20b"
+     "pages.web_paths.web_host": "2f0b3871a960f20b",
+     "records.settings.declared": "b531505b21929d00"
     }
    },
    "key": "http second prefix /dev/",
@@ -242,9 +242,9 @@
      "W.web_api": "9cbd47f8fe72eb04",
      "W.web_caller": "81628e95089b2239",
      "W.web_token": "715efdeb99b67346",
-     "records.settings.declared": "ccde51f2ad54ba41",
-     "server.web_paths.web_host": "2f0b3871a960f20b",
-     "server.web_paths.web_route": "491ce728a40136fc"
+     "pages.web_paths.web_host": "2f0b3871a960f20b",
+     "pages.web_paths.web_route": "491ce728a40136fc",
+     "records.settings.declared": "b531505b21929d00"
     }
    },
    "key": "http second prefix /api/",
@@ -270,11 +270,11 @@
      "W.host": "ae82fb3942865124",
      "W.web_get": "dc8172ed14f39a01",
      "W.web_path": "293bac58f715ff8a",
-     "records.settings.declared": "ccde51f2ad54ba41",
-     "server.web_paths.host_bytes": "a4bf1db3d2ecfcd0",
-     "server.web_paths.host_target": "acf861a8cbc4c628",
-     "server.web_paths.web_host": "2f0b3871a960f20b",
-     "server.web_paths.web_target": "155f02f204fb950a"
+     "pages.web_paths.host_bytes": "a4bf1db3d2ecfcd0",
+     "pages.web_paths.host_target": "acf861a8cbc4c628",
+     "pages.web_paths.web_host": "2f0b3871a960f20b",
+     "pages.web_paths.web_target": "155f02f204fb950a",
+     "records.settings.declared": "b531505b21929d00"
     }
    },
    "key": "http second else /",

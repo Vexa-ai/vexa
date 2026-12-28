@@ -138,16 +138,14 @@ def names_in(packages, package):
             return list(package.lists[word])
         if "." in word:
             cls, attr = word.split(".", 1)
-            try:
-                found = packages.find(package, cls)
-            except Refused:
+            found = packages.seek(package, cls)
+            if found is None:
                 return None
             if found.what == "connection" and attr == "events" and found.spec.events:
                 return list(found.spec.events)
             return None
-        try:
-            found = packages.find(package, word)
-        except Refused:
+        found = packages.seek(package, word)
+        if found is None:
             return None
         if found.what == "Collection":
             return collection_ref(packages, found.package, found.name)

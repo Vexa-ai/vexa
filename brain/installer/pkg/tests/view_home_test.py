@@ -5,9 +5,9 @@ import json, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api"), os.path.dirname(os.path.abspath(__file__))]
 from where import FULL  # noqa: E402
-from pkg import disk
-from pkg.compiler import compile_package
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
 
 failed = 0
 
@@ -18,7 +18,7 @@ def check(what, ok, why=""):
     print("ok  " if ok else "FAIL", what, "" if ok else why)
 
 
-files_of = disk.from_disk(FULL)
+files_of = from_disk(FULL)
 
 
 def patched(pkg, anchor, home):
@@ -111,7 +111,7 @@ BAD = [
     ("lim a text", W(lim="5"), ["lim"]),
     ("title empty", W(title=" "), ["/view/home/0/title"]),
     ("where not predicate", [{"type": "rows", "kind": "Article", "where": {"name": "x"}}], ["(rows)", "where", "core refuses"]),
-    ("where outside record", [{"type": "cards", "kind": "Article", "where": {"all": [{"path": "by", "op": "eq", "value": "x"}]}}], ["where", "core refuses", "'by'"]),
+    ("where outside record", [{"type": "cards", "kind": "Article", "where": {"all": [{"path": "by", "op": "eq", "value": "x"}]}}], ["where", "core refuses", "path is not of its form"]),
     ("where bad op", [{"type": "cards", "kind": "Article", "where": {"all": [{"path": "record.name", "op": "like", "value": "x"}]}}], ["where", "core refuses"]),
     ("where too many", [{"type": "cards", "kind": "Article", "where": {"any": [{"path": "record.name", "op": "eq", "value": str(i)} for i in range(17)]}}], ["16"]),
     ("counts empty", [{"type": "head", "title": "x", "counts": []}], ["counts"]),

@@ -11,8 +11,8 @@ import re
 from where import INSTALLER
 from pkg import send
 from pkg.__main__ import KINDS
-from pkg.schema.records import Records
-from pkg.schema import to_field, to_link
+from pkg.moves.records import Records
+from pkg.moves import to_field, to_link
 from pkg.send.http import BESIDE_IT, PARTS, refused
 from pkg.send.say import NEXT
 

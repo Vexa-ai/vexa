@@ -46,6 +46,14 @@ def https_links(t):
     return (m.group(0).rstrip(".,;:)]") for m in URL_IN_TEXT.finditer(t))
 
 
+def path_plain(path):
+    """a link's path names no step up or aside: no "." or ".." segment, written out or as %2e, and no %2f or %5c that a far side
+    would read as a separator. Only such a path is held to a prefix its author named"""
+    low = path.split("?")[0].split("#")[0].lower()
+    if "%2e" in low or "%2f" in low or "%5c" in low or "\\" in low: return False
+    return not any(seg in (".", "..") for seg in low.split("/"))
+
+
 def first_link(x, links):
     """(link, word) of the first https link in the texts under x that one of links names (texts in order, links in a text by place,
     the first entry that names it), or None"""
@@ -53,6 +61,7 @@ def first_link(x, links):
         for u in https_links(t):
             host, _, rest = u[8:].partition("/")
             host = host.split(":")[0].lower(); path = "/" + rest
+            if not path_plain(path): continue
             for e in links or ():
                 if (host == e["host"] or (e.get("sub") is True and host.endswith("." + e["host"]))) and path.startswith(e["path"]) and len(path) > len(e["path"]): return u, e["word"]
     return None

@@ -21,8 +21,8 @@ C.add("1 no row names the erased person, in any uuid column", cols and naming(A)
 
 # ---- 2 and 3
 P, Q, R = person(w, 3, "P"), person(w, 4, "Q"), person(w, 5, "R")
-G, H = group(w, Q, "stays"), group(w, R, "other")
-w.link(Q, P, G, MEMBER); w.link(Q, P, G, CHANGE)
+G, H = group(w, P, "stays"), group(w, R, "other")
+w.link(P, Q, G, CHANGE)   # P made the group and lands at it (a lent change right lets nobody land: access/decision.sql); Q's change keeps it
 r = w.act(P, land, (G, setup(P, "Pack", ["Card"], ["deal"]))); C.add("2 the one who goes lands a package at a group", r == "done", r)
 r = w.act(R, land, (H, setup(R, "Pack", ["Card"], ["deal"]))); C.add("3 the same package at another group, landed by another", r == "done", r)
 held = [("Pack", "Kind", "Card"), ("Pack", "tool", "deal")]

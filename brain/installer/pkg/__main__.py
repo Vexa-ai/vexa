@@ -32,11 +32,13 @@ import time
 import traceback
 import uuid
 
-from pkg import install, read, schema, send
+from pkg import install, read, moves, send
+from pkg import core_body_max
 
 VERBS = ("build", "try", "install", "back", "end", "signin")
 KINDS = ("new", "changed", "gone", "gains", "loses")     # misfits are looked at first: how many of a kind is for a person to accept
 LOOKED_AT = ("not_only_these", "in_the_way")             # a write in one call that is refused so is looked at, and said in full
+SECONDS = 60                                             # for an install as a whole, from its first request to its last answer
 
 
 def main(args, brain=None):
@@ -54,88 +56,131 @@ def main(args, brain=None):
     looking = verb == "try"
     if looking:
         verb, names = names[0], names[1:]
-    brain = brain or send.HttpBrain(options.brain, options.token_file, at=options.at)
-    started, computing, took = time.monotonic(), time.process_time(), {}
-    with send.counting() as count, concurrent.futures.ThreadPoolExecutor(1) as pool:
-        unedited = None if looking else pool.submit(install.refuse_edited_installer)      # beside the reading; nothing is written before it has answered
+    brain = brain or send.HttpBrain(options.brain, options.token_file, at=options.at, seconds=SECONDS)
+    started, took, logged, written = time.monotonic(), {}, [], "nothing was written"
+    with send.counting() as count:
+
+        def ended(answer, how, code):
+            """One line for one install, also when a stop comes while it is written: how long each part took, and what was sent"""
+            if not logged:
+                logged.append(how)
+                took["all"] = time.monotonic() - started
+                send.log(send.home(), changes, answer, how, took, options.at)
+                requests, kb, rounds, (slowest, route) = send.asked(count)
+                send.tell("seconds: %s; %d requests, %d KB, %d rounds, slowest %s %.1f"
+                          % (", ".join("%s %.1f" % one for one in took.items()), requests, kb, rounds, route, slowest), file=sys.stderr)
+            return code
+
+        def timed(name, ask, *given):
+            begun = time.monotonic()
+            try:
+                return ask(brain, changes, *given)
+            finally:
+                took[name] = time.monotonic() - begun
+
+        def write_at_once(kinds):
+            """Written in one request when nothing but these kinds of change would happen: (answer, True), or (None, False) when the brain
+            says more would, or that something stands in the way, and a look is due"""
+            nonlocal written
+            written = send.UNKNOWN
+            try:
+                answer = timed("write", send.write_only, kinds)
+            except send.Refused as refused:
+                if options.only or refused.reason not in LOOKED_AT:
+                    raise
+                written = "nothing was written"
+                return None, False
+            written = "it was written"
+            ended(answer, "written" if answer.late or send.does_something(answer) else "looked", 0)
+            send.say(answer, changes, names_after(brain, answer, changes))
+            return answer, True
+
+        changes = []
+        try:
+            computing = time.process_time()
+            changes = read_changes(verb, names, brain, options, looking)
+            took["compile"] = time.process_time() - computing
+            took["read"] = max(0.0, time.monotonic() - started - took["compile"])   # compile is the time of every thread, so it may pass the clock
+            parts = under_the_cap(changes) if verb == "install" and not looking and not options.digest else [changes]
+            if len(parts) > 1:
+                return install_in_parts(parts, names, args, brain)
+            if options.only and not looking:
+                send.say_before(changes)
+            if not looking and not options.digest and not options.accept_misfits and write_at_once(options.only or KINDS)[1]:
+                return 0
+            answer = timed("look", send.look)
+            send.say(answer, changes, send.names_in(brain, answer, changes))
+            many = send.too_many_misfits(answer, options.accept_misfits)
+            if many:
+                send.tell("too many records would not fit; to go on: --accept-misfits " + ",".join(many))
+            if answer.in_the_way or many:
+                return ended(answer, "in the way", 1)
+            if looking:
+                send.tell("digest " + answer.digest)
+            if looking or not send.does_something(answer):
+                return ended(answer, "looked", 0)
+            written = send.UNKNOWN
+            timed("write", send.write, options.digest or answer.digest)
+            written = "it was written"
+            return ended(answer, "written", 0)
+        except send.Refused as refused:
+            ended(None, refused.reason, 1)
+            raise
+        except send.NoAnswer:
+            ended(None, "no answer", 1)
+            raise
+        except KeyboardInterrupt as stop:
+            ended(None, "interrupted", 1)
+            stop.written = written
+            raise
+
+
+def under_the_cap(changes):
+    """The changes in their order, givers first, cut where one request would pass what the brain takes in one"""
+    most, parts, size = core_body_max() * 0.9, [[]], 0
+    for change in changes:
+        one = len(json.dumps({"releases": [change.body()]}).encode())
+        if parts[-1] and size + one > most:
+            parts.append([])
+            size = 0
+        parts[-1].append(change)
+        size += one
+    return parts
+
+
+def install_in_parts(parts, names, args, brain):
+    """An install too large for one request goes as several, each a whole install of its own, givers first. What is in is said after
+    each; a stop leaves it in, and the same command goes on from there, since what is in has nothing to change."""
+    folder, done, began = {name.lower(): name for name in names}, [], time.monotonic()
+    rest = [arg for arg in args if arg not in names and arg != "install"]
+    for part in parts:
+        missing = [change.package for change in part if change.package.lower() not in folder]
+        if missing:
+            raise read.Refused("%s: name the folder as the package is named to install in parts" % ", ".join(missing))
+        send.tell("part %d of %d: %s" % (parts.index(part) + 1, len(parts), ", ".join(change.package for change in part)), file=sys.stderr)
+        code = main(["install", *[folder[change.package.lower()] for change in part], *rest], brain)
+        if code:
+            send.tell("in so far: %s; the same command goes on from there" % (", ".join(done) or "nothing"), file=sys.stderr)
+            return code
+        done += [change.package for change in part]
+        send.tell("in: %s" % ", ".join(done), file=sys.stderr)
+    send.tell("%d packages in %d parts, %.1f s" % (len(done), len(parts), time.monotonic() - began), file=sys.stderr)
+    return 0
+
+
+def read_changes(verb, names, brain, options, looking):
+    """The changes asked for. Whether the installer was edited is asked beside the reading, and said first, whatever else was found:
+    nothing is written before it has answered."""
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        unedited = None if looking else pool.submit(install.refuse_edited_installer)
         try:
             changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
         finally:
             if unedited:
-                unedited.result()                            # an edited installer is said first, whatever else it found
+                unedited.result()
     if verb == "install":
-        send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
-    took["compile"] = time.process_time() - computing
-    took["read"] = max(0.0, time.monotonic() - started - took["compile"])       # compile is the time of every thread, so it may pass the clock
-    requests, kb, rounds, (slowest, route) = send.asked(count)
-    asked = "%d requests, %d KB, %d rounds, slowest %s %.1f" % (requests, kb, rounds, route, slowest)
-
-    logged, written = [], "nothing was written"
-    at_once = not (looking or options.only or options.digest or options.accept_misfits)
-
-    def ended(answer, how, code):
-        if not logged:                                   # one line for one request, also when a stop comes while it is written
-            logged.append(how)
-            took["all"] = time.monotonic() - started
-            send.log(send.home(), changes, answer, how, took, options.at)
-            said = ["%s %.1f" % one + (" (%s)" % asked if one[0] == "read" else "") for one in took.items()]
-            send.tell("seconds: " + ", ".join(said), file=sys.stderr)   # of a stopped one too: which part was slow
-        return code
-
-    def timed(name, ask, *given):
-        begun = time.monotonic()
-        try:
-            return ask(brain, changes, *given)
-        finally:
-            took[name] = time.monotonic() - begun
-
-    try:
-        if options.only and not looking:
-            send.say_before(changes)
-            written = send.UNKNOWN
-            answer = timed("write", send.write_only, options.only)
-            written = "it was written"
-            ended(answer, "written", 0)
-            send.say(answer, changes, names_after(brain, answer, changes))
-            return 0
-        if at_once:
-            written = send.UNKNOWN
-            try:
-                answer = timed("write", send.write_only, KINDS)
-            except send.Refused as refused:
-                if refused.reason not in LOOKED_AT:
-                    raise
-                written = "nothing was written"
-            else:
-                written = "it was written"
-                ended(answer, "written" if answer.late or send.does_something(answer) else "looked", 0)
-                send.say(answer, changes, names_after(brain, answer, changes))
-                return 0
-        answer = timed("look", send.look)
-        send.say(answer, changes, send.names_in(brain, answer, changes))
-        many = send.too_many_misfits(answer, options.accept_misfits)
-        if many:
-            send.tell("too many records would not fit; to go on: --accept-misfits " + ",".join(many))
-        if answer.in_the_way or many:
-            return ended(answer, "in the way", 1)
-        if looking:
-            send.tell("digest " + answer.digest)
-        if looking or not send.does_something(answer):
-            return ended(answer, "looked", 0)
-        written = send.UNKNOWN
-        timed("write", send.write, options.digest or answer.digest)
-        written = "it was written"
-        return ended(answer, "written", 0)
-    except send.Refused as refused:
-        ended(None, refused.reason, 1)
-        raise
-    except send.NoAnswer:
-        ended(None, "no answer", 1)
-        raise
-    except KeyboardInterrupt as stop:
-        ended(None, "interrupted", 1)
-        stop.written = written
-        raise
+        send.tell(*moves.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
+    return changes
 
 
 def names_after(brain, answer, changes):

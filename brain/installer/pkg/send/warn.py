@@ -10,7 +10,7 @@ WRITE_RULE = "write.rule:"           # a declaration at such a key says who else
 ACCOUNT, NEW, RIGHT = "account.", "account.new:", "account.right:"      # what every person's account holds, and who has a right to it
 
 
-def warnings(changes, moves):
+def said_later(changes, moves):
     """`moves`: {(package, key): new | changed} of the records to speak of"""
     for change in changes:
         come = [(record["body"], moves[change.package, record["key"]]) for record in change.records if (change.package, record["key"]) in moves]
@@ -73,4 +73,8 @@ def holder(name):
     name = str(name)
     if name == "all":
         return "everyone"
-    return name[len("@seed:"):] if name.startswith("@seed:") else "the identity of " + name[len("@identity:"):] if name.startswith("@identity:") else name
+    if name.startswith("@seed:"):
+        return name[len("@seed:"):]
+    if name.startswith("@identity:"):
+        return "the identity of " + name[len("@identity:"):]
+    return name

@@ -2,7 +2,7 @@
 
 The worker runs automations, which are data, on threads of the API (worker.py). It runs no code from the brain: an automation is one trigger
 or a list of them, a `when`, and steps that are each one of a fixed list of actions, checked by core/api/language/check.py. An automation
-that copies sealed records (steps snapshot and put_copies) runs as an identity that holds itself, made by the worker (steps_sealed.py).
+that copies sealed records (steps snapshot and put_copies) runs as an identity that holds itself, made by the worker (step_kinds/sealed.py).
 
 Automations run only while the core setting worker_on is exactly true and the operator's Limits record is valid. Otherwise nothing starts,
 and what is queued waits. How a run comes about:
@@ -48,13 +48,12 @@ stop a chain:
 A step that acts for a person (request `as`) needs that person's Grant: written by the person at the key grant:<connection>:<run_as>,
 unexpired, its newest state active. Otherwise the step is refused and nothing is sent.
 
-Settings of the process: BRAIN_OPERATOR; WORKER_TICK (seconds, 2 when unset); BRAIN_RUNS_EVERYWHERE; BRAIN_BROKER_URL (unset: every request
+Settings of the process: BRAIN_OPERATOR; WORKER_TICK (seconds, 2 when unset); BRAIN_BROKER_URL (unset: every request
 is refused); BRAIN_BROKER_SIGNING_KEY (the path of the core's Ed25519 key for the broker) and BRAIN_BROKER_SIGNING_KEY_PQ (optional: its
 ML-DSA-65 key, which adds a second signature). The counters C are shown by /readyz through figures.seen()."""
 
 import datetime
 import hashlib
-import os
 import threading
 import time
 
@@ -97,19 +96,16 @@ def sha(t): return hashlib.sha256(t.encode()).hexdigest()
 CLAIM_S = 60.0
 LIM = 500            # events per stream read
 AGAIN = [0, int(time.time())]   # the generation of again(): this process's count and its start, so the keys of each pass are new
-NEXT_DECLARED = [0.0]   # when the upkeep next looks at the rights connections declare (grants.declared_pass)
+NEXT_DECLARED = [0.0]   # when the upkeep next looks at the rights connections declare (declared_accounts.declared_pass)
 NEXT_LIFE = [0.0]          # when the cascade next runs
 NEXT_RUNS = [0.0]          # when runs older than their term are next let go
 RUNS_END_S = 600.0   # and how long after a look that found few (tuning)
-LIFE_ON = [None]   # whether the schema has core_end_cascade(integer): probed once
 READS_PER_TICK = 10   # full stream reads in one turn before the triggers loop pauses; the next turn reads on
 WORK_S, WORK_ITEMS = 5.0, 200   # work(), the drain on the caller's own thread, claims until either is reached
 RUNNERS = 8   # threads that claim and run what is queued (tuning)
 POOL_KEEP = 3   # connections of the request pool the runners leave free, for the loops and the API's requests (tuning)
 PEEK_S = 5.0   # how often at most the queue's head is read by a dry claim, and only while the runners can take no more (tuning)
 HELD_MAX = 8   # how many claimed items may wait behind a runner that holds their order key (tuning)
-EVERYWHERE = os.environ.get("BRAIN_RUNS_EVERYWHERE") == "true"   # runs are claimed on every process of the API, not on the leading one alone
-LEASE_S, RENEW_S = 60, 20.0      # everywhere: a claim holds this long and is renewed this often, so a killed process's items are free again soon
 # What the core refused for now is tried again after each of these pauses (seconds): all of them while a run has not begun its steps, the
 # first BUSY_STEP for a read inside a step (tuning).
 BUSY_WAITS, BUSY_STEP = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0), 3
@@ -125,3 +121,4 @@ CALM_S = 0.3   # how long nothing may be running or being answered before the pr
 
 
 WAKE_GAP_S = 0.05   # the shortest time between two turns of a loop when names keep waking it (tuning)
+SCHED: dict = {"ms": None, "at": None, "running": False}   # the last pass

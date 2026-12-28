@@ -8,9 +8,9 @@ import time
 from core.api.request import context
 from core.api.request import errors
 
-# A transaction open longer than TX_MAX_S holds the stream back for every reader: it is read up to the oldest open one. Postgres 16 has
-# no transaction_timeout, so a watchdog cancels the running statement of any API transaction past the bound, every 0.1 s until
-# it ends: the next statement fails, the transaction rolls back, the caller gets 503. Gaps between statements are bounded by
+# A transaction open longer than TX_MAX_S holds the stream back for every reader: it is read up to the oldest open one. The bound runs
+# from the request's arrival and covers the wait for the pool, which the login's transaction_timeout does not see, so a watchdog cancels
+# the running statement of any API transaction past it, every 0.1 s until it ends: the next statement fails, the transaction rolls back, the caller gets 503. Gaps between statements are bounded by
 # core_app's idle_in_transaction_session_timeout, single statements by its statement_timeout.
 # Inside a request the bound runs from the request's arrival (route() sets AGENT.t0) and covers the wait for the pool too
 # (Slot); a request that waits on purpose (a stream's wait, a feed) gives each of its transactions the whole bound (long_lived()).

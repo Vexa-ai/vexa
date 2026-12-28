@@ -4,15 +4,15 @@
 --   kind 7, keeps      the target cannot be ended while the source is live: not by a person, not by the cascade.
 SET ROLE core_owner;
 
--- The queue that carries an end to what depends on it. `after` is a cursor the cascade does not use: NULL.
+-- The queue that carries an end to what depends on it. An entry goes when the cascade reads it.
 CREATE TABLE core_carry (
   node  uuid PRIMARY KEY,                       -- no key into node: core_erase_self drops an erased node's entry
-  at    timestamptz NOT NULL DEFAULT now(),
-  after uuid);
+  at    timestamptz NOT NULL DEFAULT now()
+);
 CREATE INDEX core_carry_at ON core_carry (at);
 -- Only the owner's functions read or write it: no grant, and the walls are on with no policy.
 ALTER TABLE core_carry ENABLE ROW LEVEL SECURITY;
- ALTER TABLE core_carry FORCE ROW LEVEL SECURITY;
+ALTER TABLE core_carry FORCE ROW LEVEL SECURITY;
 
 -- ---- An end reaches the nodes it owns
 CREATE FUNCTION end_due_link() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -26,8 +26,8 @@ BEGIN
   gone := EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = r.dst);
   IF TG_OP = 'DELETE' AND gone THEN PERFORM public.core_lost_rec(r.src, r.dst); END IF;   -- the fact the cascade reads as "lost"
   IF TG_OP = 'DELETE' OR gone                                 -- an owner link left, or one was added onto an owner that has ended,
-     OR EXISTS (SELECT 1 FROM public.node_end e, public.fact f                     -- or one was added from a node ended for
-                 WHERE f.id = e.fact AND e.node = r.src AND f.body->>'reason' = 'owner') THEN        -- reason owner: bringing its owner back brings it back
+     OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = r.src AND e.reason = 'owner') THEN   -- or one was added from a node ended
+                                                                -- for reason owner: bringing its owner back brings it back
     INSERT INTO public.core_carry (node) VALUES (r.src) ON CONFLICT (node) DO NOTHING;
   END IF;
   RETURN NULL;
@@ -57,7 +57,7 @@ CREATE TRIGGER node_end_back AFTER DELETE ON node_end REFERENCING OLD TABLE AS g
 CREATE FUNCTION core_lost_rec(n uuid, owner uuid) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r bigint;
 BEGIN
-  r := nextval('public.fact_id_seq');   -- the id is taken first: core_rec may insert into fact but not read it (records/history.sql)
+  r := nextval('public.fact_id_seq');   -- the id is taken first: core_rec may insert into fact but not read it (records/record-facts.sql)
   INSERT INTO public.fact (node, id, body, source) VALUES (n, r, jsonb_build_object('op', 'owner.lost', 'owner', owner), 'core');
   RETURN r;
 END$$;
@@ -72,18 +72,18 @@ END$$;
 -- Reads at most lim queued nodes and returns how many it read.
 --   a node whose owners have all ended, or whose owner links went with their owners, is ended: reason `owner`, because = the latest end
 --   a node ended for that reason that has a live owner again comes back
---   a kept node stays queued until its kind-7 link goes
---   a setup landed on "all" stays queued: only an operator ends one (packages/declarations.sql)
+--   a kept node, and a setup landed on "all" (only an operator ends one, packages/declarations.sql), leave the queue untouched
 CREATE FUNCTION core_end_cascade(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE d record; nall int; nended int; src_end bigint; seen int := 0; ef bigint; lost boolean;
 BEGIN
   IF public.core_worker() IS NULL OR public.core_caller() IS DISTINCT FROM public.core_worker() THEN
     RAISE EXCEPTION 'the cascade is run by the worker only' USING ERRCODE = '42501'; END IF;
   FOR d IN DELETE FROM public.core_carry q WHERE q.node IN
-             (SELECT c.node FROM public.core_carry c WHERE cardinality(public.core_restricted(c.node)) = 0   -- a held node is not taken
-                 AND public.b2_landed_all(c.node) IS NULL                  -- nor the setup "all"'s landing names: the operator's act
-               ORDER BY c.at LIMIT greatest(coalesce(lim, 1), 1) FOR UPDATE SKIP LOCKED) RETURNING q.node LOOP
+             (SELECT c.node FROM public.core_carry c ORDER BY c.at LIMIT greatest(coalesce(lim, 1), 1) FOR UPDATE SKIP LOCKED) RETURNING q.node LOOP
     seen := seen + 1;
+    -- a kept node leaves the queue: its kind-7 link going queues it again (end_due_link); so does the setup "all"'s landing names, which
+    -- only an operator ends
+    CONTINUE WHEN cardinality(public.core_keepers(d.node)) > 0 OR public.core_landed_all(d.node) IS NOT NULL;
     PERFORM 1 FROM public.node WHERE id = d.node FOR NO KEY UPDATE;          -- as core_unend: one writer of this node's end at a time
     SELECT e.fact INTO ef FROM public.node_end e WHERE e.node = d.node;
     IF FOUND THEN                                       -- ended: it comes back when it ended down its owner link and an owner of it is
@@ -97,11 +97,11 @@ BEGIN
     END IF;
     SELECT count(*), count(e.node), max(e.fact) INTO nall, nended, src_end
       FROM public.link l LEFT JOIN public.node_end e ON e.node = l.dst WHERE l.src = d.node AND l.kind = 6;
-    -- "lost": an owner.lost fact with no later kind-6 link record from this node and no later undo on it
-    lost := EXISTS (SELECT 1 FROM public.fact f WHERE f.node = d.node AND f.source = 'core' AND f.body->>'op' = 'owner.lost'
-                      AND NOT EXISTS (SELECT 1 FROM public.fact g WHERE g.node = d.node AND g.id > f.id AND g.source = 'core'
-                                        AND ((g.body->>'side' = 'src' AND g.body->>'kind' = '6' AND g.body->>'op' IN ('link.add', 'link.remove'))
-                                             OR g.body->>'op' = 'node.unend')));
+    -- "lost": the newest of its owner.lost, kind-6 link records from this node and undos is an owner.lost (read from the newest back)
+    lost := coalesce((SELECT f.body->>'op' = 'owner.lost' FROM public.fact f WHERE f.node = d.node AND f.source = 'core'
+                        AND (f.body->>'op' IN ('owner.lost', 'node.unend')
+                             OR (f.body->>'side' = 'src' AND f.body->>'kind' = '6' AND f.body->>'op' IN ('link.add', 'link.remove')))
+                      ORDER BY f.id DESC LIMIT 1), false);
     CONTINUE WHEN nended < nall OR (nall = 0 AND NOT lost);        -- a live owner left, or it never had one: it lives
     PERFORM public.core_end_do(d.node, 'owner', src_end);          -- its node_end insert queues its own dependents: the next batch
   END LOOP;
@@ -111,7 +111,7 @@ END$$;
 -- ---- A kept node is not ended
 -- The live sources that keep n: the source of a kind-7 link onto n that has no end. A landing does not keep: anyone who may see a
 -- setup may land it on a scope of their own, and would stop its creator from ending it.
-CREATE FUNCTION core_restricted(n uuid) RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+CREATE FUNCTION core_keepers(n uuid) RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(array_agg(DISTINCT l.src), '{}') FROM public.link l
    WHERE l.dst = n AND l.kind = 7 AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = l.src) $$;
 
@@ -121,10 +121,7 @@ DECLARE h uuid[];
 BEGIN
   IF NEW.node = '00000000-0000-0000-0000-000000000001' OR NEW.node = public.core_operator() THEN
     RAISE EXCEPTION 'node % cannot end: "all" and this brain''s operator stay live', NEW.node USING ERRCODE = '23514'; END IF;
-  IF coalesce(current_setting('core.cause', true), '') <> ''
-     AND EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = NEW.node AND c.holder = public.core_caller()) THEN
-    RETURN NEW; END IF;
-  h := public.core_restricted(NEW.node);
+  h := public.core_keepers(NEW.node);
   IF cardinality(h) > 0 THEN
     RAISE EXCEPTION 'node % is kept by a live source; the ones you may see: %; end those links first',
       NEW.node, coalesce(public.core_may_see_any(h), '{}') USING ERRCODE = '23514';

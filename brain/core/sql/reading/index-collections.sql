@@ -20,7 +20,7 @@ ALTER TABLE cgrant ENABLE ROW LEVEL SECURITY;
 -- contents, so a bulk load cannot fill the lock table. The first `in` into d also locks d's row, which every grant on d shares; once d has
 -- contents a grant sees them, so later filings into d run beside each other. The last content cannot go meanwhile: that needs 7005 alone.
 -- Lock order everywhere: 7005 first, then row locks. core_write_locks (access/guard.sql) takes them all at once, for writes with several.
--- "Does d hold any content" is written "m.dst BETWEEN d AND d", never "m.dst = d". Links of kind `in` pile up on few targets, so for an
+-- "Does d hold any content" is written "m.dst BETWEEN d AND d" (in closure "c.anc BETWEEN d AND d"), never "m.dst = d". Links of kind `in` pile up on few targets, so for an
 -- equality the planner expects a large share of the table to match and scans it, reading everything for a target with no content. A
 -- range has no such estimate, and the index answers both cases in one probe.
 CREATE FUNCTION cgrant_keep() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -30,7 +30,7 @@ BEGIN
   IF r.kind = 5 THEN
     PERFORM public.core_filing_lock(r.src, TG_OP = 'INSERT');
     -- closure, not link: the other rows of this very statement are in link already, and have not passed here yet
-    IF TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = r.dst AND c.kind = 5) THEN RETURN NULL; END IF;
+    IF TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc BETWEEN r.dst AND r.dst AND c.kind = 5) THEN RETURN NULL; END IF;
   ELSIF EXISTS (SELECT 1 FROM public.link m WHERE m.dst BETWEEN r.dst AND r.dst AND m.kind = 5) THEN PERFORM pg_advisory_xact_lock_shared(7005);
   END IF;
   -- The checks below are new statements, so they read what the other committed. A grant's removal takes the same strength as the lock on the
@@ -58,26 +58,22 @@ CREATE TRIGGER link_cgrant_i AFTER INSERT ON link FOR EACH ROW WHEN (NEW.kind IN
 CREATE TRIGGER link_cgrant_d AFTER DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (2, 3, 5)) EXECUTE FUNCTION cgrant_keep();
 
 -- ---- Upkeep
--- What cgrant must be, the difference, the count, the repair. For the owner. Never TRUNCATE: reads need it.
-CREATE FUNCTION core_cgrant_rebuilt() RETURNS TABLE (src uuid, kind smallint, dst uuid) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT a.src, a.kind, a.dst FROM public.link a WHERE a.kind BETWEEN 2 AND 3 AND EXISTS (SELECT 1 FROM public.link m WHERE m.dst = a.dst AND m.kind = 5)
+-- What cgrant must be, the count of rows that differ, and the rebuild. For the owner. Never TRUNCATE: reads need it.
+CREATE FUNCTION core_cgrant_from_links() RETURNS TABLE (src uuid, kind smallint, dst uuid) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT a.src, a.kind, a.dst FROM public.link a WHERE a.kind BETWEEN 2 AND 3 AND EXISTS (SELECT 1 FROM public.link m WHERE m.dst BETWEEN a.dst AND a.dst AND m.kind = 5)   -- BETWEEN: one probe a grant, as above
 $$;
 
-CREATE FUNCTION core_cgrant_diff() RETURNS TABLE (src uuid, kind smallint, dst uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(c.src, r.src), coalesce(c.kind, r.kind), coalesce(c.dst, r.dst), CASE WHEN c.src IS NULL THEN 'missing' ELSE 'extra' END
-  FROM public.cgrant c FULL JOIN public.core_cgrant_rebuilt() r ON c.src = r.src AND c.kind = r.kind AND c.dst = r.dst
-  WHERE c.src IS NULL OR r.src IS NULL
+-- How many rows differ from what the links make.
+CREATE FUNCTION core_cgrant_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.cgrant c FULL JOIN public.core_cgrant_from_links() r ON c.src = r.src AND c.kind = r.kind AND c.dst = r.dst
+   WHERE c.src IS NULL OR r.src IS NULL
 $$;
 
-CREATE FUNCTION core_cgrant_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT count(*) FROM public.core_cgrant_diff() $$;
-
--- The repair holds SHARE on cgrant: grant and `in` writes wait for it (they write cgrant), reads do not. Returns rows changed.
-CREATE FUNCTION core_cgrant_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+-- Only core_made_rebuild runs it, with the door shut (operating/made.sql): no lock of its own. -> how many rows differed
+CREATE FUNCTION core_cgrant_rebuild() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE a bigint; b bigint;
 BEGIN
-  LOCK TABLE public.cgrant IN SHARE MODE;
-  DROP TABLE IF EXISTS pg_temp.core_cgrant_rb;
-  CREATE TEMP TABLE core_cgrant_rb ON COMMIT DROP AS SELECT * FROM public.core_cgrant_rebuilt();
+  CREATE TEMP TABLE core_cgrant_rb ON COMMIT DROP AS SELECT * FROM public.core_cgrant_from_links();
   DELETE FROM public.cgrant c WHERE NOT EXISTS (SELECT 1 FROM pg_temp.core_cgrant_rb r WHERE r.src = c.src AND r.kind = c.kind AND r.dst = c.dst);
   GET DIAGNOSTICS a = ROW_COUNT;
   INSERT INTO public.cgrant SELECT * FROM pg_temp.core_cgrant_rb ON CONFLICT DO NOTHING;

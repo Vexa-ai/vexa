@@ -80,7 +80,7 @@ check(not link.live(cfg, dict(s, p=op), op), "nobody signs in as the install roo
 class H:
     command, sent = "GET", []
     def send(s, st, body=None, raw=None, ctype=None, headers=None): s.sent.append((st, dict(headers or [])))
-used0, link.used = link.used, lambda person, t: False
+used0, link.used = link.used, lambda t: False
 h = H(); link.redeem(cfg, h, q); h2 = H(); h2.sent = []; link.redeem(cfg, h2, {"t": ["not-ours"]})
 link.used = used0
 check(h.sent and h.sent[0][0] == 200 and h.sent[0][1].get("Cache-Control") == "no-store", "the link's page is answered no-store")
@@ -112,7 +112,7 @@ def press(policy, site="same-origin"):
     origin = "null" if policy == "no-referrer" else cfg["origin"]
     return answered("POST", {"Origin": origin, "Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"})[0]
 stood = (link.used, link.use, link.new_account, link.admit.after_erase, link.admit.records_keys.OPERATOR, config.CFG)
-link.used = link.use = lambda person, t: False
+link.used = link.use = lambda t: False
 link.new_account = types.SimpleNamespace(new_person=lambda p: False, own_nodes=lambda p: True, account_nodes=lambda p: None)
 link.admit.after_erase = lambda p: p; link.admit.records_keys.OPERATOR = op; config.CFG = cfg
 st, page = answered("GET")

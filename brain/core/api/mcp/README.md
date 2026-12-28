@@ -22,9 +22,6 @@ For example, an agent opens a record in its session. The tools that fit change, 
 ```
 mcp/
   README.md          this page
-  auth.py            The sign-in of an agent's client: discovery, the consent page and the way back
-  auth_clients.py    Who may ask for a connector's sign-in: registered clients, and clients named by their own document
-  auth_tokens.py     The connector's codes and tokens: sealed, opened, used once and revoked
   endpoint.py        The /mcp endpoint: one JSON-RPC message in, one answer out
   live_sessions.py   The held MCP streams: one hub thread serves them all, and one tool list is kept per kind of caller
   __init__.py        the folder is a package

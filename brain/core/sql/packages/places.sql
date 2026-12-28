@@ -5,7 +5,7 @@
 -- levels: whoever needs one level more makes a group.
 --
 -- Every place has a keeper: an identity that nobody signs in as and that no session can act as. What a release writes at a place is its
--- keeper's, at the keys of its keeper. The topmost place's keeper is the operator. So one way in serves every place (core_apply, release.sql),
+-- keeper's, at the keys of its keeper. The topmost place's keeper is the operator. So one way in serves every place (core_apply, release/release.sql),
 -- and the ordinary laws (access/decision.sql) hold a release to what the keeper may do: it changes its own records, it sees what the
 -- place sees, and it can give away nothing else.
 --
@@ -29,7 +29,7 @@ SET ROLE core_owner;
 -- written, and core_place_gone takes the row away with any of them.
 CREATE TABLE core_place (id uuid PRIMARY KEY, keeper uuid NOT NULL UNIQUE);
 CREATE TABLE core_boxes (of uuid NOT NULL, place uuid NOT NULL, box uuid NOT NULL UNIQUE, PRIMARY KEY (of, place));
-CREATE TABLE core_waits (node uuid PRIMARY KEY);     -- the new nodes that wait for their filing: a row lives inside one transaction (b2_node, b2_node_filed)
+CREATE TABLE core_waits (node uuid PRIMARY KEY);     -- the new nodes that wait for their filing: a row lives inside one transaction (core_kind_node, core_kind_node_filed)
 ALTER TABLE core_place ENABLE ROW LEVEL SECURITY;    -- and no policy: only the functions below read them
 ALTER TABLE core_boxes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_waits ENABLE ROW LEVEL SECURITY;
@@ -60,7 +60,7 @@ CREATE FUNCTION core_places_up(here uuid) RETURNS TABLE (place uuid, far bigint)
   SELECT x.id, row_number() OVER (ORDER BY x.o, (SELECT count(*) FROM public.closure c WHERE c.node = x.id AND c.kind = 1) DESC, x.id) - 1 FROM (
     SELECT here AS id, 0 AS o
     UNION ALL SELECT c.anc, 1 FROM public.closure c WHERE c.node = here AND c.kind = 1
-    UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid, 2 WHERE here <> '00000000-0000-0000-0000-000000000001') x $$;
+    UNION ALL SELECT public.core_all(), 2 WHERE here <> '00000000-0000-0000-0000-000000000001') x $$;
 
 -- a stands below b.
 CREATE FUNCTION core_place_below(a uuid, b uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -97,7 +97,7 @@ CREATE FUNCTION core_place_of(scope uuid) RETURNS uuid LANGUAGE sql STABLE SECUR
 -- h writes for the place the caller acts for: at the top an operator, below it the keeper alone.
 CREATE FUNCTION core_place_hand(h uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  RETURN CASE WHEN public.core_place_now() = '00000000-0000-0000-0000-000000000001' THEN public.core_apply_operator(h) ELSE h = public.core_caller() END;
+  RETURN coalesce(CASE WHEN public.core_place_now() = '00000000-0000-0000-0000-000000000001' THEN public.core_apply_operator(h) ELSE h = public.core_caller() END, false);
 END$$;
 
 -- The keeper, made when there is none yet. Its id follows from the place, so that a look and the write after it speak of the same records.
@@ -140,11 +140,11 @@ BEGIN
   END IF;
   IF here = '00000000-0000-0000-0000-000000000001' THEN RETURN public.core_caller(); END IF;
   k := public.core_place_keeper(here);
-  IF NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = k AND l.dst = here AND l.kind = 3 AND l.until IS NULL) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = k AND l.dst = here AND l.kind = 3 AND (l.until IS NULL OR l.until > now())) THEN
     INSERT INTO public.link (src, dst, kind) VALUES (k, here, 3);
   END IF;
   PERFORM set_config('core.caller', k::text, true);
-  IF NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = k AND l.dst = here AND l.kind = 1) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = k AND l.dst = here AND l.kind = 1 AND (l.until IS NULL OR l.until > now())) THEN
     INSERT INTO public.link (src, dst, kind) VALUES (k, here, 1);
   END IF;
   RETURN k;
@@ -157,31 +157,32 @@ CREATE FUNCTION core_scopes(n uuid) RETURNS uuid[] LANGUAGE plpgsql STABLE SECUR
 BEGIN
   RETURN (WITH f AS (SELECT c.anc AS id FROM public.closure c WHERE c.node = n AND c.kind = 5),
   g AS (SELECT f.id FROM f UNION SELECT p.id FROM (SELECT n AS id UNION SELECT f.id FROM f) x JOIN public.core_creator c ON c.node = x.id JOIN public.core_place p ON p.keeper = c.holder)
-  SELECT ARRAY(SELECT g.id FROM g UNION SELECT c.anc FROM g JOIN public.closure c ON c.node = g.id AND c.kind = 1 UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid));
+  SELECT ARRAY(SELECT g.id FROM g UNION SELECT c.anc FROM g JOIN public.closure c ON c.node = g.id AND c.kind = 1 UNION SELECT public.core_all()));
 END$$;
 
--- Where kind k is declared that holds for n, once it is filed in `going` too. Each collection or group n is in, and the place whose keeper made n, has one way
+-- Where kind k is declared that holds for n, once it is filed in `going` too. Each collection or group n is in, the place whose keeper made n and its writer has one way
 -- up: itself, the place whose keeper made it, the places above, and everyone last. On each way the nearest declaration holds; so what is filed
 -- both in a department and in what the place above shares fits both. Everyone's holds where no place's does: in a collection of everyone's own, and in one
 -- of somebody who wrote no part of n and is in none of the places whose declaration holds for it.
 -- also: a place that is about to declare it.
 CREATE FUNCTION core_kind_near(k text, n uuid, going uuid DEFAULT NULL, also uuid DEFAULT NULL) RETURNS uuid[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001'; said uuid[];
+DECLARE everyone CONSTANT uuid := public.core_all(); said uuid[];
 BEGIN
   said := ARRAY(SELECT lk.scope FROM public.landed_kind lk WHERE lk.kname = k UNION SELECT also WHERE also IS NOT NULL);
   IF said = '{}' OR said = ARRAY[everyone] THEN RETURN said; END IF;
   RETURN (WITH i AS (SELECT n AS id UNION SELECT c.anc FROM public.closure c WHERE c.node = n AND c.kind = 5
                      UNION SELECT going WHERE going IS NOT NULL UNION SELECT c.anc FROM public.closure c WHERE c.node = going AND c.kind = 5),
     own AS (SELECT i.id AS way, i.id FROM i WHERE i.id <> n
-            UNION SELECT i.id, p.id FROM i JOIN public.core_creator c ON c.node = i.id JOIN public.core_place p ON p.keeper = c.holder),
+            UNION SELECT i.id, p.id FROM i JOIN public.core_creator c ON c.node = i.id JOIN public.core_place p ON p.keeper = c.holder
+            UNION SELECT n, c.holder FROM public.core_creator c WHERE c.node = n),   -- its writer: the groups it works in
     up AS (SELECT own.way, own.id FROM own UNION SELECT own.way, c.anc FROM own JOIN public.closure c ON c.node = own.id AND c.kind = 1 UNION SELECT i.id, everyone FROM i),
     near AS (SELECT u.way, u.id FROM up u WHERE u.id = ANY (said)
               AND NOT EXISTS (SELECT 1 FROM up x WHERE x.way = u.way AND x.id = ANY (said) AND public.core_place_below(x.id, u.id)))
     SELECT ARRAY(SELECT near.id FROM near WHERE near.id <> everyone
                  UNION SELECT everyone FROM near WHERE near.id = everyone
                     AND ((near.way <> n AND EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = near.way AND (c.holder = public.core_operator()
-                              OR NOT EXISTS (SELECT 1 FROM public.core_creator o WHERE o.node = n AND o.holder = c.holder)
-                             AND NOT EXISTS (SELECT 1 FROM near x JOIN public.closure m ON m.anc = x.id AND m.kind = 1 AND m.node = c.holder WHERE x.id <> everyone))))
+                              OR (NOT EXISTS (SELECT 1 FROM public.core_creator o WHERE o.node = n AND o.holder = c.holder)
+                                  AND NOT EXISTS (SELECT 1 FROM near x JOIN public.closure m ON m.anc = x.id AND m.kind = 1 AND m.node = c.holder WHERE x.id <> everyone)))))
                          OR NOT EXISTS (SELECT 1 FROM near x JOIN public.core_place p ON p.id = x.id))));
 END$$;
 
@@ -200,7 +201,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.core_place) THEN RETURN false; END IF;
   RETURN EXISTS (SELECT 1 FROM public.landed_kind lk JOIN public.core_place p ON p.id = lk.scope WHERE lk.kname = public.b2_json(b)->>'kind');
 END$$;
-CREATE CONSTRAINT TRIGGER b2_node_filed AFTER INSERT ON core_waits DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION b2_node_filed();
+CREATE CONSTRAINT TRIGGER core_kind_node_filed AFTER INSERT ON core_waits DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION core_kind_node_filed();
 
 -- Whether going into these scopes may bring everyone's kinds to a record they did not hold for: some place declares kinds of its own, and one of
 -- the scopes is a collection of everyone's own.
@@ -214,7 +215,7 @@ END$$;
 -- The place a caller works in: the one it names (core.at, a group it is in); else the one group it joined itself that stands lowest; else, in no group,
 -- itself. Several such groups: VX006, and the caller says which. above: only places where what stands at `above` holds.
 CREATE FUNCTION core_place_mine(above uuid) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); said uuid := nullif(current_setting('core.at', true), '')::uuid; g uuid[]; everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
+DECLARE me uuid := public.core_caller(); said uuid := nullif(current_setting('core.at', true), '')::uuid; g uuid[]; everyone CONSTANT uuid := public.core_all();
 BEGIN
   IF said IS NOT NULL THEN
     IF NOT (said = me OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = me AND c.kind = 1 AND c.anc = said))
@@ -272,11 +273,13 @@ CREATE FUNCTION core_boxes_let(here uuid) RETURNS jsonb LANGUAGE sql STABLE SECU
   SELECT coalesce(jsonb_agg(jsonb_build_array(l.src, b.box, l.kind)), '[]') FROM public.core_boxes b JOIN public.link l ON l.dst = b.of AND l.kind IN (2, 3) AND l.until IS NULL
    WHERE b.place = here AND public.core_place_made(b.of) = here $$;
 
--- What a later release of the place gave or took on a collection is given or taken on its box too. What somebody gave or took on the box itself stays so.
+-- What a later release of the place gave or took on a collection is given or taken on its box too. What somebody gave or took on the box itself stays so:
+-- only a link the release's writer (the keeper, as core_place_enter set the caller) wrote is taken.
 CREATE FUNCTION core_boxes_follow(here uuid, was jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE now_ jsonb := public.core_boxes_let(here);
 BEGIN
-  DELETE FROM public.link l USING jsonb_array_elements(was) w WHERE NOT now_ @> jsonb_build_array(w) AND l.src = (w->>0)::uuid AND l.dst = (w->>1)::uuid AND l.kind = (w->>2)::int AND l.src <> here;
+  DELETE FROM public.link l USING jsonb_array_elements(was) w WHERE NOT now_ @> jsonb_build_array(w) AND l.src = (w->>0)::uuid AND l.dst = (w->>1)::uuid AND l.kind = (w->>2)::int AND l.src <> here
+     AND l.by = public.core_caller();
   INSERT INTO public.link (src, dst, kind) SELECT (w->>0)::uuid, (w->>1)::uuid, (w->>2)::int FROM jsonb_array_elements(now_) w
    WHERE NOT was @> jsonb_build_array(w) AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.src = (w->>0)::uuid AND x.dst = (w->>1)::uuid AND x.kind = (w->>2)::int);
 END$$;

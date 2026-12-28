@@ -2,7 +2,7 @@
 
 from pkg.read import Refused
 from .names import setup_key, snake
-from .part import add, seed
+from .part import SEEN_BY_ALL, add, seed
 
 
 def link_code_of(packages, package, class_name, where):
@@ -15,14 +15,14 @@ def link_code_of(packages, package, class_name, where):
 
 def linked_link_of(packages, package, class_name, where):
     """a linked column's link: a LinkKind's own code, or "in" for the core's Filed link (core = ["in"]: what is filed in a space),
-    which the Shell reads by link_kind=in (Shell 2.3.5); no other core-only LinkKind, since the Shell reads none other"""
+    which the Shell reads by link_kind=in; no other core-only LinkKind, since the Shell reads none other"""
     found = packages.find(package, class_name)
     if found.what == "LinkKind" and "code" not in found.spec and list(found.spec.get("core") or []) == ["in"]:
         return "in"
     return link_code_of(packages, package, class_name, where)
 
 
-CORE_LINK_WORDS = {"member", "see", "change", "same-as", "same_as", "in", "owned_by", "keeps"}
+CORE_LINK_WORDS = {"member", "see", "change", "same_as", "in", "owned_by", "keeps"}
 
 
 def add_link_names(package, parts):
@@ -40,4 +40,4 @@ def add_link_names(package, parts):
             names[str(spec["code"])] = called
     if names:
         add(parts, "linkkinds.json", {"kind": "LinkKinds", "names": names},
-            seed("linkkinds:%s/%s" % (package.dir, package.line["version"]), 43, inside=["@seed:" + setup_key(package)]))
+            seed("linkkinds:%s/%s" % (package.dir, package.line["version"]), 43, inside=["@seed:" + setup_key(package)], see=SEEN_BY_ALL))

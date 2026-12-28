@@ -13,9 +13,10 @@ from lib import *
 BRAIN = os.path.join(REPO)
 sys.path[:0] = [BRAIN, os.path.join(BRAIN, "shared", "stand")]
 from psycopg_pool import ConnectionPool
-from core.api.records import batch, keys, limits, nodes, settings
+from core.api.records import batch, keys, nodes, settings
+from core.api.limits import limits
 from core.api.request import postgres
-from core.api.runs import loading, outcomes, rows, schedules, state, worker
+from core.api.runs import loading, outcomes, queue, rows, schedules, state, worker
 from core.tests.api import stand_in   # noqa: F401  stand_in hands each folder what it asks of the ones above
 from fixtures.limits import limits_record
 
@@ -48,10 +49,13 @@ EVENT = automation("event", {"on": "create", "kind": "Card"}, [{"action": "write
 def process():
     x = worker.Worker(OP); x.L = types.SimpleNamespace(up=False, alone=lambda: True); assert x.on(), "the worker is not on"; x.active = True; return x
 said = io.StringIO()
+def numbered():
+    """the stream numbered, as the leader does on every tick (core_change_seq): the listener is replaced here, so no leader runs"""
+    with postgres.pool.connection() as cn: cn.execute("SELECT core_change_seq(10000)")
 def turn(x):
     """one turn of what a process does: reads the changes, looks at the clock, and runs what waits"""
     with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-        for _ in range(3): x.changed = True; x.triggers()
+        for _ in range(3): numbered(); x.changed = True; x.triggers()
         x.schedules(); n = 0
         while (r := x.claim_one()): x.run_held(r[0], r[1]); n += 1
     return n
@@ -71,19 +75,19 @@ turn(b); C.add("2 a slot that came due runs once", seen(NOTED) == 1 and [r[1:] f
 a = process(); n = turn(a); n += turn(a)
 C.add("2 after a restart it is known: not queued, not run again", n == 0 and seen(NOTED) == 1 and len(ran(SLOT)) == 1 and SLOT in a.slots, (n, ran(SLOT), a.slots))
 
-# ---- 3: a run of the code of before
+# ---- 3: a run queued twice, by the trigger and again by hand, is one run and runs once
 c = card("two"); ev = w.one("SELECT max(id) FROM fact WHERE node = %s AND body->>'op' = 'node.create'", (c,)); rev = nodes.get_node(OP, EVENT)["rev"]
 b = {"kind": "Work", "automation": EVENT, "automation_rev": rev, "trigger": "create/%d" % ev, "input": {"node": c, "event": ev, "on": "create"}, "depth": 1, "chain": {"id": "event:%d" % ev, "by": OP, "seen": []}}
-got = batch.write(WK, [{"op": "node", "key": "work:%s/%s" % (EVENT, b["trigger"]), "body": b, "as": "w"}, {"op": "link", "src": "w", "dst": a.queue, "kind": "in"}])[0]["id"]
-n = turn(a)
-C.add("3 a run queued as a record is run once, though this process read its event too", n == 1 and seen(c) == 1 and w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'queue' AND body->>'op' = 'done'", (got,)) == 1
-      and w.one("SELECT count(*) FROM run WHERE id = %s", (got,)) == 0 and w.one("SELECT count(*) FROM queue_open WHERE item = %s", (got,)) == 0, (n, seen(c), w.rows("SELECT body, source FROM fact WHERE node = %s", (got,)), w.rows("SELECT id::text, body, said FROM run WHERE body->>'trigger' = %s", (b["trigger"],)), said.getvalue()[-900:]))
+n = turn(a); again = rows.queue(WK, EVENT, b); n += turn(a)   # the trigger queued it; by hand it is the same run
+C.add("3 a run queued again for the same event is the same run, run once, though this process read its event too", n == 1 and seen(c) == 1 and not again
+      and w.one("SELECT count(*) FROM run WHERE automation = %s AND body->>'trigger' = %s AND ended IS NOT NULL", (EVENT, b["trigger"])) == 1,
+      (n, seen(c), again, w.rows("SELECT id::text, said, ended FROM run WHERE body->>'trigger' = %s", (b["trigger"],)), said.getvalue()[-900:]))
 
 # ---- 4: two processes
-state.EVERYWHERE, state.LEASE_S, state.RENEW_S = True, 2, 0.5
+lease, queue.lease, margin, queue.LEASE_MARGIN_S = queue.lease, lambda: {"seconds": 2}, queue.LEASE_MARGIN_S, 0   # a lease that runs out within the test, with no margin before its end
 cards = [card("many %d" % i) for i in range(20)]; other = process()
 with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-    for _ in range(3): a.changed = True; a.triggers()
+    for _ in range(3): numbered(); a.changed = True; a.triggers()
     dead = other.claim_one()                              # this process dies here: it holds a run and never ends it
     def go(x):
         for _ in range(60):
@@ -97,7 +101,7 @@ C.add("4 two processes and a third that died with a run in its hand: each card o
 try: rows.done(WK, {"item": dead[0]["item"], "lease": dead[0]["lease"], "result": {}}); late = "done"
 except Exception as e: late = getattr(e, "status", type(e).__name__)
 C.add("4 and what the dead one still says is refused", late in (403, 409, 422), late)
-state.EVERYWHERE = False
+queue.lease, queue.LEASE_MARGIN_S = lease, margin
 
 # ---- 5: once more, when rights were added
 ASKED = automation("asked", {"on": "fact", "kind": "Card", "fact_kind": "ask"}, [{"action": "write_fact", "on": "record", "body": {"kind": "answer"}}])
@@ -105,7 +109,7 @@ write([{"op": "link", "src": NOTED, "dst": BOX, "kind": "in"}]); turn(a)   # an 
 write([{"op": "fact", "node": NOTED, "body": {"kind": "ask"}, "source": "mcp"}])
 answers = lambda: w.one("SELECT count(*) FROM fact WHERE node = %s AND body->>'kind' = 'answer'", (NOTED,))
 with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-    for _ in range(3): a.changed = True; a.triggers()
+    for _ in range(3): numbered(); a.changed = True; a.triggers()
 r = a.claim_one()[0]; told = {"kind": "run", "state": "refused", "reason": outcomes.RIGHTS_WORD, "items": 1, "item": r["item"]}   # ended as a run without the right ends
 w.run(WK, "SELECT core_worker_record(%s, %s)", (ASKED, J(told))); rows.done(WK, {"item": r["item"], "lease": r["lease"], "result": {"ok": False}})
 with contextlib.redirect_stdout(said): n = a.again(outcomes.RIGHTS_WORD)

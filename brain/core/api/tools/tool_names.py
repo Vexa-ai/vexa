@@ -12,9 +12,8 @@ Whose a place's tool is stands in its description and in every answer, in words 
 import json
 import re
 
-from core.api.request import errors
+from core.api.request import errors, transaction
 
-EVERYONE = "00000000-0000-0000-0000-000000000001"
 
 PLACES = "SELECT setup, place, package, place_body FROM core_tool_places(%(s)s::uuid[])"
 
@@ -33,7 +32,7 @@ def places(c, sids):
     out = {}
     for sid, scope, package, body in c.execute(PLACES, {"s": sorted(sids)}).fetchall():
         sid, scope = str(sid), str(scope)
-        if scope == EVERYONE: out[sid] = None
+        if scope == transaction.ALL: out[sid] = None
         else: out.setdefault(sid, (scope, package, place_name(body)))
     return out
 
@@ -75,7 +74,7 @@ def named(me, entries, places, by_operator=frozenset()):
     order of the entries. Everyone's tools are named first, by their plain names, the first of one name winning. A place's tool keeps its plain
     name only when it alone has that name in any letter case and the name holds no "__"; else it gets its full name, unless that is one of
     everyone's names in any letter case, or another tool's full name too: then it is given to neither. places None: no place is known, and
-    every tool is named as everyone's."""
+    every tool given is the operator's own (declared_tools.declared keeps only those), named as everyone's."""
     if places is None: places, by_operator = {}, {e[2] for e in entries}
     where = [place_of(places, e[1], e[2], by_operator) for e in entries]
     alike, everyone = {}, {}                                   # a plain name in lower case -> the tools that have it; everyone's name -> entry

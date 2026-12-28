@@ -9,11 +9,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from core.api.runs.agent import written
-from core.api.runs.agent.chat import Dialogue
-from core.api.runs.agent.live_notes import Listener
-from core.api.runs.agent.research import Research
-from core.api.runs.agent.tasks import task_pool
+from core.api.agent import written
+from core.api.agent.chat import Dialogue
+from core.api.agent.live_notes import Listener
+from core.api.agent.research import Research
+from core.api.agent.tasks import task_pool
 
 
 class Stop(BaseException):
@@ -23,10 +23,9 @@ class Stop(BaseException):
 class Changes:
     """the core's side: what was written, by id -> kind"""
     def __init__(self):
-        self.told, self.listening, self.asked, self.broken = [], True, 0, False
+        self.told, self.asked, self.broken = [], 0, False
 
     def subscribe(self, fn): self.told.append(fn)
-    def up(self): return self.listening
 
     def kinds(self, person, ids):
         self.asked += 1
@@ -42,7 +41,7 @@ class Changes:
 class WrittenTest(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
-        clock = patch("core.api.runs.agent.written.time.monotonic", lambda: self.now)
+        clock = patch("core.api.agent.written.time.monotonic", lambda: self.now)
         clock.start()
         self.addCleanup(clock.stop)
         self.changes = Changes()
@@ -78,9 +77,8 @@ class WrittenTest(unittest.TestCase):
 
     def test_a_read_that_failed_is_made_again(self):
         look = self.quiet("ChatRequest")
-        self.changes.listening = False
+        self.changes.write("ChatRequest:1")
         self.assertTrue(look.due())
-        self.changes.listening = True
         self.assertTrue(look.due())   # no done() between them
 
     def test_when_it_is_not_known(self):
@@ -133,7 +131,7 @@ class QueuesTest(unittest.TestCase):
             write = left.pop(0)
             if write:
                 self.changes.write(write)
-        with patch("core.api.runs.agent.%s.time.sleep" % module, sleep), self.assertRaises(Stop):
+        with patch("core.api.agent.%s.time.sleep" % module, sleep), self.assertRaises(Stop):
             poll()
         return seen
 
@@ -143,7 +141,7 @@ class QueuesTest(unittest.TestCase):
             with self.subTest(module):
                 core = self.core({})
                 poll = lambda: queue(core, "me").poll(written.Written(self.changes, "me"))   # noqa: B023  called in this round
-                self.assertEqual(self.turns(module, poll, [None, "Meeting:1", kind + ":2", None]), [asks, [], [], asks, []])
+                self.assertEqual(self.turns(module, poll, [None, "Note:1", kind + ":2", None]), [asks, [], [], asks, []])
 
     def test_tasks(self):
         class Now:   # a pool that does the work where it is asked for
@@ -154,7 +152,7 @@ class QueuesTest(unittest.TestCase):
                 fn(*args)
                 return SimpleNamespace(done=lambda: True, exception=lambda: None)
         core = self.core({})
-        with patch("core.api.runs.agent.tasks.ThreadPoolExecutor", Now):
+        with patch("core.api.agent.tasks.ThreadPoolExecutor", Now):
             seen = self.turns("tasks", lambda: task_pool(core, {"me": written.Written(self.changes, "me")}), [None, "McpAction:1", "Meeting:2"])
         self.assertEqual(seen, [["McpAction"], [], ["McpAction"], []])
 

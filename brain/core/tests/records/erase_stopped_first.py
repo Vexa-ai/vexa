@@ -12,7 +12,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.connections import calls
 from core.api.connections import hooks
-from core.api.records import erase as api_erase
+from core.api import erase as api_erase
 from core.tests.api.stand_in import stand_in
 from lc import *
 

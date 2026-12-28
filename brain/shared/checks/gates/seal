@@ -49,7 +49,7 @@ BROKER = "../broker"          # every file of the broker, its contracts included
 CORE_FILES = (("core/api", "code"), ("core/sql", "all"), ("core/install.sh", "all"),
               ("shared/contracts", "all"), ("shared/deploy/sql", "all"),
               ("shared/deploy/signin", "all"), ("shared/deploy/stepup", "all"), ("shared/deploy/run", "all"), ("core/Dockerfile", "all"), ("shared/deploy/pyproject.toml", "all"), ("shared/deploy/uv.lock", "all"),
-              ("shared/deploy/proofs/imagecheck.sh", "all"), ("shared/deploy/proofs/loadloop.py", "all"), ("shared/checks/check", "all"), ("shared/checks/parts", "all"), ("shared/checks/core_suite.sh", "all"),
+              ("shared/deploy/proofs/imagecheck.sh", "all"), ("shared/deploy/proofs/loadloop.py", "all"), ("shared/checks/check", "all"), ("shared/checks/parts", "all"), ("core/tests/run", "all"),
               ("shared/checks/nightly", "all"), ("shared/checks/gates", "all"), ("shared/checks/settings", "all")) + tuple(
               (SEALS + f, "all") for f in ("README.md", "words.json", "schema.seal.json"))   # the two manifests beside them hold the hashes, not themselves
 FILES = ("routes.schema.json", "mcp.schema.json", "writes.schema.json")
@@ -88,9 +88,10 @@ def tables():
     os.environ.setdefault("BRAIN_OPERATOR", "00000000-0000-0000-0000-000000000000")
     import core.api.server.app   # every folder of the API comes with it
     from core.api.records import operations, signed
-    from core.api.server import confirm_site, handler, routes, web_site
+    from core.api.pages import confirm_site, own_site
+    from core.api.server import handler, routes
     from core.api.tools import generic_tools
-    return types.SimpleNamespace(routes=routes, operations=operations, signed=signed, generic=generic_tools, H=handler.H, W=web_site.W, C=confirm_site.C)
+    return types.SimpleNamespace(routes=routes, operations=operations, signed=signed, generic=generic_tools, H=handler.H, W=own_site.W, C=confirm_site.C)
 
 
 def pin(S, name):
@@ -254,19 +255,19 @@ def core_manifest():
     return dict(sorted(out.items()))
 
 
-def gate_core_bytes(image=False):
+def gate_core_bytes():
     """every byte of the core equals core.seal.json; in the image, files the image does not carry are skipped by name only when
     they are outside it by design (IMAGE_ABSENT)"""
     if not os.path.exists(P(CORE_SEAL)): return ["core.seal.json is missing"]
     old, now = jload(CORE_SEAL)["files"], core_manifest()
     bad = ["CHANGED  %s (the core is closed: re-seal in a pull request the code owner approves)" % f for f in sorted(set(old) & set(now)) if old[f] != now[f]]
     bad += ["ADDED    %s (a new file in the core)" % f for f in sorted(set(now) - set(old))]
-    bad += ["REMOVED  %s" % f for f in sorted(set(old) - set(now)) if not (image and os.environ.get("SEAL_IN_IMAGE") and f in IMAGE_ABSENT)]
+    bad += ["REMOVED  %s" % f for f in sorted(set(old) - set(now)) if not (os.environ.get("SEAL_IN_IMAGE") and f in IMAGE_ABSENT)]
     if not bad: print("  ok core-bytes: %d file(s) of the core match core.seal.json byte for byte" % len(old))
     return bad
 
 
-IMAGE_ABSENT = ()   # the image carries every file of the core seal (core/Dockerfile copies them)
+IMAGE_ABSENT = ("core/tests/run",)   # the one file of the core seal the image does not carry: the tests' runner (core/Dockerfile copies the rest)
 
 
 def broker_manifest():
@@ -395,8 +396,7 @@ def all_words(cfg):
 
 
 COMPAT_MIN = re.compile(r"^--\s*compat_min:\s*\d+\s*$", re.M)
-HEADER_FROZEN_UPTO = 70       # core/sql/steps/1..70.sql were frozen in words.json with their compat_min header's "min" counted;
-                              # they stay counted as before. Only a step numbered above this has its header exempt.
+HEADER_FROZEN_UPTO = 1        # the ledger's first step has no file: every step file's header is structure
 
 
 def without_header(rel, text):

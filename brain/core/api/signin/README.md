@@ -24,18 +24,17 @@ themself steps up, and has some days to change their mind. When the days are ove
 ```
 signin/
   README.md               this page
-  above.py                What this folder asks of the folders above it
-  accounts_for_tests.py   A test person's account: the link that opens it once, and the check of who owns it
+  needs_above.py                What this folder asks of the folders above it
   admit.py                Who may sign in: the invited, and anyone when open sign-in is on
   attach.py               A second account at a provider attached to a person already signed in
   binding.py              The one record of a service's user that belongs to a signed-in person, found by a link
   config.py               The settings of the sign-in, read at start, one refusal for each that is wrong
   confirm.py              The page where a person's own press makes an answer theirs
   credentials.py          The record of a person's identity at a provider
-  end_to_end_person.py    The person that end-to-end tests sign in as
   link.py                 A sign-in link the operator prints on the brain's own machine, short-lived and used once
   new_account.py          What a person's first sign-in makes: their person, their group and what it holds
-  own_delete.py           A person deletes themselves, from their own browser session
+  account_end.py          A person deletes themselves, from their own browser session
+  account_end_sweep.py    What happens when a person's own delete is due
   owned_people.py         A person another person signs in for: made, bound and signed in only by its owner
   pair.py                 Pairing a device: its record is taken, and its session sealed
   pair_pages.py           The page and the documents that pair a device
@@ -60,3 +59,7 @@ From the folder `brain/`:
 ```
 python3 core/tests/api/run.py signin/      # no database
 ```
+
+## Also in this folder
+
+- `ended.py` A session ended before its time: a sign-out, the sign-out of the browser that approved a code, an OAuth grant revoked.

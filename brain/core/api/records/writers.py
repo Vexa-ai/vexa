@@ -7,7 +7,6 @@ import time
 from core.api.language import check
 from core.api.language import forms
 from core.api.records import keys
-from core.api.records import search
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -16,7 +15,7 @@ _SEALED: dict = {}   # caller -> True (for good: a self-held identity's own node
 
 
 def sealed_identity(nid):
-    """True when nid is a sealed automation's self-held identity (runs/steps_sealed.py): its own node, made by itself and still its first
+    """True when nid is a sealed automation's self-held identity (runs/step_kinds/sealed.py): its own node, made by itself and still its first
     revision, {kind: Identity, sealed: true}. Only the worker acts as it; a signed token naming it is refused."""
     nid = str(nid); hit = _SEALED.get(nid)
     if hit is True: return True
@@ -25,7 +24,7 @@ def sealed_identity(nid):
         with transaction.tx(nid) as c:
             r = c.execute("SELECT body FROM node WHERE id = %s AND by = id AND rev = 1", (nid,)).fetchone()
     except psycopg.Error as exc:
-        raise errors.Fail(503, "busy, retry") from exc                         # never cached, never "not sealed"
+        raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc                         # never cached, never "not sealed"
     ans = False
     if r:
         try: b = json.loads(r[0]); ans = isinstance(b, dict) and b.get("kind") == "Identity" and b.get("sealed") is True
@@ -38,21 +37,21 @@ _WORKER: list = []   # the worker's identity (core_worker()), kept for good once
 
 
 def worker_identity():
-    """the worker's identity (core_worker()), or None on a brain without one (nothing is refused, and the read runs again on the next
-    signed request). Only brain-api's own worker acts as it, in this process (runs/steps.py act calls write directly); a signed
+    """the worker's identity (core_worker()), or None while the brain has none (nothing is refused, and the read runs again on the next
+    signed request). Only brain-api's own worker acts as it, in this process (runs/step_kinds/__init__.py act calls write directly); a signed
     statement naming it is refused, as a sealed identity's is."""
     if _WORKER: return _WORKER[0]
     try:
         with transaction.shared() as c:                                 # nobody acts: core_worker() is its owner's read
-            w = c.execute("SELECT CASE WHEN to_regprocedure('core_worker()') IS NULL THEN NULL ELSE core_worker() END").fetchone()[0]
+            w = c.execute("SELECT core_worker()").fetchone()[0]
     except psycopg.Error as exc:
-        raise errors.Fail(503, "busy, retry") from exc                         # never cached, never "not the worker"
+        raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc                         # never cached, never "not the worker"
     if w is None: return None
     _WORKER.append(str(w)); return _WORKER[0]
 
 
 def joined_into(caller, nid):
-    """how many links of kind 1 point at nid, read as caller (the walls show them to a holder of change on nid): runs/steps_sealed.py"""
+    """how many links of kind 1 point at nid, read as caller (the walls show them to a holder of change on nid): runs/step_kinds/sealed.py"""
     with transaction.tx(caller) as c:
         return c.execute("SELECT count(*) FROM link WHERE dst = %s AND kind = 1", (nid,)).fetchone()[0]
 
@@ -78,9 +77,23 @@ def op_member(by):
         with transaction.tx(transaction.ALL) as c: ans = c.execute("SELECT core_operator_member(%s::uuid)", (by,)).fetchone()[0] is True
     except psycopg.Error as exc:
         # a failed read is not an answer: never cached, never "not the operator"
-        raise errors.Fail(503, "busy, retry") from exc
+        raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc
     if len(_OPW) > 10000: _OPW.clear()
     _OPW[by] = (ans, time.monotonic()); return ans
+
+
+def op_members(bys):
+    """op_member for many writers, the ones not kept asked in one transaction: a page of ends costs one read, not one a writer"""
+    now = time.monotonic()
+    miss = sorted({str(b) for b in bys if b is not None and not (_OPW.get(str(b)) and now - _OPW[str(b)][1] < 60)})
+    if not miss: return
+    try:
+        with transaction.tx(transaction.ALL) as c:
+            got = c.execute("SELECT b::text, core_operator_member(b) IS TRUE FROM unnest(%s::uuid[]) b", (miss,)).fetchall()
+    except psycopg.Error as exc:
+        raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc               # as op_member: a failed read is never kept
+    if len(_OPW) > 10000: _OPW.clear()
+    for b, ans in got: _OPW[b] = (ans, now)
 
 
 _HELD: dict = {}   # writer -> (answer, until): self_held's answers. a node that is not a self-held identity is kept for good (an identity is rev 1
@@ -91,7 +104,7 @@ def self_held(w):
     """True when w is the self-held identity of a current sealed automation (shared/contracts/automation.v1): its own node, written
     by itself at rev 1, {kind: Identity, sealed: true, automation}, w = the operator's automation-identity:<automation> key, and
     that automation is `in` worker:automations, its current revision the operator's, valid, sealed, run_as w. The same check as
-    self_held in runs/steps_sealed.py, read here without the worker's list."""
+    self_held in runs/step_kinds/sealed.py, read here without the worker's list."""
     if not isinstance(w, str) or not forms.UUID.match(w): return False
     hit = _HELD.get(w)
     if hit and time.monotonic() < hit[1]: return hit[0]
@@ -103,7 +116,7 @@ def self_held(w):
                 and isinstance(aid, str) and forms.UUID.match(aid)):
             return _held(w, False, float("inf") if n else 10)
         with transaction.tx(transaction.ALL) as c:
-            op = c.execute("SELECT CASE WHEN to_regprocedure('core_operator()') IS NULL THEN NULL ELSE core_operator() END").fetchone()[0]
+            op = c.execute("SELECT core_operator()").fetchone()[0]
         ans = False
         if op is not None and identity_of(str(op), aid) == w:
             op = str(op)
@@ -112,11 +125,11 @@ def self_held(w):
             coll = keys.key_id(op, "worker:automations")
             if (a and ab.get("kind") == "Automation" and op_writer(a[2]) and not check.check_automation(ab)
                     and check.is_sealed(ab) and ab.get("run_as") == w):
-                up = search.walk(op, {"node": [aid], "kind": ["in"], "dir": ["out"], "depth": ["1"], "lim": ["500"]})
-                ans = any(r.get("id") == coll for r in up.get("results", []))
+                with transaction.tx(transaction.ALL) as c:              # filed: one link, asked as refused_body asks it
+                    ans = c.execute("SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = 5", (aid, coll)).fetchone() is not None
         return _held(w, ans, 10)
     except psycopg.Error as exc:
-        raise errors.Fail(503, "busy, retry") from exc                   # a failed read is not an answer: never kept
+        raise (errors.Fail(503, "busy, retry") if errors.passes(exc) else errors.Fail(500, "server error")) from exc                   # a failed read is not an answer: never kept
 
 
 def _held(w, ans, ttl):
@@ -141,15 +154,6 @@ def op_wrote(by):
     return by is not None and str(by) == str(keys.OPERATOR) and op_writer(by)
 
 
-def wrote_as(nid, grp):
-    """True when node nid's current revision was written by a holder of change on group grp or a member of it. Both are read as
-    the writer itself, the one view the walls give of anyone's rights and memberships (closure_see: own rows)."""
-    with transaction.tx(transaction.ALL) as c:
-        r = c.execute("SELECT by FROM node WHERE id = %s AND core_may_see(id)", (nid,)).fetchone()
-    if not r: raise errors.Fail(404, "no such path")
-    return holds(str(r[0]), grp)
-
-
 def holds(by, grp):
     """True when `by` holds change on group grp or is a member of it, read as `by` itself (closure_see: own rows)"""
     with transaction.tx(by) as c:
@@ -158,7 +162,7 @@ def holds(by, grp):
 
 
 def writer_kept(by, grp):
-    """the check above, its end aside: the public read's writer check (server/web_paths.py by_owner) only. One function call as `by` and
+    """the check above, its end aside: the public read's writer check (pages/web_paths.py by_owner) only. One function call as `by` and
     nothing read through the walls, which are empty once `by` has ended"""
     with transaction.tx(by) as c:
         return c.execute("SELECT core_writer_kept(%s::uuid)", (grp,)).fetchone()[0] is True

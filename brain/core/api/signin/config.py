@@ -9,9 +9,10 @@ import secrets
 import urllib.parse
 import uuid
 
-from core.api.signin import own_delete
+from core.api.signin import account_end
 from core.api.signin import provider
-from core.api.signin import end_to_end_person
+from core.api.signin import sealed_values
+from core.api.signin import test_people
 
 CFG = None   # configure()'s answer; None: sign-in is off
 
@@ -84,23 +85,30 @@ def configure(env=None):
     stepup = cfg_stepup(E, V)
     tu = cfg_door(E, V, name, loop)
     key, gen, mgen = cfg_keys(E)
-    secs = int(E("BRAIN_SESSION_SECONDS") or 12 * 3600)
-    if not 300 <= secs <= 12 * 3600: raise SystemExit("refused: BRAIN_SESSION_SECONDS is 300..43200")
+    secs = num(E, "BRAIN_SESSION_SECONDS", 30 * 86400, 300, 30 * 86400)   # a session's life without use
     opn, nodes, ra, rm, wday, wmin, bcap, bmode = cfg_open(E)
-    e2e = end_to_end_person.owner_of(E)                                          # the operator's Person (BRAIN_TEST_E2E_PERSON); None: off
-    delay = own_delete.delay_of(E)                                      # a person's own delete waits this long (BRAIN_DELETE_DELAY_SECONDS)
-    marker = own_delete.marker_of(E)                                    # the one Person whose own record marks fast deletes; None: none
+    e2e = test_people.e2e_owner(E)                                          # the operator's Person (BRAIN_TEST_E2E_PERSON); None: off
+    delay = account_end.delay_of(E)                                      # a person's own delete waits this long (BRAIN_DELETE_DELAY_SECONDS)
+    marker = account_end.marker_of(E)                                    # the one Person whose own record marks fast deletes; None: none
     cfg = {"e2e_owner": e2e, "delete_delay": delay, "delete_marker": marker, "open": opn in ("1", "invited"), "invited_only": opn == "invited", "open_nodes": nodes, "rate_address": ra, "rate_minute": rm,
             "writes_day": wday, "writes_minute": wmin, "open_body": bcap, "count_only": bmode == "count",
             "client_id": cid, "secret_file": sf, "origin": origin, "secure": secure, "allow": allow, "hd": hd, "op": op, "stepup": stepup,
             "token_url": tu, "gen": gen, "seconds": secs,
-            "k_state": hmac.new(key, b"state", hashlib.sha256).digest(), "k_session": hmac.new(key, b"session", hashlib.sha256).digest(),
-            "k_mcp": hmac.new(key, b"mcp", hashlib.sha256).digest(), "mgen": mgen,
-            "k_who": hmac.new(key, b"who-attest/v1", hashlib.sha256).digest(),   # who_attest's own subkey, used for nothing else
+            **keys_and_cookies(key, mgen, secure)}
+    return dict(cfg, added=cfg_added(E, cfg))
+
+
+def keys_and_cookies(key, mgen, secure):
+    """the subkeys of the session key, each for one seal only, and the names of sign-in's cookies"""
+    sub = lambda word: hmac.new(key, word, hashlib.sha256).digest()
+    sealed_values.old_kinds(sub(b"session"), lambda d: d.get("m") in (None, "a", "c", "t") and isinstance(d.get("s"), str)
+                            and isinstance(d.get("p"), str))             # sessions: their id, person and mode (none: the allow-list's)
+    sealed_values.old_kinds(sub(b"mcp"), lambda d: d.get("t") in ("at", "rt"))   # connectors' access and refresh tokens
+    return {"k_state": sub(b"state"), "k_session": sub(b"session"), "k_mcp": sub(b"mcp"), "mgen": mgen,
+            "k_who": sub(b"who-attest/v1"),                                # who_attest's own subkey, used for nothing else
             "session_cookie": "__Host-brain-session" if secure else "brain-session",
             "state_cookie": "__Host-brain-signin" if secure else "brain-signin",
             "owner_cookie": "__Host-brain-owner" if secure else "brain-owner"}
-    return dict(cfg, added=cfg_added(E, cfg))
 
 
 def cfg_link(E):
@@ -111,19 +119,13 @@ def cfg_link(E):
     if not E("BRAIN_SESSION_KEY_FILE"): raise SystemExit("refused: sign-in by link needs BRAIN_SESSION_KEY_FILE (the command that prints a link reads it too)")
     origin, secure, _ = cfg_origin(E, "link")
     key, gen, mgen = cfg_keys(E)
-    secs = int(E("BRAIN_SESSION_SECONDS") or 12 * 3600)
-    if not 300 <= secs <= 12 * 3600: raise SystemExit("refused: BRAIN_SESSION_SECONDS is 300..43200")
+    secs = num(E, "BRAIN_SESSION_SECONDS", 30 * 86400, 300, 30 * 86400)   # a session's life without use
     _, nodes, ra, rm, wday, wmin, bcap, bmode = cfg_open(E)
-    return {"link": True, "e2e_owner": None, "delete_delay": own_delete.delay_of(E), "delete_marker": own_delete.marker_of(E),
+    return {"link": True, "e2e_owner": None, "delete_delay": account_end.delay_of(E), "delete_marker": account_end.marker_of(E),
             "open": False, "invited_only": False, "open_nodes": nodes, "rate_address": ra, "rate_minute": rm, "writes_day": wday,
             "writes_minute": wmin, "open_body": bcap, "count_only": bmode == "count", "client_id": None, "secret_file": None,
             "origin": origin, "secure": secure, "allow": [], "hd": [], "op": None, "stepup": [], "token_url": None, "gen": gen, "seconds": secs,
-            "k_state": hmac.new(key, b"state", hashlib.sha256).digest(), "k_session": hmac.new(key, b"session", hashlib.sha256).digest(),
-            "k_mcp": hmac.new(key, b"mcp", hashlib.sha256).digest(), "mgen": mgen,
-            "k_who": hmac.new(key, b"who-attest/v1", hashlib.sha256).digest(),
-            "session_cookie": "__Host-brain-session" if secure else "brain-session",
-            "state_cookie": "__Host-brain-signin" if secure else "brain-signin",
-            "owner_cookie": "__Host-brain-owner" if secure else "brain-owner", "added": {}}
+            "added": {}, **keys_and_cookies(key, mgen, secure)}
 
 
 def cfg_origin(E, name):
@@ -223,32 +225,34 @@ def cfg_keys(E):
     if kf:
         with open(kf, "rb") as f: key = f.read()
         if len(key) < 32: raise SystemExit("refused: BRAIN_SESSION_KEY_FILE holds fewer than 32 bytes")
-        epoch = (E("BRAIN_SESSION_EPOCH") or "").strip()
-        if not epoch: raise SystemExit("refused: BRAIN_SESSION_KEY_FILE needs BRAIN_SESSION_EPOCH (the chart passes the release revision)")
+        epoch = (E("BRAIN_SESSION_EPOCH") or "1").strip()   # "1" unless the operator sets another to end every session on purpose
         gen = hashlib.sha256(b"generation\0" + key + b"\0" + epoch.encode()).hexdigest()[:24]
     else: key, gen = secrets.token_bytes(32), secrets.token_urlsafe(18)   # one process: a restart ends every session
-    # the MCP connector's tokens (mcp/auth_tokens.py): their own derived key and a generation from the key alone (plus BRAIN_MCP_EPOCH,
-    # to end every connector at once), so a release does not sign every connected chat out; with no key file, fresh at each start
+    # the MCP connector's tokens (oauth/tokens.py): their own derived key and a generation from the key alone (plus BRAIN_MCP_EPOCH,
+    # to end every connector at once); a release changes neither; with no key file, fresh at each start
     mgen = hashlib.sha256(b"mcp-generation\0" + key + b"\0" + (E("BRAIN_MCP_EPOCH") or "1").strip().encode()).hexdigest()[:24] if kf else gen
     return key, gen, mgen
+
+
+def num(E, k, d, lo, hi):
+    """the whole number setting k (default d) -> it, refused plainly outside lo..hi or when it is not a number"""
+    v = (E(k) or str(d)).strip()
+    if not re.fullmatch(r"[0-9]{1,9}", v) or not lo <= int(v) <= hi: raise SystemExit("refused: %s is %d..%d" % (k, lo, hi))
+    return int(v)
 
 
 def cfg_open(E):
     """-> (open sign-in mode, nodes, per-source limit, per-minute limit, writes a day, writes a minute, body cap, budget mode)
     budget mode (BRAIN_OPEN_BUDGET): count (the default) counts every op on the same meters and refuses none for count
-    (records/budget.py, COUNT_ONLY); limit (the operator's flag) refuses past the three budgets (nodes, writes a day, writes a minute).
+    (limits/budget.py, COUNT_ONLY); limit (the operator's flag) refuses past the three budgets (nodes, writes a day, writes a minute).
     The body cap holds in both."""
     opn = (E("BRAIN_OPEN_SIGNIN") or "0").strip()
     if opn not in ("0", "1", "invited"):
         raise SystemExit("refused: BRAIN_OPEN_SIGNIN is 0 (off, the default), invited (only the operator's invite list) or 1 (everyone)")
-    def num(k, d, lo, hi):
-        v = (E(k) or str(d)).strip()
-        if not re.fullmatch(r"[0-9]{1,6}", v) or not lo <= int(v) <= hi: raise SystemExit("refused: %s is %d..%d" % (k, lo, hi))
-        return int(v)
-    nodes, rate_a, rate_m = num("BRAIN_OPEN_NODES", 200, 10, 100000), num("BRAIN_OPEN_RATE_ADDRESS", 5, 1, 60), \
-        num("BRAIN_OPEN_RATE_MINUTE", 30, 1, 10000)
-    wday, wmin, bcap = num("BRAIN_OPEN_WRITES_DAY", 5000, 10, 1000000), num("BRAIN_OPEN_WRITES_MINUTE", 120, 1, 10000), \
-        num("BRAIN_OPEN_BODY_CAP", 262144, 4096, 8388608)
+    nodes, rate_a, rate_m = num(E, "BRAIN_OPEN_NODES", 200, 10, 100000), num(E, "BRAIN_OPEN_RATE_ADDRESS", 5, 1, 60), \
+        num(E, "BRAIN_OPEN_RATE_MINUTE", 30, 1, 10000)
+    wday, wmin, bcap = num(E, "BRAIN_OPEN_WRITES_DAY", 5000, 10, 1000000), num(E, "BRAIN_OPEN_WRITES_MINUTE", 120, 1, 10000), \
+        num(E, "BRAIN_OPEN_BODY_CAP", 262144, 4096, 8388608)
     bmode = (E("BRAIN_OPEN_BUDGET") or "count").strip()
     if bmode not in ("limit", "count"):
         raise SystemExit("refused: BRAIN_OPEN_BUDGET is count (counted, never limited; the default) or limit (refused past the budgets)")

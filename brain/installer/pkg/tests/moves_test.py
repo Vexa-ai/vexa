@@ -1,4 +1,4 @@
-"""Every move of one Type from a plan file (pkg/schema/moves.py), on the stand-in brain.
+"""Every move of one Type from a plan file (pkg/moves/moves.py), on the stand-in brain.
 
     python3 installer/pkg/tests/moves_test.py
 """
@@ -16,9 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import to_link_test                                                      # noqa: E402
 from to_record_test import Brain                                         # noqa: E402
 from moving import command, plan_file                                    # noqa: E402
-from pkg.schema import moves, to_fact                                    # noqa: E402
-from pkg.schema.records import Late                                      # noqa: E402
-from pkg.schema.to_link import Unfit                                     # noqa: E402
+from pkg.moves import moves, to_fact                                    # noqa: E402
+from pkg.moves.records import Late                                      # noqa: E402
+from pkg.moves.to_link import Unfit                                     # noqa: E402
 
 
 def brain():

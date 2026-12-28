@@ -15,7 +15,7 @@ sys.path.insert(0, BRAIN)
 from core.api.language import check as language_check
 from core.api.language import clock
 from core.api.records import keys
-from core.api.records import limits
+from core.api.limits import limits
 from core.api.records import nodes
 from core.api.request import context
 from core.api.runs import loading
@@ -123,6 +123,9 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
                           connections=types.SimpleNamespace(new_account=lambda **_k: [{"key": KEY}]))
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 loading.LIMS, loading.CEILS, _ = limits.check(limits_record())
+st.add(keys.key_id(OP, limits.KEY), limits_record(), OP)   # the operator's Limits record, where a real brain keeps it
+S.pub_node = lambda nid: (lambda n: (n is not None, n and n["by"], n and n["body"]))(st.n.get(str(nid)))
+S.op_member = lambda by: by == OP
 stand_in(S)
 keys.OPERATOR = OP
 w = worker.Worker(OP); w.wid = keys.key_id(OP, "core:worker"); w.vals = {}

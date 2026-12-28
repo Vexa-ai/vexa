@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as d:
     del os.environ["VEXA_PKG_BASE"]
     check("no base named: origin/main, pkg/ refused", "open/pkg/read.py" in (refused([pk]) or ""))
     g("checkout", "-q", "--orphan", "alone"); g("commit", "-qm", "alone", "--allow-empty")
-    check("HEAD with no history shared with main: refused", "shares no history" in (refused([pk]) or ""))
+    check("HEAD with no history shared with main: refused", "no base in" in (refused([pk]) or ""))
     os.environ["VEXA_PKG_BASE"] = here
     check("and with a named base it cannot take, the refusal says so", "VEXA_PKG_BASE %s was not taken" % here in (refused([pk]) or ""))
     del os.environ["VEXA_PKG_BASE"]

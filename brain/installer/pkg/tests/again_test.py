@@ -15,8 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from to_link_test import Brain                                           # noqa: E402
 from to_record_test import Brain as Making                               # noqa: E402
 from moving import command, plan_file                                    # noqa: E402
-from pkg.schema import ledger                                            # noqa: E402
-from pkg.schema.records import request_id                                # noqa: E402
+from pkg.moves import sent as ledger                                            # noqa: E402
+from pkg.moves.records import request_id                                # noqa: E402
 from pkg.send import NoAnswer                                            # noqa: E402
 
 

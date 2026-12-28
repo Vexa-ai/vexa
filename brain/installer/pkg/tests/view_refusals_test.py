@@ -3,11 +3,11 @@ a traceback, and never compiled into something it did not say."""
 import ast, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import FULL as PACKAGES, SAMPLES
-from pkg.disk import from_disk
-from pkg.compiler import compile_package
-from pkg.load import Refused
+from pkg.read import from_disk
+from pkg.release import compile_package
+from pkg.read import Refused
 import importlib
-V = importlib.import_module("pkg.view")   # the module, not the sdk's view name
+V = importlib.import_module("pkg.words.view")   # the module, not the sdk's view name
 
 comps = json.loads(compile_package(from_disk(PACKAGES, SAMPLES), "shell")["contracts/composition.v1/components.json"])["components"]
 expr = lambda src: V._page_expr(ast.parse(src, mode="eval").body, "t", comps, {})

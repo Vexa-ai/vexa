@@ -27,7 +27,7 @@ BEGIN
     made := true;
   END IF;
   PERFORM set_config('core.caller', op::text, true);
-  IF public.core_worker_repair() > 0 THEN made := true; END IF;
+  IF public.core_worker_id_check() > 0 THEN PERFORM public.core_worker_id_rebuild(); made := true; END IF;   -- the register's one way
   PERFORM set_config('core.caller', coalesce(was, ''), true);
   RETURN made;
 END$$;
@@ -46,7 +46,7 @@ BEGIN
      OR NOT (public.core_may_change(item) OR EXISTS (SELECT 1 FROM public.run x WHERE x.id = item)
              OR (EXISTS (SELECT 1 FROM public.node n WHERE n.id = item AND public.b2_json(n.body)->>'kind' = 'Automation')
                  AND EXISTS (SELECT 1 FROM public.link l JOIN public.landed d ON d.setup = l.dst
-                              WHERE l.src = item AND l.kind = 5 AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
+                              WHERE l.src = item AND l.kind = 5 AND (l.until IS NULL OR l.until > now()) AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
                                 AND (d.scope = '00000000-0000-0000-0000-000000000001'::uuid
                                      OR EXISTS (SELECT 1 FROM public.core_place p JOIN public.core_creator c ON c.node = item AND c.holder = p.keeper WHERE p.id = d.scope))))) THEN
     RAISE EXCEPTION 'worker records are written by the worker only' USING ERRCODE = '42501';
@@ -104,21 +104,6 @@ BEGIN
      ORDER BY n.id;
 END$$;
 
--- What a window of the stream holds for groups, in one read whatever their number: changed: a keeper's record, or a place itself, was changed, so the
--- list above is read again; touched: those of the collections named that something happened in. Which fact it was is not told: each automation reads
--- the stream as its own identity, and only when its collection is among these.
-CREATE FUNCTION core_groups_touched(lo numeric, hi numeric, after bigint, upto bigint, scopes uuid[], OUT changed boolean, OUT touched uuid[])
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET plan_cache_mode = force_custom_plan AS $$
-BEGIN
-  IF public.core_caller() IS DISTINCT FROM public.core_worker() THEN RAISE EXCEPTION 'the worker reads this' USING ERRCODE = '42501'; END IF;
-  WITH w AS MATERIALIZED (SELECT f.node, bool_or(f.source = 'core' AND f.body->>'op' LIKE 'node.%') AS moved FROM public.fact f
-                           WHERE f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.id > coalesce(after, 0) AND (upto IS NULL OR f.id <= upto) GROUP BY f.node)
-  SELECT EXISTS (SELECT 1 FROM w WHERE w.moved AND (EXISTS (SELECT 1 FROM public.core_place p WHERE p.id = w.node)
-                                                    OR EXISTS (SELECT 1 FROM public.core_creator c JOIN public.core_place p ON p.keeper = c.holder WHERE c.node = w.node))),
-         ARRAY(SELECT c.anc FROM w JOIN public.closure c ON c.node = w.node AND c.kind = 5 WHERE c.anc = ANY (scopes) UNION SELECT w.node FROM w WHERE w.node = ANY (scopes))
-    INTO changed, touched;
-END$$;
-
 -- ---- Upkeep
 -- What core_worker_id must be, from the key alone: the operator's node at the key core:worker, when that node is an identity. The caller is
 -- put back as it was found.
@@ -145,14 +130,46 @@ CREATE FUNCTION core_worker_check() RETURNS bigint LANGUAGE sql SET search_path 
        + (SELECT count(*) FROM public.link l, public.core_worker_id w WHERE l.src = w.id AND l.kind IN (1, 5))
 $$;
 
--- The repair, and the one writer of core_worker_id. Returns what it changed.
-CREATE FUNCTION core_worker_repair() RETURNS bigint LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
-  LOCK TABLE public.core_worker_id IN EXCLUSIVE MODE;
-  WITH d AS (DELETE FROM public.core_worker_id w WHERE NOT EXISTS (SELECT 1 FROM public.core_worker_rebuilt() r WHERE r.id = w.id) RETURNING 1),
-       a AS (INSERT INTO public.core_worker_id (id) SELECT r.id FROM public.core_worker_rebuilt() r ON CONFLICT DO NOTHING RETURNING 1)
-  SELECT (SELECT count(*) FROM d) + (SELECT count(*) FROM a)
+-- The pair of the register (operating/made.sql): core_worker_id made again from the operator's key, and how many rows differ from it.
+CREATE FUNCTION core_worker_id_rebuild() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n bigint;
+BEGIN
+  DELETE FROM public.core_worker_id;
+  INSERT INTO public.core_worker_id (id) SELECT r.id FROM public.core_worker_rebuilt() r;
+  GET DIAGNOSTICS n = ROW_COUNT; RETURN n;
+END$$;
+CREATE FUNCTION core_worker_id_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.core_worker_diff()
 $$;
 
+-- ---- Who may do the Brain's own work: the one place that names it. Each answers the caller, or refuses (42501).
+--   the worker      queues, takes and ends runs, and keeps what it says of records
+--   a keeper        the worker or an operator: lets go of what is past its term
+--   an operator     settles a failed run
+-- Reading runs is a keeper's: core_work_keeps() is false for anyone else, whose reads find nothing.
+CREATE FUNCTION core_run_worker() RETURNS uuid LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller();
+BEGIN
+  IF me IS NULL OR me IS DISTINCT FROM public.core_worker() THEN RAISE EXCEPTION 'runs are the worker''s' USING ERRCODE = '42501'; END IF;
+  RETURN me;
+END$$;
+
+CREATE FUNCTION core_work_keeps() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(public.core_caller() = public.core_worker() OR public.core_is_operator(public.core_caller()), false)
+$$;
+
+CREATE FUNCTION core_work_keeper(what text) RETURNS uuid LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF NOT public.core_work_keeps() THEN RAISE EXCEPTION '% are let go by the worker or an operator', what USING ERRCODE = '42501'; END IF;
+  RETURN public.core_caller();
+END$$;
+
+CREATE FUNCTION core_work_operator() RETURNS uuid LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller();
+BEGIN
+  IF me IS NULL OR NOT public.core_is_operator(me) THEN RAISE EXCEPTION 'a failed run is settled by an operator' USING ERRCODE = '42501'; END IF;
+  RETURN me;
+END$$;
+
 -- ---- Who may call these
-GRANT EXECUTE ON FUNCTION core_worker(), core_worker_ensure(), core_worker_record(uuid, jsonb), core_group_automations(uuid),
-  core_groups_touched(numeric, numeric, bigint, bigint, uuid[]) TO core_app;
+GRANT EXECUTE ON FUNCTION core_worker(), core_worker_ensure(), core_worker_record(uuid, jsonb), core_group_automations(uuid) TO core_app;

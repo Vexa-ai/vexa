@@ -15,7 +15,7 @@ AS $$                                      -- many rows, took the dst-first inde
 DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid; c int := greatest(least(coalesce(cap, 2000), 20000), 1);
         lo uuid := coalesce(after, '00000000-0000-0000-0000-000000000000'::uuid); n int; nc int; nl int; ca uuid[]; aa uuid[];
         mn uuid; mx uuid; hi uuid; cut boolean := false;
-        allid constant uuid := '00000000-0000-0000-0000-000000000001';
+        allid constant uuid := public.core_all();
         bound constant int := 2000;   -- fixed: the own-side candidate count the grant-driven path may walk
 BEGIN
   IF me IS NULL THEN RETURN; END IF;

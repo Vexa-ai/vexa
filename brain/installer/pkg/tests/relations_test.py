@@ -1,9 +1,10 @@
 """Declared graph members lower to existing steps and are never body fields."""
 import unittest
 from where import FULL as PACKAGES
-from pkg.compiler import Packages, type_body
-from pkg.disk import from_disk
-from pkg.load import Refused
+from pkg.release import Packages
+from pkg.words import type_body
+from pkg.read import from_disk
+from pkg.read import Refused
 
 FILES = {
     "package.py": b"""from pkg import Package
@@ -81,7 +82,7 @@ class Relations(unittest.TestCase):
 class Structure(unittest.TestCase):
     def test_module_is_not_an_asset(self):
         from types import SimpleNamespace
-        from pkg.compiler import add_files
+        from pkg.release.release import add_files
         for section in ("connections", "tools", "automations"):
             path = section + "/links.py"
             pkg = SimpleNamespace(dir="sample", modules={path}, files={path:b"x"}, line={"files":[section+"/*"]})
@@ -90,12 +91,12 @@ class Structure(unittest.TestCase):
             self.assertNotIn(path, parts)
 
     def test_graph_contract(self):
-        from pkg.declarations import check_update
+        from pkg.read import check_update
         edge = dict(kind="Parent", code=162, dir="out")
         old = dict(name="Child", fields={}, relations={"parent": edge}, strict=True)
         renamed = dict(old, relations={"guardian": edge}, retired_fields=["parent"])
         check_update(old, renamed)
-        from pkg.compiler import kind_of
+        from pkg.words.type import kind_of
         self.assertEqual(kind_of(renamed, None, None, False)["base"]["reserved_fields"], ["guardian", "parent"])
         with self.assertRaises(Refused):
             check_update(old, dict(old, relations={"guardian": edge}))
@@ -109,7 +110,7 @@ class Structure(unittest.TestCase):
                 check_update(old, {**old, **invalid})
 
     def test_nested_modules(self):
-        from pkg.load import load
+        from pkg.words import read_package as load
         files = {"package.py": FILES["package.py"].replace(b"from . import parents, children",
                     b"from .models import parents, children\nfrom .tools import links"),
                  "models/parents.py": FILES["parents.py"],

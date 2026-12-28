@@ -17,7 +17,7 @@ import json
 import threading
 import time
 
-from core.api.records import listener
+from core.api.stream import listener
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -25,7 +25,7 @@ from core.api.tools import call
 from core.api.tools import inbox
 from core.api.tools import offer
 from core.api.tools import tool_list
-from core.api.tools import usage
+from core.api.tools import tool_names
 
 VERSION = "v1"
 
@@ -48,36 +48,38 @@ SETUPS = """SELECT t.body FROM (
 
 def describe(d):
     """one Setup body -> lines; every value from the setup is quoted data (_q), one line each"""
-    out = ["Setup %s:" % tool_list._q(d.get("name", "?"), 80)]
+    out = ["Setup %s:" % tool_names.quote(d.get("name", "?"), 80)]
     dec = d.get("declares") or {}
     if not isinstance(dec, dict): return out
     kinds = dec.get("kinds")
-    if isinstance(kinds, list): out.append("- kinds: " + tool_list._q(", ".join(map(str, kinds))))
+    if isinstance(kinds, list): out.append("- kinds: " + tool_names.quote(", ".join(map(str, kinds)), 200))
     elif isinstance(kinds, dict):
         for k, v in list(kinds.items())[:30]:
             f = (v or {}).get("fields") or {} if isinstance(v, dict) else {}
-            out.append("- kind %s: fields %s" % (tool_list._q(k, 60), tool_list._q("; ".join(str(n) for n in f) or "none")))
-    if dec.get("rules"): out.append("- constraints: " + tool_list._q("; ".join(map(str, dec["rules"]))))
-    if dec.get("tools"): out.append("- tools: " + tool_list._q(", ".join(map(str, dec["tools"]))))
+            out.append("- kind %s: fields %s" % (tool_names.quote(k, 60), tool_names.quote("; ".join(str(n) for n in f) or "none", 200)))
+    if dec.get("rules"): out.append("- constraints: " + tool_names.quote("; ".join(map(str, dec["rules"])), 200))
+    if dec.get("tools"): out.append("- tools: " + tool_names.quote(", ".join(map(str, dec["tools"])), 200))
     return out
 
 
-_INSTR, _ILK = {}, threading.Lock()  # type: ignore[var-annotated]   # caller key -> (listener tools_ver, monotonic time, text): initialize's text, kept per version
+_INSTR, _ILK = {}, threading.Lock()  # type: ignore[var-annotated]   # caller key -> (listener tools_ver, text): initialize's text, kept per version
+INSTR_MOST = 10000                   # callers kept; the oldest goes first
 
 
 def instructions(me):
     """initialize's instructions: kept per caller key while the change listener's tool counter (which moves on Setup writes, landings,
-    memberships and grants that reach a Setup) stays put, at most SSE_REFRESH_S; read again otherwise"""
+    memberships and grants that reach a Setup) stays put; read again otherwise"""
     L = listener.L; k = tool_list._key(me, None)
     if L is not None and L.up:
         with _ILK: hit = _INSTR.get(k)
-        if hit and hit[0] == L.tools_ver and time.monotonic() - hit[1] < tool_list.SSE_REFRESH_S: return hit[2]
+        if hit and hit[0] == L.tools_ver: return hit[1]
     seen = L.tools_ver if L is not None else None
     text = _instructions(me)
     if L is not None and L.up and seen == L.tools_ver:
         with _ILK:
-            if len(_INSTR) > 10000: _INSTR.clear()
-            _INSTR[k] = (seen, time.monotonic(), text)
+            _INSTR.pop(k, None)
+            if len(_INSTR) >= INSTR_MOST: _INSTR.pop(next(iter(_INSTR)))
+            _INSTR[k] = (seen, text)
     return text
 
 
@@ -113,6 +115,6 @@ def handle(me, msg, coll=None, session=None):
             counted = p["arguments"]["name"]                           # the call goes in whole: unwrap swaps name and args and refuses a core call
         try: r = ok(call.result(call.call_tool(me, name, p.get("arguments"), coll, session))); err = False
         except errors.Fail as f: r = ok(call.result(dict({"status": f.status, "error": f.msg}, **f.extra), True)); err = True   # the core's answer, unchanged
-        if isinstance(counted, str) and len(counted) <= 100: usage.count_call(me, counted, (time.monotonic() - t0) * 1000, err)
+        if isinstance(counted, str) and len(counted) <= 100: call.count_call(me, counted, (time.monotonic() - t0) * 1000, err)
         return inbox.attach(me, getattr(context.AGENT, "roles", ()), r)   # what Setups declare as due for the caller
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found: %s" % m}}

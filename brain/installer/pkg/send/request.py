@@ -9,6 +9,68 @@ A write also carries a `request_id` of its own. The brain writes once for one id
 When the brain has moved between a look and its write, its answer is another one, so its digest is too, and nothing is written.
 """
 
+
+
+import urllib.parse
+
+
+def origin_of(url, what="--brain"):
+    """https://brain.example, or http on this machine only"""
+    parts = urllib.parse.urlsplit(url.rstrip("/"))
+    if parts.scheme not in ("https", "http") or not parts.netloc:
+        raise SystemExit("%s is an origin such as https://brain.example" % what)
+    if "@" in parts.netloc:
+        raise SystemExit("%s: an address with no user or password in it" % what)
+    if parts.scheme == "http" and parts.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit("%s: https, or http on loopback" % what)
+    return "%s://%s" % (parts.scheme, parts.netloc)
+
+
+def same_origin(url, origin):
+    """True when url has the scheme, host and port of origin (a default port written out or not)"""
+    try:
+        a, b = urllib.parse.urlsplit(url), urllib.parse.urlsplit(origin)
+        ports = {"https": 443, "http": 80}
+        return (a.scheme, a.hostname, a.port or ports.get(a.scheme)) == (b.scheme, b.hostname, b.port or ports.get(b.scheme))
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def posts_only_to(origin, url, what):
+    """a credential goes only to the sign-in's own origin: else stop, naming both, before anything is sent"""
+    if not isinstance(url, str) or not same_origin(url, origin):
+        shown = url if isinstance(url, str) else repr(url)
+        parts = urllib.parse.urlsplit(shown) if isinstance(url, str) else None
+        there = "%s://%s" % (parts.scheme, parts.netloc) if parts and parts.scheme else shown
+        raise SystemExit("the %s for the sign-in to %s is at another origin, %s: nothing was sent. Sign in again: "
+                         "`python3 -m pkg signin --brain %s`" % (what, origin, there, origin))
+    return url
+
+
+import re
+
+
+def tell(*lines, file=None):
+    """Prints these, each on one line"""
+    for line in lines:
+        print(plain(line), file=file)
+
+
+def plain(text):
+    """The text with \\uXXXX for each character that does not print; the marks that turn the direction of writing are among those"""
+    return "".join(c if c.isprintable() else numbered(c) for c in str(text))
+
+
+def brief(text, most=300):
+    """Somebody else's text inside a sentence of ours: not long, and with no run of spaces that would push its end to a line of its own"""
+    text = re.sub(r"\s+", " ", str(text)).strip()
+    return text if len(text) <= most else text[:most] + "..."
+
+
+def numbered(character):
+    return re.sub("....", r"\\u\g<0>", character.encode("utf-16-be", "surrogatepass").hex())
+
+
 import uuid
 from dataclasses import dataclass, field, replace
 

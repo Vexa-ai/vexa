@@ -143,7 +143,7 @@ class WithCopies(unittest.TestCase):
         self.assertEqual(self.reads(), (self.now(), []))
         brain = send.HttpBrain("http://127.0.0.1:%d" % self.server.server_port, token="a-token")
         brain.ahead(KEYS)
-        self.assertEqual({key: ended for key, (ended, _) in brain.held.items()}, {("operator", KEYS[1]): True, ("operator", KEYS[2]): False})
+        self.assertEqual({key: ended for key, (ended, _) in brain.reads.held.items()}, {("operator", KEYS[1]): True, ("operator", KEYS[2]): False})
 
     def test_at_a_group_its_own_record_and_everyones_at_one_key_are_two_copies(self):
         self.reads()
@@ -217,6 +217,22 @@ class WithCopies(unittest.TestCase):
         there = len(os.listdir(elsewhere))
         kept.Copies("http://127.0.0.1:%d" % self.server.server_port, ANN).drop_unused()
         self.assertEqual(len(os.listdir(elsewhere)), there)
+
+    def test_another_brains_and_persons_old_copies_go_too(self):
+        other = kept.Copies("https://elsewhere.example", BOB)
+        other.put("k", [1, 1, BOB, "t"], "old")
+        os.utime(other.path("k"), (1, 1))
+        kept.Copies("https://here.example", ANN).drop_unused()
+        self.assertFalse(os.path.exists(other.path("k")))
+
+    def test_beyond_the_ceiling_the_least_lately_used_go(self):
+        mine = kept.Copies("https://here.example", ANN)
+        for at, key in enumerate(("first", "second")):
+            mine.put(key, [1, 1, ANN, "t"], "x" * 100)
+            os.utime(mine.path(key), (time.time() - 100 + at, time.time() - 100 + at))
+        with mock.patch.object(kept, "CEILING", os.path.getsize(mine.path("second"))):
+            mine.drop_unused()
+        self.assertEqual([os.path.exists(mine.path(key)) for key in ("first", "second")], [False, True])
 
     def test_what_an_install_asks_in_any_case_is_asked_together_and_once(self):
         self.file("installed:notes", 1, kind="Installed", package="Notes", release="Notes@1.0.0")

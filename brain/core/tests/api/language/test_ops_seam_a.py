@@ -1,5 +1,5 @@
 """Seam A: the op set's list, text, whole-number and exact-decimal ops in
-core/api/language/ops/shape.py, each with what computes and what is absent; the closed op list in language.v2 equals the code's."""
+core/api/language/shape.py, each with what computes and what is absent; the closed op list in language.v2 equals the code's."""
 
 import os
 import sys
@@ -8,7 +8,7 @@ BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, BRAIN)
 
 from core.api.language import forms
-from core.api.language.ops import core
+from core.api.language import ops as core
 from core.api.language import values
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 import json, os, sys

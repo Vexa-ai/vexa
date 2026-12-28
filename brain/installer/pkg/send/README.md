@@ -32,7 +32,7 @@ does it once for one id, and answers again what it did. When that brings no answ
 means it was written, and records that still have a stage to move prove neither.
 
 Everything one run asks is asked by one person: the token is read once, and renewed only while the same sign-in is kept. It goes to the
-brain's own address alone, so no redirect is followed. Whatever is shown passes `plain.py`, since a name or a sentence may come from
+brain's own address alone, so no redirect is followed. Whatever is shown passes `request.py`, since a name or a sentence may come from
 anybody.
 
 An install reads the releases in force, which are large and seldom change. So the text of each is kept in a folder of this account, one
@@ -48,13 +48,12 @@ send/
   say.py         the answer in words, each refusal with its next step; the install log
   names.py       the people, groups and records an answer speaks of, by name: it holds their ids
   warn.py        what follows from a release that a line with a key does not show
-  plain.py       what is printed, in characters that print
+  request.py       what is printed, in characters that print
   ports.py       what is needed from outside: a brain, a browser
   http.py        the brain over HTTP: its answers, its refusals, and when to ask again
   sign_in.py     a new sign-in through the browser, and the renewal of the kept one
   copies.py      copies of records already read, so that a large one is not brought twice
   stored.py      the kept sign-ins, one file for each brain, and which brain is meant
-  address.py     which addresses a token may go to: that brain's own, over https or on this machine
+  request.py     which addresses a token may go to: that brain's own, over https or on this machine
   transport.py   one HTTP request, bounded in time and in size
-  fakes.py       a stand-in browser (the stand-in brain is shared: ../../doubles/)
 ```

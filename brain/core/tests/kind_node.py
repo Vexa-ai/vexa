@@ -22,7 +22,7 @@ def kind_node(db):
 def buffers(su, A, N, kinds, flim):
     """(buffers of the second read, its plan): the node's facts of these kinds, read by the owner"""
     with As(su, A) as c:
-        c.execute("SELECT * FROM core_node_page(%s, NULL, %s::text[], %s)", (N, kinds, flim)).fetchall()   # warm
-        plan = "\n".join(r[0] for r in c.execute("EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM core_node_page(%s, NULL, %s::text[], %s)", (N, kinds, flim)).fetchall())
+        c.execute("SELECT facts FROM core_nodes_read(ARRAY[%s]::uuid[], NULL, %s::text[], %s, 0, NULL, NULL, NULL, NULL, 0, false, false, false, NULL, NULL, NULL, 0)", (N, kinds, flim)).fetchall()   # warm
+        plan = "\n".join(r[0] for r in c.execute("EXPLAIN (ANALYZE, BUFFERS) SELECT facts FROM core_nodes_read(ARRAY[%s]::uuid[], NULL, %s::text[], %s, 0, NULL, NULL, NULL, NULL, 0, false, false, false, NULL, NULL, NULL, 0)", (N, kinds, flim)).fetchall())
     m = re.search(r"Buffers: shared hit=(\d+)(?: read=(\d+))?", plan)
     return int(m.group(1)) + int(m.group(2) or 0) if m else None, plan

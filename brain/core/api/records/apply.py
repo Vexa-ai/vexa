@@ -67,7 +67,7 @@ OWNS_MAX, OWN_KEY_MAX = 20000, 512  # the Setup's `owns`: keys only, as core_app
 AN_ID = re.compile(r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}")
 LOCK_SPACE = 20261217  # apply's advisory locks, a key space of two ints: apart from 7001, 7005 and 7110 (one bigint each, core_write_locks)
 HASH = "plan_sha256"          # the answer's name for the diff's hash, the one expect sends back
-_KEYS = json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/../../../shared/contracts/api.v1/apply.keys.json"))
+with open(os.path.dirname(os.path.abspath(__file__)) + "/../../../shared/contracts/api.v1/apply.keys.json") as _f: _KEYS = json.load(_f)
 CHECKS = tuple(_KEYS["checks"])            # read only for commit_if_only, answered beside the diff (not hashed)
 VOCAB = frozenset(_KEYS["facts"] + ["access." + k for k in _KEYS["access"]] + ["op:" + k for k in _KEYS["ops"]] + _KEYS["checks"])
 ONLY_MAX, REVS_MAX = 100, DESIRED_MAX + 1
@@ -163,7 +163,7 @@ def ops_of(d, items, texts):
         gone.append({"op": "end", "id": r["id"], "reason": "retired"})
     land = [{"op": "link", "src": ALL, "dst": d["setup"], "kind": LANDING}] if d["landing"] else []
     if land: shown.append({"op": "land", "setup": d["setup"]})
-    first = [{"op": next(k for k, f in operations.OPS.items() if f is operations.op_begin)}]   # op_begin: a batch's first op, by a member of the operator's group
+    first = [{"op": "install"}]   # a batch's first op (operations.op_begin): only a member of the operator's group may
     return shown, first + made + back + edits + links + gone + land, per
 
 
