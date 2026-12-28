@@ -8,7 +8,8 @@
 --             turns it into a position once (carrying/place)
 --   answers   a kept answer (a receipt) older than answers_keep_days
 --   versions  a Setup out of force but the three newest of its package, with what is filed in it alone and its ties; one that
---             another record ties to (by more than a grant, a filing or a 110) is carried, and so is such a record filed in one
+--             another record ties to (by more than a grant, a filing or a 110), or that run_due or landed_kind names, is carried, and so
+--             is such a record filed in one
 --   releases  a stored release (a record at a key release:<name>) but the three newest of its package and keeper and those in force
 --   events    an outside event past its term by the new core's own condition (core_events_end): not ended, older than events_keep_days
 --             and than the worker's place, no run of it waits, runs or failed unsettled, and no record names it
@@ -50,7 +51,7 @@ CREATE TABLE carry_from.slot AS
 
 -- versions
 \echo 'step:versions' 0
-CREATE TABLE carry_from.tied AS SELECT DISTINCT dst AS id FROM carry_from.l WHERE kind NOT IN (1, 2, 3, 5, 110);
+CREATE TABLE carry_from.tied AS SELECT DISTINCT dst AS id FROM carry_from.l WHERE kind NOT IN (1, 2, 3, 5, 110) UNION SELECT id FROM carry_from.named;
 ANALYZE carry_from.tied;
 INSERT INTO carry_from.left_node
   SELECT s.id, 'versions' FROM (
