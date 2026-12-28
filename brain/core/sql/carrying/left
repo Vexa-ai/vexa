@@ -7,7 +7,8 @@
 --             newest of each in run_kept, and the check below says it is there. The worker's newest place stays a fact: the carry
 --             turns it into a position once (carrying/place)
 --   answers   a kept answer (a receipt) older than answers_keep_days
---   versions  a Setup out of force but the three newest of its package, with what is filed in it alone and its ties
+--   versions  a Setup out of force but the three newest of its package, with what is filed in it alone and its ties; one that
+--             another record ties to (by more than a grant, a filing or a 110) is carried, and so is such a record filed in one
 --   releases  a stored release (a record at a key release:<name>) but the three newest of its package and keeper and those in force
 --   events    an outside event past its term by the new core's own condition (core_events_end): not ended, older than events_keep_days
 --             and than the worker's place, no run of it waits, runs or failed unsettled, and no record names it
@@ -49,14 +50,17 @@ CREATE TABLE carry_from.slot AS
 
 -- versions
 \echo 'step:versions' 0
+CREATE TABLE carry_from.tied AS SELECT DISTINCT dst AS id FROM carry_from.l WHERE kind NOT IN (1, 2, 3, 5, 110);
+ANALYZE carry_from.tied;
 INSERT INTO carry_from.left_node
   SELECT s.id, 'versions' FROM (
     SELECT n.id, row_number() OVER (PARTITION BY n.name ORDER BY n.seq DESC) AS newer FROM carry_from.n n
      WHERE n.kind = 'Setup' AND NOT EXISTS (SELECT 1 FROM carry_from.landed l WHERE l.setup = n.id)) s
-   WHERE s.newer > 3 ON CONFLICT DO NOTHING;
+   WHERE s.newer > 3 AND NOT EXISTS (SELECT 1 FROM carry_from.tied t WHERE t.id = s.id) ON CONFLICT DO NOTHING;
 INSERT INTO carry_from.left_node
   SELECT i.src, 'versions' FROM carry_from.l i LEFT JOIN carry_from.left_node g ON g.id = i.dst AND g.class = 'versions'
    WHERE i.kind = 5 AND NOT EXISTS (SELECT 1 FROM carry_from.landed l WHERE l.setup = i.src)
+     AND NOT EXISTS (SELECT 1 FROM carry_from.tied t WHERE t.id = i.src)
    GROUP BY i.src HAVING bool_and(g.id IS NOT NULL) ON CONFLICT DO NOTHING;
 
 -- releases
