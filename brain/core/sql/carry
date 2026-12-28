@@ -10,11 +10,11 @@
 # The door of the older one is shut by whoever runs this (REVOKE CONNECT ON DATABASE <older> FROM PUBLIC, core_app; or the clean-base tool): the
 # carry refuses when anybody else is connected at its start or at its end, and reads the whole older base in one snapshot.
 #
-#   0. what stays behind (carrying/left): node, link, fact and core_creator are read once into narrow lists on the new base, side by side by page
-#      ranges (AT_ONCE at a time), and the machine's own finished work is named class by class, each with its records and facts. It
-#      stops before any row is copied when something left is unread by the worker, written by a person, or tied to from a
-#      record that stays
-#   1. the truth, the current tables and the machine's waiting work are copied in pieces of PIECE_PAGES pages, AT_ONCE at a time, no
+#   0. what stays behind (carrying/left): node, link, fact and core_creator are read once into narrow lists on the new base, each in one
+#      sequential read that rests on its way (CARRY_REST), and the machine's own finished work is named class by class, each with its
+#      records and facts. It stops before any row is copied when something left is unread by the worker, written by a person, or tied to
+#      from a record that stays
+#   1. the truth, the current tables and the machine's waiting work are copied in pieces of PIECE_PAGES pages, one after another, no
 #      trigger on the way: only the columns both databases have; node, link and fact only the kept ones, joined to the hash of the kept
 #      records; finished runs older than runs_keep_days, answers and day counters past their term are left behind
 #   2. the sequences take the older database's values, so ids and the stream's positions go on where they stood
@@ -25,7 +25,7 @@
 #      database is left as it is, to be read or dropped
 #
 # The older brain is at 146: the last of the numbered steps a brain ran before the schema was written whole (whole-1 in steps/ledger). It
-# needs psql alone, so anybody with this code can carry their own brain; one below 146 runs the steps of its own version up to 146 first. Exit 0: the new database holds everything and every check says 0; then the person who runs it switches over.
+# needs psql and GNU split alone, so anybody with this code can carry their own brain; one below 146 runs the steps of its own version up to 146 first. Exit 0: the new database holds everything and every check says 0; then the person who runs it switches over.
 #
 # Every line it prints has one form, «<name> <count> <seconds>»: a table, a check or a stage, how many, and the seconds since the line
 # before. A stop is one closed line on stderr, «stop <step> <SQLSTATE, or none> <seconds of the whole run> <name of the stop>»: the step
@@ -37,10 +37,12 @@ cd "$(dirname "$0")"
 beside=; [ "${1:-}" != --beside ] || { beside=yes; shift; }
 older=${1:?the older database, then the new one}
 newer=${2:?the new database, made by create-database.sh --tables}
-piece=${PIECE_PAGES:-4096}                     # 32 MB a piece: what one COPY holds in memory at most
+piece=${PIECE_PAGES:-4096}                     # 32 MB a piece: what one COPY into the new base holds at most
 [[ "$piece" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "stop PIECE_PAGES none 0 not_a_number" >&2; exit 2; }
-at_once=${AT_ONCE:-4}                           # pieces read side by side
+at_once=${AT_ONCE:-4}                           # checks of the new base side by side
 [[ "$at_once" =~ ^[1-9][0-9]?$ ]] || { echo "stop AT_ONCE none 0 not_a_number" >&2; exit 2; }
+rest=${CARRY_REST:-0.1}                         # seconds the read of the older base rests at every 8 MB: others may live on that server
+[[ "$rest" =~ ^[0-9]([.][0-9]{1,3})?$ ]] || { echo "stop CARRY_REST none 0 not_a_number" >&2; exit 2; }
 
 PSQL="${PSQL:-psql} -v VERBOSITY=sqlstate"
 said=$(mktemp)                                  # what psql says: read for the SQLSTATE of a stop, never printed
@@ -167,23 +169,17 @@ columns() {
 # count and an order-free sum of each row's hash, over the carried columns and rows
 digest() { echo "SET ROLE core_owner; SELECT count(*) || ' ' || coalesce(sum(hashtext(x::text)::numeric), 0) FROM (SELECT $2 FROM public.$1 $3) x"; }
 
-# Every page range of an older table, AT_ONCE at a time: $1 the table, $2 a statement whose @ is the range's condition on its rows,
-# $3 what the new base does with the rows of a range (they come on its stdin).
+# An older table read once, from its first page to its last, and cut here: $1 the table, $2 a statement whose @ stands for the rest below,
+# $3 what the new base does with a piece's rows (they come on its stdin). One sequential read goes through the server's small ring of
+# buffers; a read by page ranges does not: it fills the shared memory and drives out the pages of every other database there. The rest is
+# taken inside the read, at the first row of every 8 MB, so the disk is not held for long. A line longer than a piece stops the carry.
 pieces() {
-    local t=$1 read=$2 pages a range failed running=()
-    failed=$(mktemp)
-    pages=$(from -c "SELECT max(s) / current_setting('block_size')::int + 1 FROM (SELECT pg_relation_size('public.$t') AS s
-                       UNION ALL SELECT pg_relation_size(relid) FROM pg_partition_tree('public.$t')) x")
-    for ((a = 0; a < pages; a += piece)); do
-        range="ctid >= '($a,0)'::tid AND ctid < '($((a + piece)),0)'::tid"
-        { from -c "SET ROLE core_owner" -c "COPY (${read//@/$range}) TO STDOUT" |
-              into -c "SET ROLE core_owner" -c "SET enable_nestloop = off" "${@:3}" >/dev/null || echo "$a" >>"$failed"; } &
-        running+=($!)                          # only these are waited for: the session holding the snapshot runs on
-        [ ${#running[@]} -lt "$at_once" ] || { wait "${running[@]}"; running=(); }
-    done
-    [ ${#running[@]} = 0 ] || wait "${running[@]}"
-    [ ! -s "$failed" ] || stop pieces "$t"
-    rm -f "$failed"
+    local t=$1 read=$2 run calm
+    calm="CASE WHEN (ctid::text::point)[1] = 1 AND (ctid::text::point)[0]::bigint % 1024 = 0 THEN pg_sleep($rest)::text IS NOT NULL ELSE true END"
+    run=$(mktemp); { echo -n "$PSQL "; printf '%q ' -X -q -v ON_ERROR_STOP=1 -d "$newer" -At -c "SET ROLE core_owner" -c "SET enable_nestloop = off" "${@:3}"; } >"$run"
+    from -c "SET ROLE core_owner" -c "COPY (${read//@/"$calm"}) TO STDOUT" |
+        split -C "$((piece * 8192))" --filter="bash $run >/dev/null 2>>$said" || { rm -f "$run"; stop pieces "$t"; }
+    rm -f "$run"
 }
 
 # ---- 0. what stays behind

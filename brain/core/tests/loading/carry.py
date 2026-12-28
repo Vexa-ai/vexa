@@ -4,7 +4,7 @@ The older brain is a dump at the path in CARRY_OLDER_SQL (a base at step 146 hol
 repository. Without it, this file says in one line that it did not run and why, and ends green; core/tests/run shows that line.
 
 Needs a server at PGURL (a superuser, no brain on it), psql, and nothing else: two databases are made on it and dropped after.
-  - the copy goes page by page, eight at once, and the author of the most records edited their own record last
+  - the copy goes in many small pieces of one sequential read, and the author of the most records edited their own record last
   - the older one is a brain at step 146 holding the invented company, loaded from the dump at CARRY_OLDER_SQL
   - carry refuses a new database that already holds records, and an older one somebody else is connected to; under a name of its
     own (not «carry») it still carries
@@ -32,7 +32,7 @@ if not OLDER or not os.path.isfile(OLDER):
     sys.exit(0)
 URL = os.environ["PGURL"]
 ENV = {k: v for k, v in os.environ.items() if k != "PSQL"}
-ENV.update(PIECE_PAGES="1", AT_ONCE="8")   # pages one by one, eight at once: a record's author lies in another piece   # carry and the install reach the bases at URL by the psql on the path
+ENV.update(PIECE_PAGES="8", AT_ONCE="8", CARRY_REST="0.01")   # 64 KB a piece: a record's author lies in another piece   # carry and the install reach the bases at URL by the psql on the path
 
 
 ITEM = "00000000-0000-4000-8000-0000000000d1"
