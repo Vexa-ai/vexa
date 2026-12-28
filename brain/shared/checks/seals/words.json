@@ -5120,21 +5120,23 @@
    "changes": 1,
    "part": 1
   },
-  "core/sql/carrying/left.sql": {
+  "core/sql/carrying/left": {
    "broker": 2,
    "ends": 1,
    "gate": 2,
-   "join": 2,
+   "join": 18,
    "map": 1,
    "min": 1,
    "package": 4,
+   "primary": 4,
    "release": 13,
    "row": 7,
    "rule": 1,
    "takes": 1
   },
-  "core/sql/carrying/place.sql": {
+  "core/sql/carrying/place": {
    "hold": 2,
+   "join": 1,
    "min": 1,
    "never": 1,
    "row": 2

@@ -5,7 +5,7 @@
 --             of each automation goes on in run_due. An item with no result is carried whole, and the new worker runs it
 --   worker    the worker's statements on records (runs, cursors, places, held windows) and the queue's leases: the new core keeps the
 --             newest of each in run_kept, and the check below says it is there. The worker's newest place stays a fact: the carry
---             turns it into a position once (carrying/place.sql)
+--             turns it into a position once (carrying/place)
 --   answers   a kept answer (a receipt) older than answers_keep_days
 --   versions  a Setup out of force but the three newest of its package, with what is filed in it alone and its ties
 --   releases  a stored release (a record at a key release:<name>) but the three newest of its package and keeper and those in force
@@ -171,7 +171,7 @@ CREATE TABLE carry_from.tie AS
 SELECT 'must:tie:' || t.class || ':' || t.kind || ' ' || t.n FROM carry_from.tie t ORDER BY 1 LIMIT 50;
 -- Unread counts only what an automation can wait for: a version, a release, an outside event. Queue items, the worker's statements,
 -- marks, answers and halves are the machine's own record of work already done: no automation waits for them. The worker's place is the one
--- it kept last (read_upto): from step 136 that is its own newest row of run_kept, as place.sql takes it, and the newest place fact is older.
+-- it kept last (read_upto): from step 136 that is its own newest row of run_kept, as carrying/place takes it, and the newest place fact is older.
 SELECT
   (SELECT coalesce(sum(n), 0) FROM carry_from.tie) AS ties_to_left,
   (SELECT count(*) FROM (SELECT f.node, f.id, f.tx FROM carry_from.f f JOIN carry_from.left_node g ON g.id = f.node

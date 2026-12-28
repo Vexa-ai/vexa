@@ -10,7 +10,7 @@
 # The door of the older one is shut by whoever runs this (REVOKE CONNECT ON DATABASE <older> FROM PUBLIC, core_app; or the clean-base tool): the
 # carry refuses when anybody else is connected at its start or at its end, and reads the whole older base in one snapshot.
 #
-#   0. what stays behind (carrying/left.sql): node, link, fact and core_creator are read once into narrow lists on the new base, side by side by page
+#   0. what stays behind (carrying/left): node, link, fact and core_creator are read once into narrow lists on the new base, side by side by page
 #      ranges (AT_ONCE at a time), and the machine's own finished work is named class by class, each with its records and facts. It
 #      stops before any row is copied when something left is unread by the worker, written by a person, or tied to from a
 #      record that stays
@@ -137,7 +137,7 @@ known=$(into -c "SET ROLE core_owner; SELECT string_agg(quote_literal(key), ',')
 keep_days=$(into -c "SET ROLE core_owner; SELECT coalesce(public.core_keep_days('runs_keep_days')::text, '')")
 meter_days=$(into -c "SET ROLE core_owner; SELECT coalesce(public.core_keep_days('meters_keep_days'), 2)")
 answer_days=$(into -c "SET ROLE core_owner; SELECT coalesce(public.core_keep_days('answers_keep_days'), 2)")
-# the rows of node, link and fact that are carried: of a record kept, and no fact or tie left behind (carrying/left.sql)
+# the rows of node, link and fact that are carried: of a record kept, and no fact or tie left behind (carrying/left)
 keep() {
     case "$1" in
         node) echo "WHERE EXISTS (SELECT 1 FROM carry_from.kept k WHERE k.id = p.id)" ;;
@@ -238,7 +238,7 @@ facts=$(into -c "SET ROLE core_owner; SELECT count(*) FROM carry_from.f")
 line lists "$facts"
 # each step of what stays behind may take 300 s and one more for every 20,000 facts: it never stands unseen, and a large base is no stop
 into -v step_limit="$((300 + facts / 20000))s" -v queue="$(one "public.core_key_id_of(public.core_operator(), 'worker:queue')")" -v worker="$(one "public.core_worker()")" \
-     -v operator="$(one "public.core_operator()")" -v conn="$(one "public.core_rule_connections()")" -f carrying/left.sql |
+     -v operator="$(one "public.core_operator()")" -v conn="$(one "public.core_rule_connections()")" -f carrying/left |
     while read -r name n; do line "$name" "$n"; done || stop left_behind
 
 # Condition 4 is counted before anything moves: earlier texts kept as the replaced stretch, which node_rev must hold whole.
@@ -317,12 +317,12 @@ from -c "SELECT format('SELECT setval(s.oid, greatest(%2\$s, n.v), %3\$L OR n.ca
 
 # ---- 3. the worker's place: positions go with the facts, and the worker goes on from its own place, nothing skipped, nothing twice.
 # A base with positions carried them above. A base without them (146) kept its place as a transaction and the last fact read of it: the
-# newest stream_place the worker wrote. carrying/place.sql turns it into a position once, and gives the facts not read their positions;
+# newest stream_place the worker wrote. carrying/place turns it into a position once, and gives the facts not read their positions;
 # a base with facts and no place, or a place that does not read as one, is refused rather than guessed: it never begins from now.
 if [ "$(from -c "SELECT to_regclass('public.change_top') IS NOT NULL")" = t ]; then
     line stream:position "$(into -c "SET ROLE core_owner; SELECT coalesce(max(pos), 0) FROM public.change_top")"
 else
-    place=$(into -f carrying/place.sql | tail -1) || stop worker_place
+    place=$(into -f carrying/place | tail -1) || stop worker_place
     line worker:position "$place"
     line worker:unread "$(into -c "SET ROLE core_owner; SELECT count(*) FROM public.change WHERE pos > $place")"   # given again, once each
 fi
