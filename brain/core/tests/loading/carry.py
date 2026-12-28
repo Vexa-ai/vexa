@@ -32,7 +32,7 @@ if not OLDER or not os.path.isfile(OLDER):
     sys.exit(0)
 URL = os.environ["PGURL"]
 ENV = {k: v for k, v in os.environ.items() if k != "PSQL"}
-ENV.update(PIECE_PAGES="8", AT_ONCE="8", CARRY_REST="0.01")   # 64 KB a piece: a record's author lies in another piece   # carry and the install reach the bases at URL by the psql on the path
+ENV.update(PIECE_PAGES="8", AT_ONCE="8", CARRY_REST="0.001")   # 64 KB a piece: a record's author lies in another piece   # carry and the install reach the bases at URL by the psql on the path
 
 
 ITEM = "00000000-0000-4000-8000-0000000000d1"

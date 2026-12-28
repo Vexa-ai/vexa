@@ -41,7 +41,7 @@ piece=${PIECE_PAGES:-4096}                     # 32 MB a piece: what one COPY in
 [[ "$piece" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "stop PIECE_PAGES none 0 not_a_number" >&2; exit 2; }
 at_once=${AT_ONCE:-4}                           # checks of the new base side by side
 [[ "$at_once" =~ ^[1-9][0-9]?$ ]] || { echo "stop AT_ONCE none 0 not_a_number" >&2; exit 2; }
-rest=${CARRY_REST:-0.1}                         # seconds the read of the older base rests at every 8 MB: others may live on that server
+rest=${CARRY_REST:-0.05}                        # seconds the read of the older base rests at every 1 MB: others may live on that server
 [[ "$rest" =~ ^[0-9]([.][0-9]{1,3})?$ ]] || { echo "stop CARRY_REST none 0 not_a_number" >&2; exit 2; }
 
 PSQL="${PSQL:-psql} -v VERBOSITY=sqlstate"
@@ -172,10 +172,10 @@ digest() { echo "SET ROLE core_owner; SELECT count(*) || ' ' || coalesce(sum(has
 # An older table read once, from its first page to its last, and cut here: $1 the table, $2 a statement whose @ stands for the rest below,
 # $3 what the new base does with a piece's rows (they come on its stdin). One sequential read goes through the server's small ring of
 # buffers; a read by page ranges does not: it fills the shared memory and drives out the pages of every other database there. The rest is
-# taken inside the read, at the first row of every 8 MB, so the disk is not held for long. A line longer than a piece stops the carry.
+# taken inside the read, at the first row of every 1 MB, so the disk is not held for long. A line longer than a piece stops the carry.
 pieces() {
     local t=$1 read=$2 run calm
-    calm="CASE WHEN (ctid::text::point)[1] = 1 AND (ctid::text::point)[0]::bigint % 1024 = 0 THEN pg_sleep($rest)::text IS NOT NULL ELSE true END"
+    calm="CASE WHEN (ctid::text::point)[1] = 1 AND (ctid::text::point)[0]::bigint % 128 = 0 THEN pg_sleep($rest)::text IS NOT NULL ELSE true END"
     run=$(mktemp); { echo -n "$PSQL "; printf '%q ' -X -q -v ON_ERROR_STOP=1 -d "$newer" -At -c "SET ROLE core_owner" -c "SET enable_nestloop = off" "${@:3}"; } >"$run"
     from -c "SET ROLE core_owner" -c "COPY (${read//@/"$calm"}) TO STDOUT" |
         split -C "$((piece * 8192))" --filter="bash $run >/dev/null 2>>$said" || { rm -f "$run"; stop pieces "$t"; }
