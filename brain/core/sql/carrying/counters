@@ -1,0 +1,23 @@
+-- The counters of a carried base against the numbers they gave: run by `carry` on the new base (after the copy, and as its check), as the
+-- owner; nothing of it stays in the core. One line a counter, «<counter> <its next number> <the highest number it gave in its tables>»:
+--   core_seq      node.seq, link.seq, fact.seq
+--   fact_id_seq   fact.id, run_kept.id
+--   link_rec_seq  the lid of link facts (fact.body->>'lid')
+--   change_pos    change.pos
+--   run.seq and run_note.n, the two identity columns
+-- A counter is right when its next number is above every number it gave: a write after the carry is then the newest by number, as every
+-- reader of «the latest» (ORDER BY id DESC, seq DESC) takes it.
+SET ROLE core_owner;
+CREATE FUNCTION pg_temp.counter_next(s regclass) RETURNS bigint LANGUAGE sql AS $$
+  SELECT CASE WHEN q.last_value IS NULL THEN q.start_value ELSE q.last_value + 1 END
+    FROM pg_sequences q WHERE format('%I.%I', q.schemaname, q.sequencename)::regclass = s $$;
+SELECT x.name, coalesce(pg_temp.counter_next(x.s), 0), coalesce(x.top, 0) FROM (
+  SELECT 'core_seq' AS name, 'public.core_seq'::regclass AS s,
+         greatest((SELECT max(seq) FROM public.node), (SELECT max(seq) FROM public.link), (SELECT max(seq) FROM public.fact)) AS top
+  UNION ALL SELECT 'fact_id_seq', 'public.fact_id_seq'::regclass, greatest((SELECT max(id) FROM public.fact), (SELECT max(id) FROM public.run_kept))
+  UNION ALL SELECT 'link_rec_seq', 'public.link_rec_seq'::regclass,
+         (SELECT max((f.body->>'lid')::bigint) FROM public.fact f WHERE f.source = 'core' AND f.body->>'lid' ~ '^[0-9]{1,18}$')
+  UNION ALL SELECT 'change_pos', 'public.change_pos'::regclass, (SELECT max(pos) FROM public.change)
+  UNION ALL SELECT 'run_seq', pg_get_serial_sequence('public.run', 'seq')::regclass, (SELECT max(seq) FROM public.run)
+  UNION ALL SELECT 'run_note_n', pg_get_serial_sequence('public.run_note', 'n')::regclass, (SELECT max(n) FROM public.run_note)) x
+ ORDER BY 1;

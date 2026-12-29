@@ -310,6 +310,15 @@ from -c "SELECT format('SELECT setval(s.oid, greatest(%2\$s, n.v), %3\$L OR n.ca
                                   WHERE q.schemaname || ''.'' || q.sequencename = %1\$L) n WHERE s.oid IS NOT NULL;',
                         schemaname || '.' || sequencename, coalesce(last_value, 1), last_value IS NOT NULL) FROM pg_sequences WHERE schemaname = 'public'" |
     into -c "SET ROLE core_owner" -f - >/dev/null
+# a counter the older base gives as empty (never called there: a base filled by COPY, or read without a right on it) would begin again
+# near 1 under numbers already given, and every reader of «the newest by number» would take an old row: each counter stands above every
+# number it gave in the new base, or the carry stops here and names it (the stream's positions are made in step 3 and checked last)
+counters() { into -F ' ' -f carrying/counters; }
+while read -r name next top; do
+    [ -n "$name" ] && [ "$name" != change_pos ] || continue
+    [ "$next" -gt "$top" ] || stop counter_empty "$name"
+done <<<"$(counters)" || stop counters
+line counters "$(counters | grep -vc '^$')"
 
 # ---- 3. the worker's place: positions go with the facts, and the worker goes on from its own place, nothing skipped, nothing twice.
 # A base with positions carried them above. A base without them (146) kept its place as a transaction and the last fact read of it: the
@@ -387,6 +396,7 @@ made_checks() {
 }
 made_checks
 check table_class "$(into -c "SET ROLE core_owner; SELECT public.core_table_class_check()")"
+check counters "$(counters | awk '$2 <= $3' | wc -l | tr -d ' ')"   # every counter, the stream's included, above every number it gave
 # the worker's identity, by the door a new base uses: made where it is missing, then the same check as every base's
 line worker:made "$(into -c "SET ROLE core_owner; SELECT public.core_worker_ensure()::int")"
 check worker "$(into -c "SET ROLE core_owner; SELECT public.core_worker_check()")"
