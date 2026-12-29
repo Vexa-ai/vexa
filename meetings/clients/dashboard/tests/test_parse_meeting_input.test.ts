@@ -106,6 +106,84 @@ describe("parseMeetingInput", () => {
       expect(parseMeetingInput(`${join}%E2%82%2`)?.platform).toBe("teams");
     });
 
+    it("parses a classic deep link on teams.cloud.microsoft", () => {
+      const r = parseMeetingInput(
+        "https://teams.cloud.microsoft/l/meetup-join/19%3ameeting_NzAbCdEf%40thread.v2/0?context=%7b%7d"
+      );
+      expect(r?.platform).toBe("teams");
+      expect(r?.meetingId).toBe("19:meeting_NzAbCdEf@thread.v2");
+      expect(r?.platformNeeded).toBeUndefined();
+    });
+
+    it("parses a short link with passcode on teams.cloud.microsoft", () => {
+      const url = "https://teams.cloud.microsoft/meet/2345678901234?p=abc";
+      expect(parseMeetingInput(url)).toEqual({
+        platform: "teams", meetingId: "2345678901234", passcode: "abc", originalUrl: url,
+      });
+    });
+
+    it.each([
+      "https://teams.cloud.microsoft.evil.example/meet/2345678901234?p=abc",
+      "https://teams.cloud.microsoft.evil.example/l/meetup-join/19%3ameeting_NzAbCdEf%40thread.v2",
+      "https://evilteams.cloud.microsoft/meet/2345678901234?p=abc",
+      "https://evil.example/teams.cloud.microsoft/meet/2345678901234?p=abc",
+    ])("does not read a look-alike host as Teams: %s", (url) => {
+      const r = parseMeetingInput(url);
+      expect(r?.platform === "teams" && !r?.platformNeeded).toBe(false);
+    });
+
+    it("reads a Teams link inside a sentence, keeping the link alone", () => {
+      const link = "https://teams.microsoft.com/meet/2345678901234?p=abc";
+      expect(parseMeetingInput(`Join: ${link}`)).toEqual({
+        platform: "teams", meetingId: "2345678901234", passcode: "abc", originalUrl: link,
+      });
+    });
+
+    it("reads a Teams link inside a whole pasted invitation", () => {
+      const link = "https://teams.cloud.microsoft/l/meetup-join/19%3ameeting_NzAbCdEf%40thread.v2/0?context=%7b%7d";
+      const text = `Microsoft Teams meeting\nJoin on your computer, mobile app or room device\n${link}\nMeeting ID: 234 567 890 123\nPasscode: zz9`;
+      expect(parseMeetingInput(text)).toEqual({
+        platform: "teams", meetingId: "19:meeting_NzAbCdEf@thread.v2", passcode: undefined, originalUrl: link,
+      });
+    });
+
+    it("reads a Teams link in angle brackets", () => {
+      const link = "https://teams.live.com/meet/9300000000034?p=abc";
+      expect(parseMeetingInput(`<${link}>`)).toEqual({
+        platform: "teams", meetingId: "9300000000034", passcode: "abc", originalUrl: link,
+      });
+    });
+
+    it("keeps a closing bracket that belongs to the link, and drops one that closes the sentence", () => {
+      const link = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_NzAbCdEf%40thread.v2/0?context={"Tid":"1"}';
+      expect(parseMeetingInput(link)?.originalUrl).toBe(link);
+      expect(parseMeetingInput(`(see ${link}).`)?.originalUrl).toBe(link);
+    });
+
+    it("takes the passcode from the Teams link alone", () => {
+      const link = "https://teams.microsoft.com/meet/2345678901234";
+      const r = parseMeetingInput(`${link} notes: https://docs.example.test/page?p=other`);
+      expect(r?.originalUrl).toBe(link);
+      expect(r?.passcode).toBeUndefined();
+    });
+
+    it("refuses a look-alike Teams host inside text too", () => {
+      for (const text of [
+        "Join: https://teams.cloud.microsoft.evil.example/meet/2345678901234?p=abc",
+        "Join: <https://teams.microsoft.com@evil.example/meet/2345678901234?p=abc>",
+      ]) {
+        const r = parseMeetingInput(text);
+        expect(r?.platform === "teams" && !r?.platformNeeded).toBe(false);
+      }
+    });
+
+    it("leaves a Safe Links-wrapped Teams link to the platform picker, as before", () => {
+      const safe = "https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F2345678901234%3Fp%3Dabc&data=05&reserved=0";
+      const r = parseMeetingInput(safe);
+      expect(r?.platformNeeded).toBe(true);
+      expect(r?.originalUrl).toBe(safe);
+    });
+
     it("parses bare Teams meeting ID (12+ digits)", () => {
       const r = parseMeetingInput("930000000003400");
       expect(r?.platform).toBe("teams");

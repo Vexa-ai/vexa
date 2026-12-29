@@ -23,6 +23,59 @@ function lenientDecode(s: string): string {
   });
 }
 
+/** The Teams web-client hosts (each also covers its subdomains): world-wide, personal, the GCC-High/DoD clouds
+ *  and the cloud.microsoft rename. The one list this parser reads a Teams link by. */
+export const TEAMS_HOSTS = ["teams.microsoft.com", "teams.live.com", "teams.microsoft.us", "teams.cloud.microsoft"];
+
+/** The meeting path of a Teams link: `/l/meetup-join/<thread>/…` or `/meet/<id>`. */
+const teamsPathRegex = /^https?:\/\/[^/?#]+\/(?:l\/meetup-join|meet)\/([^\s?#]+)/i;
+
+/** True when `host` is a Teams host or a subdomain of one. */
+function isTeamsHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return TEAMS_HOSTS.some((t) => h === t || h.endsWith(`.${t}`));
+}
+
+const LINK_BRACKETS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+/** A word without what closes the sentence around it: dots, commas and semicolons at its end, and a closing bracket
+ *  only when the word holds no opening one for it (`(see https://…/meet/1)` loses `)`, `…?context={"Tid":"1"}` keeps
+ *  its `}`). */
+function trimLinkEnd(word: string): string {
+  let w = word;
+  for (;;) {
+    const last = w.slice(-1);
+    if (last === "." || last === "," || last === ";") {
+      w = w.slice(0, -1);
+      continue;
+    }
+    const open = LINK_BRACKETS[last];
+    if (open && w.split(open).length - 1 < w.split(last).length - 1) {
+      w = w.slice(0, -1);
+      continue;
+    }
+    return w;
+  }
+}
+
+/** The first Teams link in pasted text (a bare link, a sentence, a whole invitation, `<link>`), with its scheme;
+ *  null when there is none. Each whitespace- or angle-bracket-separated word is read as a URL and its parsed hostname
+ *  compared, so a host that only begins with a Teams host (teams.cloud.microsoft.evil.example), a Teams host named
+ *  in a path or query, or user info before another host is not a Teams link. */
+function teamsLinkIn(text: string): string | null {
+  for (const word of text.split(/[\s<>]+/)) {
+    const token = trimLinkEnd(word.replace(/^[(\[{]+/, ""));
+    if (!token) continue;
+    const url = /^https?:\/\//i.test(token) ? token : `https://${token}`;
+    try {
+      if (isTeamsHost(new URL(url).hostname)) return url;
+    } catch {
+      /* not a URL */
+    }
+  }
+  return null;
+}
+
 // Parse Google Meet, Zoom, or Teams URL/meeting ID
 export function parseMeetingInput(input: string): ParsedMeetingInput | null {
   const trimmed = input.trim();
@@ -45,9 +98,10 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
   // Microsoft Teams URL patterns
   // https://teams.microsoft.com/l/meetup-join/...
   // https://teams.live.com/meet/9300000000034?p=TESTTEAMSPASSCODE2
-  const teamsUrlRegex = /(?:https?:\/\/)?(?:teams\.microsoft\.com|teams\.live\.com)\/(?:l\/meetup-join|meet)\/([^\s?#]+)/i;
-  const teamsMatch = trimmed.match(teamsUrlRegex);
-  if (teamsMatch) {
+  // https://teams.cloud.microsoft/meet/2345678901234?p=abc
+  const teamsLink = teamsLinkIn(trimmed);
+  const teamsMatch = teamsLink?.match(teamsPathRegex);
+  if (teamsLink && teamsMatch) {
     // Extract meeting ID and passcode from the URL
     const meetingPath = teamsMatch[1];
     // URL decode and extract the meeting thread id
@@ -55,13 +109,12 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
     const meetingId = decodedPath.split('/')[0] || decodedPath;
 
     // Extract passcode from query parameter (p=...)
-    const passcodeMatch = trimmed.match(/[?&]p=([^&]+)/i);
+    const passcodeMatch = teamsLink.match(/[?&]p=([^&]+)/i);
     const passcode = passcodeMatch ? lenientDecode(passcodeMatch[1]) : undefined;
 
-    // Preserve original URL — Teams domains vary (teams.microsoft.com, teams.live.com)
+    // The link alone, as pasted — Teams domains vary (TEAMS_HOSTS)
     // and the bot needs the exact URL to join successfully
-    const originalUrl = trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
-    return { platform: "teams", meetingId, passcode, originalUrl };
+    return { platform: "teams", meetingId, passcode, originalUrl: teamsLink };
   }
 
   // Zoom URL patterns
@@ -89,16 +142,15 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
     return { platform: "teams", meetingId: trimmed };
   }
 
-  // Generic Teams detection - contains teams.microsoft.com
-  if (trimmed.toLowerCase().includes('teams.microsoft.com') || trimmed.toLowerCase().includes('teams.live.com')) {
+  // Generic Teams detection - any other path on a Teams host
+  if (teamsLink) {
     // Try to extract any usable ID
-    const genericId = trimmed.replace(/^https?:\/\//, '').split('/').pop()?.split('?')[0];
+    const genericId = teamsLink.replace(/^https?:\/\//i, '').split('/').pop()?.split('?')[0];
     if (genericId) {
       // Also try to extract passcode from query string
-      const passcodeMatch = trimmed.match(/[?&]p=([^&]+)/i);
+      const passcodeMatch = teamsLink.match(/[?&]p=([^&]+)/i);
       const passcode = passcodeMatch ? lenientDecode(passcodeMatch[1]) : undefined;
-      const originalUrl = trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
-      return { platform: "teams", meetingId: genericId, passcode, originalUrl };
+      return { platform: "teams", meetingId: genericId, passcode, originalUrl: teamsLink };
     }
   }
 

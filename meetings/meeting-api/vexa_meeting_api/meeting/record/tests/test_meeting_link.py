@@ -238,3 +238,44 @@ class TestNextcloudTalk:
     def test_undeclared_host_is_never_talk(self, monkeypatch):
         monkeypatch.delenv("VEXA_NEXTCLOUD_HOSTS", raising=False)
         assert parse_meeting_url("https://cloud.example.org/call/abc123xy") is None
+
+
+class TestTeamsCloudMicrosoftHost:
+    """teams.cloud.microsoft (the new Teams web app) is read like teams.microsoft.com: on a pasted
+    link, on a calendar event, and by the bot spawn's host rule; a look-alike host is not."""
+
+    THREAD = "19:meeting_NzAbCdEf@thread.v2"
+
+    def test_classic_deep_link(self):
+        url = f"https://teams.cloud.microsoft/l/meetup-join/{self.THREAD}/0?context=%7b%7d"
+        assert parse_meeting_url(url) == ("teams", self.THREAD)
+
+    def test_short_link_with_passcode(self):
+        assert parse_meeting_url("https://teams.cloud.microsoft/meet/2345678901234?p=abc") == (
+            "teams", "2345678901234",
+        )
+
+    def test_look_alike_host_is_refused(self):
+        assert parse_meeting_url("https://teams.cloud.microsoft.evil.example/meet/2345678901234?p=abc") is None
+        assert parse_meeting_url(
+            f"https://teams.cloud.microsoft.evil.example/l/meetup-join/{self.THREAD}") is None
+        assert parse_meeting_url("https://evilteams.cloud.microsoft/meet/2345678901234?p=abc") is None
+
+    def test_calendar_event_link(self):
+        text = "Join: https://teams.cloud.microsoft/meet/2345678901234?p=abc ."
+        assert find_meeting_link(text) == (
+            "teams", "2345678901234", "https://teams.cloud.microsoft/meet/2345678901234?p=abc",
+        )
+        assert find_meeting_link("https://teams.cloud.microsoft.evil.example/meet/2345678901234?p=abc") is None
+
+    def test_host_rule_and_parser_read_one_list(self):
+        from vexa_meeting_api.bots.spawn import meeting_host
+        from vexa_meeting_api.meeting.record import meeting_link
+        assert meeting_host.TEAMS_HOST_SUFFIXES is meeting_link.TEAMS_HOST_SUFFIXES
+        for host in meeting_link.TEAMS_HOST_SUFFIXES:
+            assert parse_meeting_url(f"https://{host}/meet/2345678901234?p=abc") == ("teams", "2345678901234")
+
+    def test_other_platforms_unchanged(self):
+        assert parse_meeting_url("https://meet.google.com/abc-defg-hij") == ("google_meet", "abc-defg-hij")
+        assert parse_meeting_url("https://zoom.us/j/85000000071?pwd=x") == ("zoom", "85000000071")
+        assert parse_meeting_url("https://meet.jit.si/Room") == ("jitsi", "Room")

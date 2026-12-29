@@ -30,19 +30,16 @@ import os
 from typing import Callable, List, Optional
 from urllib.parse import urlsplit
 
-from vexa_meeting_api.meeting.record.meeting_link import nextcloud_talk_token, parse_meeting_url
+from vexa_meeting_api.meeting.record.meeting_link import (
+    TEAMS_HOST_SUFFIXES, nextcloud_talk_token, parse_meeting_url,
+)
 from vexa_shared import outbound_url
 
 MEETING_HOST_ALLOW_ENV = "VEXA_MEETING_HOST_ALLOW"
 
-#: Teams web-client host suffixes — the same set the join layer recognizes as "this page IS Teams"
-#: (``join/src/msteams/auth-redirect.ts`` ``TEAMS_HOST_SUFFIXES``).
-TEAMS_HOST_SUFFIXES = (
-    "teams.microsoft.com",
-    "teams.live.com",
-    "teams.microsoft.us",
-    "teams.cloud.microsoft",
-)
+# TEAMS_HOST_SUFFIXES (Teams web-client host suffixes) is the link parser's own list, so a link
+# the parser reads as Teams is one this rule admits; the join layer holds the same set
+# (``join/src/msteams/auth-redirect.ts`` ``TEAMS_HOST_SUFFIXES``).
 
 #: The domains each platform's meetings are joined on (a domain also covers its subdomains).
 PLATFORM_DOMAINS = {

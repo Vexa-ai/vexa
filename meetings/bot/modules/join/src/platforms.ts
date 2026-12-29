@@ -1,6 +1,7 @@
 /** The platforms this module joins, and how a meeting URL names its platform. */
 import { isZoomHost } from "./zoom/hosts";
 import { redactMeetingUrl } from "./shared/url-redaction";
+import { isTeamsMeetingUrl } from "./msteams/auth-redirect";
 
 export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk";
 
@@ -14,7 +15,8 @@ export function resolvePlatform(meetingUrl: string): Platform {
   try {
     const host = new URL(meetingUrl).hostname;
     if (host === "meet.google.com") return "google_meet";
-    if (host === "teams.microsoft.com" || host.endsWith(".teams.microsoft.com") || host === "teams.live.com") return "teams";
+    // Teams' web-client hosts are one list (msteams/auth-redirect.ts TEAMS_HOST_SUFFIXES).
+    if (isTeamsMeetingUrl(meetingUrl)) return "teams";
     if (isZoomHost(host)) return "zoom";
     if (host === "meet.jit.si" || host === "8x8.vc" || host.endsWith(".8x8.vc")) return "jitsi";
   } catch { /* fall through to throw below */ }

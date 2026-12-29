@@ -44,6 +44,17 @@ _TALK_CALL_PATH = re.compile(r"^(?:/[^?#\s]*?)?(?:/index\.php)?/call/([A-Za-z0-9
 _ZOOM_HOSTED_PATH = re.compile(r"^/(?:meeting|j)/(\d{10,11})/?$", re.IGNORECASE)
 
 
+#: The Teams web-client hosts a Teams link is read on (each also covers its subdomains): world-wide,
+#: personal, the GCC-High/DoD clouds and the cloud.microsoft rename. The meeting-api copy of this module is
+#: the one list there: the bot spawn host rule (`bots/spawn/meeting_host.py`) reads it.
+TEAMS_HOST_SUFFIXES = (
+    "teams.microsoft.com",
+    "teams.live.com",
+    "teams.microsoft.us",
+    "teams.cloud.microsoft",
+)
+
+
 def _host_is(host: str, domain: str) -> bool:
     """True when ``host`` IS ``domain`` or a subdomain of it — never a substring test.
 
@@ -132,12 +143,12 @@ def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple
         if "zoom" in host:
             m = _ZOOM_ID.search(parsed.path) or _ZOOM_ID.search(parsed.query)
             return ("zoom", m.group(0)) if m else None
-        if _host_is(host, "teams.microsoft.com") or _host_is(host, "teams.live.com"):
+        if any(_host_is(host, domain) for domain in TEAMS_HOST_SUFFIXES):
             # Classic deep link carries the thread id (…/l/meetup-join/19:meeting_…@thread.v2).
             thread = _TEAMS_THREAD.search(unquote(value))
             if thread:
                 return ("teams", thread.group(0))
-            # New short meeting link: teams.microsoft.com/meet/<id>?p=<passcode>.
+            # New short meeting link: teams.microsoft.com/meet/<id>?p=<passcode> (any Teams host).
             short = _TEAMS_SHORT.search(parsed.path)
             if short:
                 return ("teams", short.group(1))
