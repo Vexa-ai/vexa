@@ -6,6 +6,7 @@ import type { Invocation } from '../config/index.js';
 import { matchStopWord } from '../orchestrator/chat-consent.js';
 import type { ChatSendFailure, ChatSendResult } from '../orchestrator/ports.js';
 import { meetingFrame } from './meeting-frame.js';
+import { sendEmbeddedChat } from './gmeet-embedded-chat.js';
 
 export interface ChatSender {
   /** Send `text` into the meeting chat. Resolves `sent: true` only once the line is in the meeting. */
@@ -158,6 +159,11 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
     const text = panel?.oneLine ? joinLines(asked) : asked;
     if (panel?.noStopWord && matchStopWord(text, [...inv.chatStopWords ?? [], ...inv.chatLeaveOutWords ?? []])) return { sent: false, reason: 'stop_word' };
     try {
+      // Google Meet with continuous chat: the panel is a Google Chat frame the page-side sender cannot reach.
+      if (platform === 'google_meet') {
+        const embedded = await sendEmbeddedChat(page, text, landWaitMs);
+        if (embedded) return embedded;
+      }
       const meeting = await meetingFrame(page, inv);
       if (!panel) return await sendThroughJitsi(meeting, text, landWaitMs);
       const trusted = await sendTrusted(meeting, panel, text, landWaitMs, abandoned);

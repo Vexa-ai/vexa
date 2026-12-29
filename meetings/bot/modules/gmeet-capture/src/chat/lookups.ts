@@ -64,7 +64,9 @@ const fieldsIn = (root: ParentNode): Element[] => {
 /** The chat toggle's own word on the panel: 'open' / 'closed' from its `aria-pressed`, or null
  *  when there is no toggle or it does not say. */
 export function gmeetChatPanelState(): 'open' | 'closed' | null {
-  const pressed = findGmeetChatToggle()?.el.getAttribute('aria-pressed');
+  // Older Meet says it with aria-pressed; the current one (2026-12) with aria-expanded.
+  const el = findGmeetChatToggle()?.el;
+  const pressed = el?.getAttribute('aria-pressed') ?? el?.getAttribute('aria-expanded');
   return pressed === 'true' ? 'open' : pressed === 'false' ? 'closed' : null;
 }
 
@@ -123,7 +125,7 @@ export function openGmeetChatPanel(): boolean {
   const toggle = findGmeetChatToggle();
   if (!toggle) return false;
   // A pressed toggle means the panel is already open (and still mounting) — clicking would close it.
-  if (toggle.el.getAttribute('aria-pressed') === 'true') return true;
+  if (toggle.el.getAttribute('aria-pressed') === 'true' || toggle.el.getAttribute('aria-expanded') === 'true') return true;
   toggle.el.click();
   return true;
 }

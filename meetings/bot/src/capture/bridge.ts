@@ -23,6 +23,7 @@ import { makeObservationSink } from './observations.js';
 import { makeTeamsCaptionSink } from './teams-captions.js';
 import { TEAMS_ENABLE_CAPTIONS, runTeamsCaptionEnable } from './teams-caption-enable.js';
 import { meetingFrame } from './meeting-frame.js';
+import { startEmbeddedChatReader } from './gmeet-embedded-chat.js';
 import { startPerChannelCapture } from './page/per-channel.js';
 import { startPerTrackCapture } from './page/per-track.js';
 import { requestMixedCaptureRestart, startMixedCapture } from './page/mixed.js';
@@ -223,6 +224,17 @@ export async function startCaptureBridge(
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`);
     if (gate.state === 'waiting' && !chatFirst) throw e;   // no chat reader: nobody could say no
   });
+  // Google Meet with continuous chat keeps its chat in a Google Chat frame: read it from the bot side. Until that frame
+  // shows, this does nothing and the page-side reader (classic panel) does the work.
+  const stopEmbeddedChat = inv.platform === 'google_meet'
+    ? startEmbeddedChatReader(page, {
+      onLine: (sender, text) => { try { chat.onLine?.(sender, text); } catch (e) { console.error(`[bot] chat sink rejected: ${String(e)}`); } },
+      onFirstLook: (lines) => chat.onFirstLook?.(lines),
+    }, async () => {
+      // The page-side reader would keep clicking the toggle and close the panel: stop its timers.
+      await target.evaluate(() => { (globalThis as any).__vexaGmeetChat?.destroy?.(); });
+    }, (m) => console.log(`[bot] ${m}`))
+    : () => { /* not Google Meet */ };
 
   // Captions are OFF by default now: the bot does not touch the meeting's UI to get a name source
   // it was measured not to need (see TEAMS_ENABLE_CAPTIONS). Opt back in with
@@ -235,6 +247,7 @@ export async function startCaptureBridge(
   // Stop fn: tear the page-side capture down on teardown (best-effort; the page may be closing).
   return async () => {
     if (countersTimer) clearInterval(countersTimer);
+    stopEmbeddedChat();
     activity?.unavailable();
     // What the page still sends while it stops is taken. A page that no longer answers is not read for longer than this.
     const late = setTimeout(stopIntake, PAGE_STOP_LIMIT_MS);
