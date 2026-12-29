@@ -1,0 +1,12 @@
+# Italian hallucination phrases (exact; matched case-insensitively, trailing punctuation ignored, see filter.ts)
+# "Grazie a tutti" is what large-v3-turbo writes over pure noise with `it` forced, and "Grazie" / "Grazie a tutti"
+# over short, unclear speech in Google Meet calls. The rest is subtitle and video-outro boilerplate (#710).
+# Phrases people do say on their own in a meeting ("Perfetto.", "Ciao.", "Grazie per l'attenzione.") stay out.
+Grazie
+Grazie a tutti
+Grazie per aver guardato il video
+Grazie a tutti per aver guardato il video
+Iscriviti al canale
+Iscrivetevi al canale
+Sottotitoli creati dalla comunità Amara.org
+Sottotitoli e revisione a cura di QTSS
