@@ -2,7 +2,8 @@
 
     build   <package>...              make each release and print it; asks nobody
     try     <verb> <package>...       ask the brain what a verb would do; writes nothing, prints the digest of the answer
-    install <package>...              put these packages in force, all in one transaction. When records people have would not fit, or
+    install <package>...              put these packages in force, all in one transaction; too many for one request go in
+                                      several, each whole, and after a stop the same command completes them. When records people have would not fit, or
                                       something stands in the way, it looks first, says so, and then writes or refuses
     back    <package>@<version>...    put an earlier release in force again
     end     <package>...              take these packages out of force
@@ -131,7 +132,7 @@ def main(args, brain=None):
             raise
         except KeyboardInterrupt as stop:
             ended(None, "interrupted", 1)
-            stop.written = written
+            stop.written = getattr(stop, "written", written)     # an install in parts has said it already, by part
             raise
 
 
@@ -153,17 +154,23 @@ def install_in_parts(parts, names, args, brain):
     each; a stop leaves it in, and the same command goes on from there, since what is in has nothing to change."""
     folder, done, began = {name.lower(): name for name in names}, [], time.monotonic()
     rest = [arg for arg in args if arg not in names and arg != "install"]
-    for part in parts:
+    for part in parts:                                       # nothing is sent before every name is known
         missing = [change.package for change in part if change.package.lower() not in folder]
         if missing:
             raise read.Refused("%s: name the folder as the package is named to install in parts" % ", ".join(missing))
-        send.tell("part %d of %d: %s" % (parts.index(part) + 1, len(parts), ", ".join(change.package for change in part)), file=sys.stderr)
-        code = main(["install", *[folder[change.package.lower()] for change in part], *rest], brain)
-        if code:
-            send.tell("in so far: %s; the same command goes on from there" % (", ".join(done) or "nothing"), file=sys.stderr)
-            return code
-        done += [change.package for change in part]
-        send.tell("in: %s" % ", ".join(done), file=sys.stderr)
+    so_far = lambda: "in so far: %s; the same command goes on from there" % (", ".join(done) or "nothing")
+    try:
+        for number, part in enumerate(parts, 1):
+            send.tell("part %d of %d: %s" % (number, len(parts), ", ".join(change.package for change in part)), file=sys.stderr)
+            code = main(["install", *[folder[change.package.lower()] for change in part], *rest], brain)
+            if code:
+                send.tell(so_far(), file=sys.stderr)
+                return code
+            done += [change.package for change in part]
+            send.tell("in: %s" % ", ".join(done), file=sys.stderr)
+    except KeyboardInterrupt as stop:
+        stop.written = "of the part it was at, %s; %s" % (getattr(stop, "written", "nothing was written"), so_far())
+        raise
     send.tell("%d packages in %d parts, %.1f s" % (len(done), len(parts), time.monotonic() - began), file=sys.stderr)
     return 0
 

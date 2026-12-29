@@ -29,7 +29,6 @@ def seed_root():
     return os.path.abspath(os.environ.get("PKG_SEED") or os.path.join(TOP, "stand-seed"))
 
 
-@functools.lru_cache(maxsize=None)
 @functools.cache
 def core_body_max():
     """the most bytes of one request body the core takes (core/api/records/operations.py BODY_MAX), read from the pinned source"""
@@ -41,6 +40,7 @@ def core_body_max():
     raise ValueError("core/api/records/operations.py sets no BODY_MAX")
 
 
+@functools.cache
 def core_kinds():
     """the core's own kinds (core/api/records/kinds.py CORE_KINDS, read from the pinned source), what it reads of every Setup, and
     Connection, the record an install writes for each outside service a package declares"""

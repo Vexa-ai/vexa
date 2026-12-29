@@ -1,6 +1,10 @@
 """A joined file of the Shell is made from its sources in order, each after its name, and served alone; a missing source is refused."""
-from pkg.read import Refused
-from pkg.release.files import served_files
+import os
+import sys
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
+from pkg.read import Refused                                            # noqa: E402
+from pkg.release.files import served_files                              # noqa: E402
 
 LINE = 'package = Package("Shell", "1.0.0", joined={"ui/all.js": ["ui/a.js", "ui/b.js"]})\n'
 PAGE = b'<script src="{/*shell-at*/}/all.js"></script>'

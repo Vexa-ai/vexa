@@ -2,7 +2,8 @@
 
 Reads a package's `package.py` as a syntax tree, never running it, and turns what it declares into the records the core stores
 (Type, Kind, Tool, Setup, Collection, Connection, Mapping, Automation, Identity, Installed). They go to the brain in one request, `POST /v1/apply`:
-the brain compares them with what it has, and writes all of it or none.
+the brain compares them with what it has, and writes all of it or none. An install too large for one request goes in parts, in order: each part is
+written whole or not at all, and never needs a later one. A stop midway leaves the parts already written in force; the same command completes the rest.
 
 For everyone the request is an operator's: `--token-file` names a file with a signed token that names the operator. At a group (`--at <its id>`) it is
 that of the person who made the group: their own sign-in (`signin`) will do. Anybody else's is refused by the brain.
@@ -10,8 +11,6 @@ that of the person who made the group: their own sign-in (`signin`) will do. Any
 | Where | What |
 |---|---|
 | `corepath.py` | where the brain's folders are, from this file's own place: the core, its contracts, the packages and the broker's list. Every folder may use it |
-
-An install goes to the brain whole, in one request; a release too large for one goes in parts, in order, and a part never names a later one.
 | `sdk.py` | the words a package imports (`from pkg import Node, Field, Tool, …`) |
 | `read/` | a folder's text to what it declares: the files, the Package line, modules, StepTemplates, a Seeded's fields. Runs nothing |
 | `words/` | one file for each kind of word: what it may say, and the record it makes |
@@ -150,7 +149,3 @@ that is no whole number 1 to 200; a where that is not `==`/`!=` comparisons join
 A reader handed an `order`, `desc` or `lim` of another shape keeps no row.
 
 `pkg` at the repo root is a link here. Tests: `tests/`.
-
-# Where things lie
-
-`corepath.py`: where the core's files, its contracts, Vexa's content and the packages lie, from this file's own place. The outside list is pkg/release/outside_list.py, the released copy pkg/install/released_copy.py.

@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 from pkg.read import Refused                                            # noqa: E402
-from pkg.release.records import check_leaks, leaks                        # noqa: E402
+from pkg.release.leaks import check_leaks, leaks                        # noqa: E402
 
 
 class Leaks(unittest.TestCase):

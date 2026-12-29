@@ -8,6 +8,7 @@ import json
 import re
 import uuid
 
+EVERYONE = "00000000-0000-0000-0000-000000000001"          # "all": the same id in every brain
 NAMESPACE = "4f6b1f6e-6c1a-4c55-9a0b-1d2b7e7c0b12"
 NAME = re.compile(r"@space\{([^|}]+)\|([^}]+)\}|@seed\{([^}]+)\}|@seed:([A-Za-z0-9_:/.\-]+)|@identity:([A-Za-z0-9_:/.\-]+)")
 

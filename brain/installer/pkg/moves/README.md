@@ -1,4 +1,4 @@
-# schema
+# moves
 
 Five checks on what a package's Types say, and one command that moves what records say in old fields to a Type's new shape.
 
@@ -61,7 +61,7 @@ the verbs say the rest.
 ## The tree
 
 ```
-schema/
+moves/
   checks.py      the five checks, from a compiled package alone
   ceilings.py    what was found beside the ceilings: the line, and the file as it may be now
   moves.py       the command: every move of one Type, from a plan file: look, left, write, check, back
@@ -72,9 +72,6 @@ schema/
   sent.py        what a step's writes sent and what came of it: so the way back undoes that and nothing else
   automations.py which Automations a move or its way back sets off; each has to be named first
   records.py     what the mover reads and writes: the brain's records, whole, and a batch with its receipt
+  batches.py     how a mover goes over the lines of a dry run's file: in small batches, each worked out again just before
   __main__.py    python3 -m pkg.moves checks | ceilings | moves
 ```
-
-## Also in this folder
-
-- `batches.py` How a mover goes over the lines of a dry run's file: in small batches, each worked out again just before, what is done said even when it

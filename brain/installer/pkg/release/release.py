@@ -174,6 +174,3 @@ def add_owns(package, parts):
         raise Refused("%s: a seed key apply would own is reserved: %s" % (package.dir, ", ".join(reserved[:5])))
     setup["owns"] = owns
     words.add(parts, "setup.json", setup, json.loads(parts["setup.json.seed.json"]))
-
-
-EVERYONE = "00000000-0000-0000-0000-000000000001"

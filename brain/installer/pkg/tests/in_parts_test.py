@@ -24,6 +24,22 @@ class InParts(unittest.TestCase):
             parts = command.under_the_cap(changes)
         self.assertEqual([[one.package for one in part] for part in parts], [["Base", "Shell"], ["Wiki"]])
 
+    def stopped(self, answers):
+        """what a stop says was written, when the parts answer so"""
+        parts = [[change("Base", 1)], [change("Wiki", 1)]]
+        whole = command.main
+        with mock.patch.object(command, "read_changes", lambda *a: parts[0] + parts[1]), mock.patch.object(command, "under_the_cap", lambda changes: parts), \
+                mock.patch.object(command, "main", side_effect=answers), mock.patch.object(command.send, "tell"), mock.patch.object(command.send, "log"), \
+                self.assertRaises(KeyboardInterrupt) as stop:
+            whole(["install", "base", "wiki"], brain=object())
+        return stop.exception.written
+
+    def test_a_stop_says_what_is_in_and_what_is_not_known(self):
+        sent = KeyboardInterrupt()
+        sent.written = "it is not known"
+        self.assertEqual(self.stopped([0, sent]), "of the part it was at, it is not known; in so far: Base; the same command goes on from there")
+        self.assertEqual(self.stopped([KeyboardInterrupt()]), "of the part it was at, nothing was written; in so far: nothing; the same command goes on from there")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,9 @@
     back      the files the brain keeps of an earlier release (in_force.py), made again under the next version
     end       the version in force, and no records
 
-All of it is one request (send/). The brain compares it with what it holds, and writes all of it or nothing.
+It is one request (send/): the brain compares it with what it holds, and writes all of it or nothing. An install too large for one request
+goes as several (install_in_parts of ../__main__.py), each such a request of its own, the packages others need first. A stop midway leaves in
+force every part that was written and nothing of the others; the same command run again completes it, since what is in force has nothing to change.
 """
 import concurrent.futures
 import dataclasses

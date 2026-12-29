@@ -52,7 +52,7 @@ check("9 keyed without period stays a Tool's", why is not None and "Tool" in why
 why = refused('every(3600)', '[do.create(in_=Calls, key="merge", body={"kind": "MergeRun"})]')
 check("10 a schedule with no for_each and a create not keyed by its slot is still refused", why is not None and "missed slot" in why, why)
 
-from pkg.words.automation import pattern_refusal
+from pkg.words.periods import pattern_refusal
 GUARD = {"all": [{"path": "record.x", "op": "exists"}]}
 why = pattern_refusal({"trigger": {"every": 3600}, "steps": [{"when": GUARD, "step": {"action": "request", "connection": "c", "call": "x"}}]})
 check("11 a schedule with no for_each may hold a guarded request", why is None, why)

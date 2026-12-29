@@ -41,8 +41,8 @@ from .creates import creates_missing_required, keyed_creates
 from .group import group_members
 from .names import SPACE_REF, automation_key_of, names_in, setup_key
 from .part import BROKER, add, seed
+from .periods import interval_of, is_period_name, pattern_refusal, period_refusal
 from .written_by import install_only_creates
-from pkg.words.periods import is_period, period_steps, periods, period_refusal, interval_of, longest_gap, is_period_name, pattern_refusal, names_event, DAY, WRITES, OUTSIDE, REPEATABLE   # cut into periods.py
 
 
 def read_automation_class(classdef, word, package, where):
