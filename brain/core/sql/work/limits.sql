@@ -125,7 +125,7 @@ GRANT EXECUTE ON FUNCTION core_budget_spend(int, int, boolean, bigint, bigint) T
 CREATE VIEW meter_limit_diff AS
   SELECT m.node, m.key, m.lim, d.lim AS declared FROM public.meter m
     CROSS JOIN LATERAL (SELECT (f.body->>'limit')::bigint AS lim FROM public.fact f
-                         WHERE f.node = m.node AND f.body->>'meter' = m.key AND f.body ? 'limit' ORDER BY f.at DESC, f.id DESC LIMIT 1) d
+                         WHERE f.node = m.node AND f.body->>'meter' = m.key AND f.body ? 'limit' ORDER BY f.id DESC LIMIT 1) d
    WHERE public.core_meter_day(m.key) IS NULL AND d.lim IS DISTINCT FROM m.lim;
 
 -- Lets go at most `most` day counters whose day is more than meters_keep_days past; how many. Null: none. Today's is never one of them.

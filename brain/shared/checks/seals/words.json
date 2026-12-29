@@ -3062,7 +3062,7 @@
   "core/api/limits/budget.py": {
    "account": 8,
    "ask": 2,
-   "budget": 18,
+   "budget": 19,
    "connect": 12,
    "context": 5,
    "gate": 2,
@@ -5939,6 +5939,19 @@
    "note": 1,
    "row": 2,
    "takes": 3
+  },
+  "core/sql/steps/3.sql": {
+   "changes": 3,
+   "charge": 4,
+   "ends": 1,
+   "hold": 1,
+   "install": 1,
+   "never": 1,
+   "package": 7,
+   "release": 11,
+   "row": 2,
+   "seen": 4,
+   "stage": 3
   },
   "core/sql/steps/README.md": {
    "changes": 2,

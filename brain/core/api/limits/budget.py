@@ -51,6 +51,11 @@ def budget(c, caller, ops, out):
     if not has and opn: raise errors.Fail(403, "no node budget for this account; sign in again", reason="not_allowed")
 
 
+# The node limit a person's Budget node declares: its newest declaration by time, then number.
+DECLARED_NODES = ("SELECT f.body->'limit' FROM fact f WHERE f.node = %s AND f.body->>'meter' = 'nodes' AND f.body ? 'limit' "
+                  "ORDER BY f.at DESC, f.id DESC LIMIT 1")
+
+
 def counter_again(c, me, cfg, spend):
     """an open person whose counter "nodes" (the key spend reads) is missing while its node is there (a base filled without them) gets the counter made again,
     in this write's own transaction, so the write goes on: by the operator, from the newest "nodes" limit fact on the node, else the
@@ -63,8 +68,7 @@ def counter_again(c, me, cfg, spend):
     transaction.act_as(c, keys.OPERATOR)
     try:
         if not c.execute("SELECT 1 FROM node WHERE id = %s", (bid,)).fetchone(): return False
-        got = c.execute("SELECT f.body->'limit' FROM fact f WHERE f.node = %s AND f.body->>'meter' = 'nodes' AND f.body ? 'limit' "
-                        "ORDER BY f.at DESC, f.id DESC LIMIT 1", (bid,)).fetchone()
+        got = c.execute(DECLARED_NODES, (bid,)).fetchone()
         lim = got[0] if got and isinstance(got[0], int) and not isinstance(got[0], bool) and got[0] >= 0 else cfg["open_nodes"]
         c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')",
                   (bid, json.dumps({"meter": "nodes", "limit": lim, "again": "counter missing"})))
