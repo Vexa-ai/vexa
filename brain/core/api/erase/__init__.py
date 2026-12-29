@@ -27,8 +27,8 @@ def erased(person):
 STOP_MINUTES = 15
 # the hold: the person's latest delete fact is a delete-run that names a stop (signin/account_end.py hold); it outlives a stop made anew
 HELD = ("coalesce((SELECT h.body->>'kind' = 'delete-run' AND h.body->>'stop' IS NOT NULL FROM fact h WHERE h.node = s.node AND h.source = 'signin'"
-        " AND h.by = s.node AND h.body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') ORDER BY h.id DESC LIMIT 1), false)")
-LATEST = " FROM fact s WHERE s.node = %s::uuid AND s.source = 'erase' AND s.body->>'op' IN ('begin', 'resume') ORDER BY s.id DESC LIMIT 1"
+        " AND h.by = s.node AND h.body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') ORDER BY h.at DESC, h.id DESC LIMIT 1), false)")
+LATEST = " FROM fact s WHERE s.node = %s::uuid AND s.source = 'erase' AND s.body->>'op' IN ('begin', 'resume') ORDER BY s.at DESC, s.id DESC LIMIT 1"
 STOPPED = ("coalesce((SELECT s.body->>'op' = 'begin' AND (s.at > now() - interval '%d minutes' OR " % STOP_MINUTES + HELD + ")" + LATEST + "), false)")
 # An erase begins only while its stop has this long to stand: its transaction gets a connection within TX_MAX_S or fails, and is cancelled
 # TX_MAX_S after it asked for one, in the sweep of the deletes as in a request (request/time_bound.py). Should a cancel not get through, the

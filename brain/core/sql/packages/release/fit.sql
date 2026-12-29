@@ -46,7 +46,7 @@ CREATE FUNCTION core_release_misses(b jsonb, t jsonb, k jsonb) RETURNS text[] LA
 -- How far a record that did not fit has come: substrate, elaborated or marked for deletion, by the newest word of an operator. NULL: it is live data.
 CREATE FUNCTION core_release_stage(n uuid) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT f.body->>'stage' FROM public.fact f WHERE f.node = n AND f.source <> 'core' AND f.body->>'kind' = 'substrate' AND public.core_place_hand(f.by)
-   ORDER BY f.id DESC LIMIT 1 $$;
+   ORDER BY f.at DESC, f.id DESC LIMIT 1 $$;
 -- The few facts that say a stage, by record: a stage is read by one probe, and the staged records are found without reading a kind whole.
 CREATE INDEX fact_stage ON public.fact (node, id) WHERE body->>'kind' = 'substrate' AND source <> 'core';
 

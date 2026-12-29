@@ -168,7 +168,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
     FROM public.fact f WHERE f.source = 'core' AND f.body->>'op' = 'node.end' AND EXISTS (SELECT 1 FROM public.node v WHERE v.id = f.node)
      AND NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = f.node AND u.source = 'core' AND u.body->>'op' = 'node.unend'
                        AND u.body->>'undoes' = f.id::text)                    -- an undone end is no end
-   ORDER BY f.node, f.id
+   ORDER BY f.node, f.at, f.id
 $$;
 
 -- How many rows differ from what the facts make.

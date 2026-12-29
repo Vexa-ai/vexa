@@ -30,7 +30,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
   IF public.core_erased(me) THEN RETURN false; END IF;
   now_op := (SELECT f.body->>'op' FROM public.fact f WHERE f.node = me AND f.source = 'erase' AND f.body->>'op' IN ('begin', 'resume')
-              ORDER BY f.id DESC LIMIT 1);
+              ORDER BY f.at DESC, f.id DESC LIMIT 1);
   IF (now_op = 'begin') = stop THEN RETURN false; END IF;
   IF NOT stop AND now_op IS NULL THEN RETURN false; END IF;
   INSERT INTO public.fact (node, body, source) VALUES (me, jsonb_build_object('op', CASE WHEN stop THEN 'begin' ELSE 'resume' END), 'erase');

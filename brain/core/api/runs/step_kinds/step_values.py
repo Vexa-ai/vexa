@@ -105,7 +105,7 @@ def account_checks(c, me, op, person, group, coll, gid, connection, trusted, bro
         as_(op)   # f: the Person's Grant naming the trusted identity, read as the operator
         # core_ended_at: get_node's `ended`
         n = c.execute("SELECT body, by::text, at, core_ended_at(id) FROM node WHERE id = %s AND core_may_see(id)", (gid,)).fetchone()
-        fs = c.execute("SELECT body, by::text FROM fact WHERE node = %s AND body->>'kind' = 'grant' ORDER BY id DESC LIMIT 200", (gid,)).fetchall() if n else []
+        fs = c.execute("SELECT body, by::text FROM fact WHERE node = %s AND body->>'kind' = 'grant' ORDER BY at DESC, id DESC LIMIT 200", (gid,)).fetchall() if n else []
         why = grants.grant_problem({"body": n[0], "by": n[1], "at": n[2], "ended": n[3]} if n else None, [{"body": b, "by": w} for b, w in fs], person, connection, trusted, broker)
         if why: return "f: " + why
         return None

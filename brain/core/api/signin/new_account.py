@@ -274,7 +274,7 @@ def verified_email(person, c):
         except (errors.Fail, operations.Existing): pass                                 # made before: a repeat writes nothing
         nid = keys.key_id(op, "identity:" + person)
         with transaction.tx(op) as x:
-            r = x.execute("SELECT body FROM fact WHERE node = %s AND source = 'signin' AND by = %s AND body->>'kind' = 'verified_email' ORDER BY id DESC LIMIT 1",
+            r = x.execute("SELECT body FROM fact WHERE node = %s AND source = 'signin' AND by = %s AND body->>'kind' = 'verified_email' ORDER BY at DESC, id DESC LIMIT 1",
                           (nid, op)).fetchone()
         last = (json.loads(r[0]) if isinstance(r[0], str) else r[0]) if r else None
         if isinstance(last, dict) and last.get("email") == addr: return None

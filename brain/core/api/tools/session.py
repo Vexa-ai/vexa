@@ -89,11 +89,10 @@ OPEN_NODE = """SELECT n.id, n.rev, n.body, core_may_change(n.id)
   FROM node n WHERE n.id = %s AND core_may_see(n.id)"""
 
 # The newest fact of one kind on a node, as the caller may read it: the fact table's own access rules (fact_see) decide which
-# facts the caller sees, exactly as a REST read of the node's facts. Read newest first along the table's key (node, id),
-# so it stops at the first fact of the kind; a node with many newer facts of other kinds costs a longer walk, never a
-# wrong answer.
+# facts the caller sees, exactly as a REST read of the node's facts. The newest by time, then number: the node's facts of
+# that kind are read by (node, kind) and the newest taken, so facts of other kinds cost nothing.
 NEWEST_FACT_OF_KIND = """SELECT f.body FROM fact f
-  WHERE f.node = %s AND f.body->>'kind' = %s ORDER BY f.id DESC LIMIT 1"""
+  WHERE f.node = %s AND f.body->>'kind' = %s ORDER BY f.at DESC, f.id DESC LIMIT 1"""
 
 
 def read_open_node(c, node_id, fact_kinds=()):

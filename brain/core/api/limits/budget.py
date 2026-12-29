@@ -64,7 +64,7 @@ def counter_again(c, me, cfg, spend):
     try:
         if not c.execute("SELECT 1 FROM node WHERE id = %s", (bid,)).fetchone(): return False
         got = c.execute("SELECT f.body->'limit' FROM fact f WHERE f.node = %s AND f.body->>'meter' = 'nodes' AND f.body ? 'limit' "
-                        "ORDER BY f.id DESC LIMIT 1", (bid,)).fetchone()
+                        "ORDER BY f.at DESC, f.id DESC LIMIT 1", (bid,)).fetchone()
         lim = got[0] if got and isinstance(got[0], int) and not isinstance(got[0], bool) and got[0] >= 0 else cfg["open_nodes"]
         c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, 'signin')",
                   (bid, json.dumps({"meter": "nodes", "limit": lim, "again": "counter missing"})))

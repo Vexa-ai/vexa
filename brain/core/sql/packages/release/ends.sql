@@ -88,7 +88,8 @@ BEGIN
   PERFORM set_config('core.caller', me::text, true);
   FOR r IN
     WITH rel AS (
-      SELECT n.id, n.rev, b.b, row_number() OVER (PARTITION BY b.b->>'package' ORDER BY h.seq DESC) AS newer
+      SELECT n.id, n.rev, b.b, row_number() OVER (PARTITION BY b.b->>'package' ORDER BY (SELECT m.at FROM public.fact m WHERE m.node = n.id AND m.source = 'core'
+                                        AND m.body->>'op' = 'node.create') DESC NULLS LAST, h.seq DESC) AS newer
         FROM public.node_key x JOIN public.node n ON n.id = x.node
         JOIN public.core_creator c ON c.node = n.id AND c.holder = me
         JOIN public.record_head h ON h.node = n.id AND h.kind = 'PackageRelease'

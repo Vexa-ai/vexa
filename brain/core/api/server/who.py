@@ -99,6 +99,6 @@ def verified_email(c, op, person):
     """the newest address a sign-in verified for the person (the verified_email fact new_account.verified_email writes, by the
     operator, on the operator's identity:<person>), or None; c: the operator's transaction"""
     f = c.execute("SELECT body FROM fact WHERE node = %s AND source = 'signin' AND by = %s AND body->>'kind' = 'verified_email' "
-                  "ORDER BY id DESC LIMIT 1", (keys.key_id(op, "identity:" + person), op)).fetchone()
+                  "ORDER BY at DESC, id DESC LIMIT 1", (keys.key_id(op, "identity:" + person), op)).fetchone()
     fb = (json.loads(f[0]) if isinstance(f[0], str) else f[0]) if f else None
     return fb.get("email") if isinstance(fb, dict) else None

@@ -1,6 +1,6 @@
 {
  "shared/checks/seals/broker.seal.json": "fa985f8c725f42d9829fb4f60692a5ef021492e976081bb8f51462c29156cad4",
- "shared/checks/seals/core.seal.json": "686537bb11cfe81a413c434d36e33855c404a007028f7b5f1617d57ebada2926",
+ "shared/checks/seals/core.seal.json": "45b3c4ad02f22a64ceb4510a6edc1c12921e3bc76881e6a21b1ebafadf6c2c07",
  "shared/contracts/agent-jobs.v1": "ce901db7d8438ee927e14aaeaee6a3470414764c3785562522fb959097ca5eb5",
  "shared/contracts/api.v1": "44bacd70d60ae2a7e9bf72eaed3d4af57cd677b087e983022e509f047d239c1e",
  "shared/contracts/automation.v1": "3a2791d18fed7a4ccf5a4e49c68d98c9ce3992429753a2d863b9b686f393b30e",

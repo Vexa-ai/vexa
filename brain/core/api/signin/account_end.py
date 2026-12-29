@@ -51,7 +51,7 @@ DELAY_MAX = 90 * 86400
 DELAY = DELAY_DEFAULT   # the deployment's, set at start (sweeper)
 MARKER = None                              # the Person whose own record marks (BRAIN_FAST_DELETE_MARKER), set at start
 OWN_FACTS = ("SELECT body FROM fact WHERE node = %s::uuid AND source = %s AND by = %s::uuid "
-             "AND body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') ORDER BY id DESC LIMIT 1")
+             "AND body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') ORDER BY at DESC, id DESC LIMIT 1")
 # the marker's record as it is now, and the change record of its current revision: when it was written, and in which run or tool session
 MARK = ("SELECT n.by, n.body, n.rev, f.at, f.body->'cause' FROM node n LEFT JOIN LATERAL (SELECT at, body FROM fact WHERE node = n.id "
         "AND source = 'core' AND body->>'op' IN ('node.create', 'node.edit') AND body->>'rev' = n.rev::text ORDER BY id DESC LIMIT 1) f ON true "

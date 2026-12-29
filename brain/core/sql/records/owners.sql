@@ -101,7 +101,7 @@ BEGIN
     lost := coalesce((SELECT f.body->>'op' = 'owner.lost' FROM public.fact f WHERE f.node = d.node AND f.source = 'core'
                         AND (f.body->>'op' IN ('owner.lost', 'node.unend')
                              OR (f.body->>'side' = 'src' AND f.body->>'kind' = '6' AND f.body->>'op' IN ('link.add', 'link.remove')))
-                      ORDER BY f.id DESC LIMIT 1), false);
+                      ORDER BY f.at DESC, f.id DESC LIMIT 1), false);
     CONTINUE WHEN nended < nall OR (nall = 0 AND NOT lost);        -- a live owner left, or it never had one: it lives
     PERFORM public.core_end_do(d.node, 'owner', src_end);          -- its node_end insert queues its own dependents: the next batch
   END LOOP;

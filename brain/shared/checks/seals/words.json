@@ -4808,7 +4808,7 @@
    "job": 6,
    "makes": 1,
    "mcp": 1,
-   "never": 2,
+   "never": 1,
    "rule": 1
   },
   "core/api/tools/tool_list.py": {

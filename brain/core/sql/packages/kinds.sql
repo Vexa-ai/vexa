@@ -281,7 +281,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF (SELECT f.body->'what' FROM public.fact f
       WHERE f.body->>'op' = 'shape.warn' AND f.body->>'setup' = setup::text AND f.node = nid AND f.source = 'core'
-      ORDER BY f.id DESC LIMIT 1) IS NOT DISTINCT FROM to_jsonb(what) THEN RETURN; END IF;
+      ORDER BY f.at DESC, f.id DESC LIMIT 1) IS NOT DISTINCT FROM to_jsonb(what) THEN RETURN; END IF;
   PERFORM public.core_shape_warn(nid, setup, k, what);
 END$$;
 

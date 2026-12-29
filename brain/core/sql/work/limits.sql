@@ -83,7 +83,7 @@ DECLARE cap bigint;
 BEGIN
   IF NOT public.core_may_change(node) OR key !~ '^loop-changes-[0-9-]+$' THEN RAISE EXCEPTION 'no such cap' USING ERRCODE = '42501'; END IF;   -- a reader spends nothing
   SELECT CASE WHEN jsonb_typeof(f.body->'limit') = 'number' THEN (f.body->>'limit')::bigint END INTO cap FROM public.fact f
-   WHERE f.node = core_cap_charge.node AND f.body->>'kind' = 'loop-cap' AND public.core_operator_member(f.by) ORDER BY f.id DESC LIMIT 1;
+   WHERE f.node = core_cap_charge.node AND f.body->>'kind' = 'loop-cap' AND public.core_operator_member(f.by) ORDER BY f.at DESC, f.id DESC LIMIT 1;
   IF cap IS NULL THEN RAISE EXCEPTION 'no daily cap declared by the operator' USING ERRCODE = 'VX002'; END IF;
   INSERT INTO public.meter AS m (node, key, lim) VALUES (core_cap_charge.node, key, cap)
     ON CONFLICT ON CONSTRAINT meter_pkey DO UPDATE SET lim = EXCLUDED.lim WHERE m.lim <> EXCLUDED.lim;
@@ -125,7 +125,7 @@ GRANT EXECUTE ON FUNCTION core_budget_spend(int, int, boolean, bigint, bigint) T
 CREATE VIEW meter_limit_diff AS
   SELECT m.node, m.key, m.lim, d.lim AS declared FROM public.meter m
     CROSS JOIN LATERAL (SELECT (f.body->>'limit')::bigint AS lim FROM public.fact f
-                         WHERE f.node = m.node AND f.body->>'meter' = m.key AND f.body ? 'limit' ORDER BY f.id DESC LIMIT 1) d
+                         WHERE f.node = m.node AND f.body->>'meter' = m.key AND f.body ? 'limit' ORDER BY f.at DESC, f.id DESC LIMIT 1) d
    WHERE public.core_meter_day(m.key) IS NULL AND d.lim IS DISTINCT FROM m.lim;
 
 -- Lets go at most `most` day counters whose day is more than meters_keep_days past; how many. Null: none. Today's is never one of them.
