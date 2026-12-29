@@ -12,7 +12,6 @@ from core.api.records import keys as records_keys
 from core.api.records import kinds
 from core.api.records import operations
 from core.api.records import requests
-from core.api.limits import write_rules
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -56,6 +55,12 @@ def write(caller, ops, pre=None, post=None, rid=None, dry=False, sent=None, make
     raise errors.Fail(503, "busy, try again", reason="deadlock") from last
 
 
+def filed(caller, out):
+    """the filings (in) this batch wrote, as (record, collection), when a connector session (class connector) wrote them: connector_record's"""
+    if not context.fenced(caller) or context.class_now(caller) != "connector": return []
+    return [(str(r["src"]), str(r["dst"])) for r in out if isinstance(r, dict) and r.get("kind") == "in" and not r.get("existing") and r.get("src")]
+
+
 def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, validate_effects, alone):
     """write() once, in one transaction; Again when it is to be begun anew"""
     names = []
@@ -73,12 +78,10 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
             kinds.write_locks(c, ops, alone, share=(validate_effects and (7001,) + (() if filings else (7005,))) or ())  # every lock of this write, first and in one order: no two writes wait in a circle
             if pre: pre(c)
             refs, out = {}, []
-            opn = context.fenced(caller)  # an open session writing as itself, not stepped up (request/context.py)
             for i, a in enumerate(ops):
                 f = operations.OPS.get(a.get("op"))
                 if not f: raise errors.Fail(400, "unknown op %r" % a.get("op"))
                 if f is operations.op_begin and i: raise errors.Fail(400, "a batch's first op only, once")
-                if opn: budget.open_guard(c, str(caller), a, refs)
                 try:
                     r, nm = f(c, a, refs); names = nm; out.append(r)
                 except errors.Fail as fl:
@@ -94,7 +97,7 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
                     raise
             needs_above.declared_tools.after_write(c, caller, ops, refs, out)  # before commit: refuses a Tool that could not run, and a grant operation in a shared tool
             budget.budget(c, caller, ops, out)
-            budget.connector_record(c, str(caller), refs.get(budget.FILED))
+            budget.connector_record(c, str(caller), filed(caller, out))
             if post:                                 # a post that answers None is a check only: it adds no answer
                 r = post(c, out)
                 if r is not None: out.append(r)
@@ -127,5 +130,4 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
         if rid and requests.twin(e):
             with transaction.tx(caller) as c: kept = requests.replayed(c, rid, sent)  # the twin's receipt; none: the refusal stands
             if kept is not None: return kept
-        if context.fenced(caller): write_rules.stricter(context.session_class(caller), e, budget.OPEN_OUT)
         raise errors.db_fail(e, caller, names) from e

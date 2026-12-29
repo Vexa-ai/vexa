@@ -82,7 +82,7 @@ def elevated_for(caller):
 
 
 def fenced(caller):
-    """An open session writing as itself (AGENT.limited): its write budget (limits/budget.py) and its fence (open_guard) hold, unless
+    """An open session writing as itself (AGENT.limited): its write budget (limits/budget.py) holds, and the database judges it as class open, unless
     that session is stepped up, which an open session may do only when the operator invited it and it holds the operator's role. Everything
     else that reads AGENT.limited (the body cap, the broker, the queues) is not changed by a step-up"""
     me = str(caller)
@@ -102,7 +102,7 @@ def session_class(caller):
 
 
 def class_now(me):
-    """the class tx() set for this transaction's caller (AGENT.klass), so open_guard never reads it again inside the transaction;
+    """the class tx() set for this transaction's caller (AGENT.klass), so it is not read again inside the transaction;
     another caller than the one tx() set it for: read again"""
     k = getattr(AGENT, "klass", None)
     return k[1] if k and k[0] == str(me) else session_class(me)
@@ -133,9 +133,9 @@ def _connector_cred():
 def connector_files(caller):
     """An open person's MCP connector token, writing as itself, whose person passes the very test a cookie session must pass to step up
     (step_up.open_may_step_up: invited or named by the operator, and holding the operator's role; read again on every request, any fault
-    False). For such a caller open_guard lifts one fence only: filing (in) into a collection others hold. Budget, grants, member links, the
-    key-space check, the body cap, the broker and the queues stay as for any open person. Never an elevation: elevated_for stays false, so
-    core_is_operator does not count it. Each filing it lets through is recorded (connector_record)"""
+    False). Its class is "connector": the database's rules (access/decision.sql core_rules) let it file (in) into a collection others hold.
+    Budget, grants, member links, the key-space check, the body cap, the broker and the queues stay as for any open person. Never an
+    elevation: elevated_for stays false, so core_is_operator does not count it. Each filing it writes is recorded (connector_record)"""
     me, d = str(caller), _connector_cred()
     if getattr(AGENT, "v", None) != CONNECTOR_CLAIM or getattr(AGENT, "limited", None) != me or elevated_for(me): return False
     if not d or d.get("p") != me: return False

@@ -80,6 +80,7 @@ def db_fail(e, caller, hide=()):
     first = (getattr(diag, "message_primary", None) or str(e).split("\n")[0])[:200] if ours else {
         "42501": "not allowed", "23503": "not found", "23514": "refused by a rule", "25001": "conflict",
         "23505": "already exists"}.get(st, "bad request" if st.startswith("22") else "server error")
+    if ours and st == "42501" and getattr(diag, "message_detail", None): first = diag.message_detail[:200]   # a link's refusal: its reason, no id
     cname = getattr(getattr(e, "diag", None), "constraint_name", None) or ""
     if st == "23503" and cname.endswith("_by_fkey"): return Fail(403, "the caller is not a node (create your person node first)", reason="not_allowed")
     if st in ("42501", "23503"):

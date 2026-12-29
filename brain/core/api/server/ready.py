@@ -56,5 +56,4 @@ def figures():
             "wake_failed": L.failed,    # subscribers of the wake that raised (said on stderr once a minute)
             "worker_phase_errors": runs_figures.phase_errors(),
             "write_rules": write_rules.seen(),
-            "write_rules_coverage": write_rules.coverage(),
             "worker": dict(runs_figures.seen(), leader=bool(L.leader))}

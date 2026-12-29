@@ -5,9 +5,7 @@ Reading and writing records over HTTP: open, find, count, write, follow changes,
 ## Why it is here
 
 The database holds records and decides about them, but speaks SQL. People, agents and packages speak HTTP. This folder is the
-translation. The rules of access are the database's. One is judged here as well, before the database is asked: what a person who came in by
-open sign-in may share and file (`budget.py`). `write_rules.py` counts where the two answers differ, and the copy here goes when that
-count has stayed at none.
+translation. The rules of access are the database's, and only the database judges them.
 
 ## How it works
 

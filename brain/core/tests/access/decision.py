@@ -1,8 +1,6 @@
-"""One decision for every link: what core_may answers is what a write gets, for every class of session, and what a session of an open person
-may do is what the application's fence let it do.
+"""One decision for every link: what core_may answers is what a write gets, for every class of session; the database alone judges it.
   1 how the caller came in: stated once, read back, and refused when it is missing, unknown or contradicts itself
-  2 a table of cases (class, kind, act, holder, target): the question and the write give one answer, and the write gives the answer of the
-    application's own fence (fence below, as core/api/server.py's open_guard judges) followed by the database's rules
+  2 a table of cases (class, kind, act, holder, target): the question and the write give one answer
   3 a no says why, and says the same whether the record is hidden or not there
   4 a record in a group's names: only its members; for an open person only its own group's
   5 a join that both sides signed goes through, whatever session carries it, and leaves no other right behind"""
@@ -51,21 +49,10 @@ for name, x in bad.items(): C.add("1 %s is refused" % name, tried("SELECT core_a
 C.add("1 nothing stated: the question who is calling is refused", tried("SELECT core_context()") == "42501", tried("SELECT core_context()"))
 
 # 2
-own = {EVE, OWN}
-def fence(cls, k, s, d):
-    """open_guard's answer, from the tables as the owner reads them"""
-    if cls not in ("open", "connector"): return True
-    if cls == "connector" and k == IN: return True              # its lift: nothing here is held by the connections identity
-    if k in (MEMBER, SEE, CHANGE): return s in own
-    if k != IN: return True
-    ts = [d] + [r[0] for r in w.rows("SELECT anc::text FROM closure WHERE node = %s AND kind = 5", (d,))]
-    if not all(w.may(EVE, t, CHANGE) for t in ts): return False
-    return not {r[0] for r in w.rows("SELECT src::text FROM link WHERE dst = ANY (%s::uuid[]) AND kind IN (2, 3) AND (until IS NULL OR until > now())", (ts,))} - own
-
 # the answer of the laws alone is the answer to a session of no class, as the application's other callers have none
 ADD, END = "INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", "DELETE FROM link WHERE src = %s AND dst = %s AND kind = %s"
 ASK = "SELECT (core_may(%s, %s, %s, %s)).allowed"
-diff, wrong, n, yes, app, now = [], [], 0, 0, 0, 0
+diff, n, yes = [], 0, 0
 holders, targets = (EVE, OWN, TEAM, TOM, note, shared, ALL), (note, shared, hidden, mine, inside, teams, above, TEAM, OWN, TOM, nowhere)
 for cls, k, s, d in itertools.product(SAID, (MEMBER, SEE, CHANGE, IN, 7, 110), holders, targets):
     if s == d: continue
@@ -76,12 +63,7 @@ for cls, k, s, d in itertools.product(SAID, (MEMBER, SEE, CHANGE, IN, 7, 110), h
         if d == nowhere and wrote == "23503": wrote = "True"    # the right was there, the record was not
         done = wrote == "True"; yes += done
         if done != asked and wrote == "42501" or done and not asked: diff.append((cls, k, op, s, d, asked, wrote))
-        if op == "add" and cls in ("open", "connector"):
-            bare = as_("plain", ADD, (s, d, k)); want = bare in ("True", "23503") and fence(cls, k, s, d)
-            app += want; now += done
-            if want != done and wrote in ("True", "42501"): wrong.append((cls, k, s, d, bare, want, wrote))
 C.add("2 the question and the write agree in all of %d cases, %d of them a yes" % (n, yes), not diff and yes > 60, diff[:4])
-C.add("2 an open person's session gets the answer of the application's fence: %d writes it lets through, %d the database does" % (app, now), not wrong and app == now > 0, wrong[:4])
 C.add("2 an open person shares with its own group and not with another's", as_("open", ASK, ("add", OWN, shared, SEE)) is True and as_("open", ASK, ("add", TOM, note, SEE)) is False
       and as_("plain", ASK, ("add", TOM, note, SEE)) is True, "")
 C.add("2 making a right last longer is judged as giving it", as_("open", ASK, ("renew", TEAM, note, SEE)) is False and as_("open", ASK, ("end", TEAM, note, SEE)) is True, "")

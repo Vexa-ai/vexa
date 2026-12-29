@@ -16,10 +16,7 @@ a package  ────────────┘                         └�
 nobody     ──> runs: automations and agents, by the same way
 ```
 
-The database decides about access: the API says honestly who is calling and asks, and the answer is yes, or no with the reason. One rule
-is still judged here too: a person who came in by open sign-in gives nobody outside a share in what is theirs (`limits/budget.py`). The
-database holds the same rule, and every difference between the two answers is counted (`limits/write_rules.py`); the copy here goes when
-the count has stayed at none. It connects
+The database decides about access: the API says honestly who is calling and asks, and the answer is yes, or no with the reason. It connects
 as the role `core_app` alone, which owns nothing. What it keeps between two calls is only a copy or a count of what it can read again,
 so any number of these processes run side by side.
 

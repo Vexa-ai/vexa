@@ -22,7 +22,7 @@ def state(limited=None, elevated=None):
 
 
 state(limited=P)
-C.add("an open session writing as itself, not stepped up: fenced (budget and open_guard hold)", context.fenced(P) is True)
+C.add("an open session writing as itself, not stepped up: fenced (its budget holds)", context.fenced(P) is True)
 state(limited=P, elevated=P)
 C.add("the same session stepped up (signin.elevated named it): not fenced", context.fenced(P) is False)
 state(limited=P, elevated=Q)

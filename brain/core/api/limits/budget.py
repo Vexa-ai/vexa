@@ -1,14 +1,12 @@
-"""How much a caller may write: an open person's day, and what a fenced session may not touch."""
+"""How much a caller may write: an open person's day, and the fact a connector's filing leaves."""
 
 import json
-import psycopg
 import time
 
 from core.api.records import needs_above
 from core.api.records import keys
 from core.api.records import kinds
 from core.api.limits import limits
-from core.api.limits import write_rules
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -17,8 +15,8 @@ def own_id(me): return keys.key_id(keys.OPERATOR, "node-budget:" + me)   # the p
 
 
 def connector_record(c, me, filed):
-    """every filing connector_files let through leaves a fact (source "connector") on the person's Budget node, written as the
-    operator in this same transaction, as budget's meter is: what was filed into what, and that it came by a connector token
+    """every filing (in) a connector session (class connector) wrote in this batch leaves a fact (source "connector") on the person's
+    Budget node, written as the operator in this same transaction, as budget's meter is: what was filed into what, and that it came by a connector token
     (the core's own link record says who and when, not by what). The caller is set back"""
     if not filed: return
     bid = own_id(me)
@@ -74,48 +72,6 @@ def counter_again(c, me, cfg, spend):
                   (bid, json.dumps({"meter": "nodes", "limit": lim, "again": "counter missing"})))
         return True
     finally: transaction.act_as(c, me)
-
-
-FILED = object()   # refs: the filings open_guard let through for connector_files, read by connector_record
-OPEN_OUT = "an open person shares, joins and files only within its own (itself and its own group)"
-
-
-def open_guard(c, me, a, refs):
-    """Open sign-in: an open session writing as itself puts nothing of its own in anyone else's sight.
-    A see or change grant (added or renewed) and a member link take as their holder (src) only the person or its own group (the Group
-    sign-in writes at the person's key, signin/new_account.py own_nodes). Filing (in) goes only into a collection whose live see or
-    change holders, on it and on every collection it is in, are all the person or that group, each judged with change (so every grant on
-    it is readable here; one it may not change refuses). A node in a key space goes only in that group's. Ending a link is untouched.
-    The database holds the same fence as rows of its rules (the classes open and connector) and decides again as it writes. This one answers
-    first: 403, the whole write rolled back; where the two differ is counted (limits/write_rules.py).
-    The fence's exceptions are the lift rows alone (core_write_rule_lift, through write_rules.says), for the caller's class: a lift of
-    a member, see or change link must name its holder, and a node in a key space is never lifted. A connector
-    holding the operator's role (class "connector", request/context.py session_class) files (kind 5) where the rows let it, the filing
-    kept in refs (FILED) for connector_record."""
-    op = a.get("op")
-    if op not in ("link", "node"): return
-    own = {me, keys.key_id(me, "account-group:" + me)}
-    if op == "node":
-        if a.get("space") is not None and transaction.R(refs, a["space"], "space") not in own: raise fence_out(c, me, "make", 0, None, transaction.R(refs, a["space"], "space"))
-        return
-    k = kinds.kind_of(a.get("kind"))
-    s, d = transaction.R(refs, a.get("src"), "src"), transaction.R(refs, a.get("dst"), "dst")
-    if write_rules.says(c, k, s, d):  # the lift rows alone decide (no rule, no lift)
-        if k == 5: refs.setdefault(FILED, []).append((s, d))
-        return
-    if k in (1, 2, 3) and s not in own: raise fence_out(c, me, "add", k, s, d)
-    if k == 5:
-        ts = [d] + [str(x[0]) for x in c.execute("SELECT anc FROM closure WHERE node = %s AND kind = 5", (d,)).fetchall()]
-        if not all(c.execute("SELECT core_may_change(%s)", (t,)).fetchone()[0] for t in ts): raise fence_out(c, me, "add", k, s, d)
-        hs = {str(x[0]) for x in c.execute("SELECT DISTINCT src FROM link WHERE dst = ANY (%s::uuid[]) AND kind IN (2, 3) "
-                                             "AND (until IS NULL OR until > now())", (ts,)).fetchall()}
-        if hs - own: raise fence_out(c, me, "add", k, s, d)
-
-
-def fence_out(c, me, op, k, s, d):
-    """open_guard's refusal, with the database's own decision put beside it (write_rules.ask: counted, never used)"""
-    write_rules.ask(c, context.class_now(me), op, k, s, d, psycopg.Error)
-    return errors.Fail(403, OPEN_OUT, reason="not_allowed")
 
 
 def new_filings(ops, account_folders):
