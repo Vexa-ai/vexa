@@ -28,7 +28,7 @@ DO $switch$ BEGIN
 END $switch$;
 SET ROLE core_owner;
 DO $step$
-DECLARE sw text := coalesce(current_setting('core.step2_switch', true), ''); s timestamptz; r record; nxt bigint; gap bigint; n bigint;
+DECLARE sw text := coalesce(current_setting('core.step2_switch', true), ''); s timestamptz; r record; nxt bigint; gap bigint; cnt bigint;
 BEGIN
   -- 1. the counters: the next number each would give against the highest number of its tables (carrying/counters names the same)
   FOR r IN SELECT * FROM (VALUES
@@ -53,12 +53,12 @@ BEGIN
   RAISE NOTICE 'step 2: own_delete open %, earliest due %', (SELECT count(*) FROM public.own_delete WHERE closed IS NULL),
                                                            (SELECT min(due) FROM public.own_delete WHERE closed IS NULL);
   -- a delete that a later delete-off (by time) called off, still open: said loudly, never a failure (the counters go up all the same)
-  SELECT count(*) INTO n FROM public.own_delete d
+  SELECT count(*) INTO cnt FROM public.own_delete d
     JOIN public.fact st ON st.node = d.person AND st.source = 'signin' AND st.body->>'kind' = 'delete-start' AND st.body->>'hash' = d.start
    WHERE d.closed IS NULL
      AND EXISTS (SELECT 1 FROM public.fact o WHERE o.node = d.person AND o.source = 'signin' AND o.by = d.person AND o.body->>'kind' = 'delete-off' AND o.at > st.at);
-  IF n > 0 THEN
-    RAISE WARNING 'step 2: CALLED-OFF DELETES STILL OPEN: % (of them due now: %)', n,
+  IF cnt > 0 THEN
+    RAISE WARNING 'step 2: CALLED-OFF DELETES STILL OPEN: % (of them due now: %)', cnt,
       (SELECT count(*) FROM public.own_delete d JOIN public.fact st ON st.node = d.person AND st.source = 'signin' AND st.body->>'kind' = 'delete-start'
                                                                     AND st.body->>'hash' = d.start
         WHERE d.closed IS NULL AND d.due <= now()
