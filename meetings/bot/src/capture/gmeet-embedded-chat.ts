@@ -63,7 +63,7 @@ interface EmbeddedState {
   lastLook: number;
   /** The bot's own Google user id, learned from its first line that landed. */
   ownUserId: string | null;
-  /** Texts the bot just sent → when. */
+  /** Texts the bot just sent (wordsOf) → when. */
   sent: Map<string, number>;
 }
 const states = new WeakMap<object, EmbeddedState>();
@@ -76,8 +76,9 @@ const stateOf = (page: Page): EmbeddedState => {
   return s;
 };
 
-/** Words compared the way the chat shows them: spaces collapsed, ends trimmed. */
-const norm = (t: string): string => t.replace(/\s+/g, ' ').trim();
+/** What two texts are compared by: their letters and digits. The chat draws `*bold*`, lists and links without their
+ *  marks. A text without any letter or digit (an emoji) is compared as it stands. */
+const wordsOf = (t: string): string => t.replace(/[^\p{L}\p{N}]+/gu, '') || t.replace(/\s+/g, '');
 
 /** The embedded chat frame of the page, when there is one. */
 export function embeddedChatFrame(page: Page): FrameLike | null {
@@ -203,8 +204,8 @@ export function startEmbeddedChatReader(
       if (seen.has(key)) continue;
       seen.add(key);
       if (l.sender) names.set(l.user, l.sender);
-      // The bot's own line: by its user id once known, else by the words it just sent.
-      if ((s.ownUserId && l.user === s.ownUserId) || s.sent.has(norm(l.text))) continue;
+      // The bot's own line: by its user id once known, until then by the words it just sent. A person may write the same.
+      if (s.ownUserId ? l.user === s.ownUserId : s.sent.has(wordsOf(l.text))) continue;
       log(`embedded chat: a line of ${l.text.length} characters`);   // not who wrote it, nor what
       try { sink.onLine?.(l.sender || names.get(l.user) || 'Unknown', l.text); } catch { /* never break capture */ }
     }
@@ -222,9 +223,11 @@ export function startEmbeddedChatReader(
 /**
  * Send one line in the embedded chat: type it in the composer and click send (Enter when the button is not there).
  * Counts as sent only once the line shows in the list. Returns null when this meeting does not use the embedded chat,
- * so the caller goes on with the page-side sender.
+ * so the caller goes on with the page-side sender. A send given up (`abandoned`) types and presses nothing more.
  */
-export async function sendEmbeddedChat(page: Page, text: string, landWaitMs: number): Promise<ChatSendResult | null> {
+export async function sendEmbeddedChat(
+  page: Page, text: string, landWaitMs: number, abandoned: () => boolean = () => false,
+): Promise<ChatSendResult | null> {
   if (!usesEmbeddedChat(page)) return null;
   const s = stateOf(page);
   s.embedded = true;
@@ -232,16 +235,19 @@ export async function sendEmbeddedChat(page: Page, text: string, landWaitMs: num
     ? embeddedChatFrame(page)
     : await openPanel(page, 15_000);
   if (!frame) return { sent: false, reason: 'no_composer' };
-  const words = norm(text);
+  const words = wordsOf(text);
   const before = new Set(((await frame.evaluate(readLines, undefined).catch(() => [])) as Line[]).map((l) => l.id));
-  // Remembered before typing, so the reader never hands the bot's own line on.
-  s.sent.set(words, Date.now());
   const composer = frame.locator(COMPOSER).first();
   await composer.click({ timeout: 5000 });
+  if (abandoned()) return { sent: false, reason: 'page_error' };
   await composer.fill(text, { timeout: 5000 });
   const send = frame.locator(SEND).first();
+  const enabled = await send.isEnabled({ timeout: 2000 }).catch(() => false);
+  if (abandoned()) return { sent: false, reason: 'page_error' };
+  // Remembered before the line goes out, so the reader never hands the bot's own line on.
+  s.sent.set(words, Date.now());
   let via: string;
-  if (await send.isEnabled({ timeout: 2000 }).catch(() => false)) {
+  if (enabled) {
     await send.click({ timeout: 5000 });
     via = 'embedded Google Chat: fill + click';
   } else {
@@ -251,7 +257,7 @@ export async function sendEmbeddedChat(page: Page, text: string, landWaitMs: num
   const until = Date.now() + landWaitMs;
   while (Date.now() < until) {
     const lines = (await frame.evaluate(readLines, undefined).catch(() => [])) as Line[];
-    const mine = lines.find((l) => !before.has(l.id) && l.text === words);
+    const mine = lines.find((l) => !before.has(l.id) && wordsOf(l.text) === words);
     if (mine) {
       if (mine.user) s.ownUserId = mine.user;
       return { sent: true, via };

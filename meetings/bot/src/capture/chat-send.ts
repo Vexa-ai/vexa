@@ -161,7 +161,7 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
     try {
       // Google Meet with continuous chat: the panel is a Google Chat frame the page-side sender cannot reach.
       if (platform === 'google_meet') {
-        const embedded = await sendEmbeddedChat(page, text, landWaitMs);
+        const embedded = await sendEmbeddedChat(page, text, landWaitMs, abandoned);
         if (embedded) return embedded;
       }
       const meeting = await meetingFrame(page, inv);
