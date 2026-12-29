@@ -14,7 +14,7 @@ Zoom, Jitsi, a tab  capture ─► transcriber/  ─► turns/   where a turn st
                                              └► naming/  who spoke it               ─► transcript
 ```
 
-Everything a host uses is exported from `src/index.ts`. Nothing outside the module imports a deeper path.
+Everything a host uses is exported from `src/index.ts`. That door loads the segmentation model's runtime, which takes memory and time at the start. So two folders have a door of their own that loads no model: `@vexa/mixed-pipeline/naming` for names and `@vexa/mixed-pipeline/teams-csrc` for the Teams lane. Code that runs at the start of every bot uses those two, and the mixed lane loads the main door only when it starts. `src/teams-csrc/tests/model-free-import.test.ts` holds the two free of the model. Nothing outside the module imports any other path.
 
 ## Files
 

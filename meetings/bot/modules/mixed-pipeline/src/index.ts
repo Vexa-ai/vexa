@@ -4,7 +4,10 @@
  *   Microsoft Teams     teams-csrc/   a lane per transport source, named by track
  *   Zoom, Jitsi, a tab  transcriber/  turns cut by a turn source, named by track or by hint
  *
- * Every name a host uses is exported here; nothing outside the module imports a deeper path.
+ * Every name a host uses is exported here. This door loads the segmentation model's runtime, which takes memory and
+ * time at the start. Two folders therefore have a door of their own for a host that needs no model: `./naming` for names
+ * and `./teams-csrc` for the Teams lane. Code that runs at the start of every bot uses those two for values; a type may
+ * come from here. Nothing outside the module imports any other path.
  */
 export { ChunkedTranscriber, hallucinationRule } from './transcriber/index.js';
 export type {

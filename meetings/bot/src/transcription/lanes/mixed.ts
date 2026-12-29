@@ -46,6 +46,7 @@ export function createMixedBotPipeline(
   language: () => string | undefined,
   onError?: (e: unknown) => void,
   createTranscriber: MixedTranscriberFactory = async (cb) => {
+    // Loaded here and not at the top: it brings the model's runtime, which the other platforms do not need.
     const { ChunkedTranscriber } = await import('@vexa/mixed-pipeline');
     return ChunkedTranscriber.create(cb);
   },
