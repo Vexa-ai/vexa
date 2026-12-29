@@ -8,6 +8,10 @@
 --              or twice the counter's own last number when that is larger. The numbers the server gave since the switch are all below the
 --              counter's last number, so a later step that moves them in order between the carried top and the gap finds room; it
 --              computes the carried top again from the rows written before the switch, and the room as the lowest number above it.
+-- Rehearsal  the lane runs the step first in a transaction it rolls back, on the live base: setval is not undone, so the counters rise
+--              then, and the step that follows prints «stands at» for each and the same counts. A rehearsal alone (the roll stopped after
+--              it) leaves a sound base: every counter above its numbers, no row written, the ledger at step 1; the step after it changes
+--              no counter and records step 2.
 -- from_sql: 82d61fe4d0bc16f6
 -- compat_min: 1
 -- the switch: the fill's ledger row, read only when the login that runs the step may read the ledger (migrate's may, core_owner may not);
