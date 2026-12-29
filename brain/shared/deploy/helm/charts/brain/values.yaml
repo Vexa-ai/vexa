@@ -54,6 +54,8 @@ googleSignin:
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
   sessionSeconds: 2592000                               # BRAIN_SESSION_SECONDS: a session's life without use (30 days), renewed by use; 90 days at most from its sign-in
   epoch: ""                                            # BRAIN_SESSION_EPOCH: "" is "1"; the operator sets another value only to end every session at once
+  mcpEpoch: ""                                         # BRAIN_MCP_EPOCH: "" is "1"; another value ends every connector (MCP sign-in) at once
+  mcpOAuth: ""                                         # BRAIN_MCP_OAUTH: "" (unset: on, the core's default), "1", or "0" to shut the connectors' sign-in
   open: ""                                             # BRAIN_OPEN_SIGNIN: "" (unset: off, the core's default 0), "0", "invited" (only the operator's invite list) or "1" (every Google-verified address outside hd); needs enabled
   # More OpenID Connect providers beside it, each with its own client (BRAIN_SIGNIN_PROVIDERS; shared/deploy/signin/README.md). [] (default): none.
   # - {id: acme, name: Acme ID, issuer: https://id.example.com, authUrl: https://id.example.com/authorize, tokenUrl: https://id.example.com/token,

@@ -137,6 +137,13 @@ spec:
         {{- if not (has (toString .) (list "0" "invited" "1")) }}{{ fail "googleSignin.open: \"0\", \"invited\" or \"1\"" }}{{ end }}
         - {name: BRAIN_OPEN_SIGNIN, value: {{ . | toString | quote }}}   # core/api/signin/config.py configure: open sign-in mode (off by default)
         {{- end }}
+        {{- with $g.mcpEpoch }}
+        - {name: BRAIN_MCP_EPOCH, value: {{ . | toString | quote }}}   # chart 0.2.52 · core/api/signin/config.py cfg_keys: another value ends every connector at once
+        {{- end }}
+        {{- with $g.mcpOAuth }}
+        {{- if not (has (toString .) (list "0" "1")) }}{{ fail "googleSignin.mcpOAuth: \"0\" or \"1\"" }}{{ end }}
+        - {name: BRAIN_MCP_OAUTH, value: {{ . | toString | quote }}}   # chart 0.2.52 · core/api/oauth/auth.py configure: "0" shuts the connectors' sign-in
+        {{- end }}
         {{- with $g.providers }}
         {{- $ps := list }}
         {{- range . }}

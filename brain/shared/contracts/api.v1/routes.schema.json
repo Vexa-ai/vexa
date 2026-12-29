@@ -3949,7 +3949,7 @@
     "connections.calls.is_connect": "7e3179589cd7d841",
     "connections.connect_page.callback": "b28b18c398ee9f1e",
     "connections.own_apps.callback": "9ac41576503aac66",
-    "oauth.auth.callback": "aacb8a4b1bc8c693",
+    "oauth.auth.callback": "dc2e0cbe9f252501",
     "oauth.auth.is_mine": "df3ed36fe1f83dd3",
     "signin.admit.admitted": "8a49ea79bbf34374",
     "signin.admit.person_of": "27a52600c4a4dfd0",
@@ -4252,7 +4252,7 @@
    "pins": {
     "H.at_api": "5a0283820388c558",
     "H.oauth": "f9e29e888dbcb75e",
-    "oauth.auth.answer": "b9d2a35383b1a09c",
+    "oauth.auth.answer": "6b144bbfcd030105",
     "oauth.auth.authorize": "7263249c274d8103",
     "oauth.auth.register": "87b65acf23d01d26",
     "oauth.auth.revoke": "f970e86ba859347d",

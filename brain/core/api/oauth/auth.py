@@ -11,6 +11,8 @@ What it serves, all under /api/oauth/ and on /mcp:
   * POST /api/oauth/register    RFC 7591: a public client (no secret); its client_id is a seal of its redirect URIs, nothing is stored
   * GET  /api/oauth/authorize   PKCE S256 required; the person signs in with Google (account chooser), state prefix vxm_ on the shared
                                 callback /api/auth/callback/google; the code (120 s, one use on any replica: used_once.py) goes to the client's redirect
+  * POST /api/oauth/consent     the person's own press on the consent page that callback shows after Google: Allow makes the code,
+                                Refuse sends access_denied back; no code exists before Allow
   * POST /api/oauth/token       authorization_code (PKCE checked) and refresh_token grants; a 1 h access token, a 30-day refresh token
   * POST /api/oauth/revoke      RFC 7009: ends the token's grant (access and refresh) on every replica; 200, or 503 when it could not be
                                 recorded (revoke)
@@ -48,6 +50,7 @@ from core.api.signin import sealed_values
 from core.api.signin import session
 
 STATE_COOKIE = ("__Host-brain-mcp", "brain-mcp")      # (https, loopback): its own Lax cookie, so a panel sign-in at the same time is untouched
+CONSENT_SECONDS = 300                                   # the consent page answers for five minutes, once
 
 
 def configure(signin_cfg, env=None):
@@ -84,7 +87,7 @@ def answer(h, m, p, q):
     sub = p[len(auth_tokens.PREFIX):]
     gets = {"/protected-resource": prm, "/.well-known/oauth-protected-resource": prm, "/.well-known/oauth-authorization-server": asm,
             "/.well-known/openid-configuration": asm, "/jwks": jwks, "/authorize": authorize}
-    posts = {"/register": register, "/token": token, "/revoke": revoke}
+    posts = {"/register": register, "/token": token, "/revoke": revoke, "/consent": consent}
     f = gets.get(sub) if m == "GET" else posts.get(sub) if m == "POST" else None
     if not f:
         if sub in gets or sub in posts: return h.send(405, {"error": "invalid_request", "error_description": "method not allowed"},
@@ -241,9 +244,77 @@ def callback(h, q):
         return done(cfg, h, back(red, {"error": "access_denied", "state": st.get("cs"), "iss": cfg["issuer"]}))
     person, addr, hd, k, mode, sub = new_account.provider_person(config.CFG, code, st.get("v") or "", st.get("n") or "")
     if not person: return not_admitted(cfg, h, st, addr or "sign-in refused", hd)
-    c = auth_tokens.seal(cfg, "code", dict({"p": person, "e": addr, "hd": hd, "k": k, "c": st["c"], "r": red, "cc": st["cc"], "a": int(time.time()),
-                                "x": int(time.time()) + auth_tokens.CODE_SECONDS, "s": secrets.token_urlsafe(16)}, **who(mode, sub)))
-    return done(cfg, h, back(red, {"code": c, "state": st.get("cs"), "iss": cfg["issuer"]}))
+    g = dict({"p": person, "e": addr, "hd": hd, "k": k, "c": st["c"], "r": red, "cc": st["cc"], "cs": st.get("cs"), "a": int(time.time()),
+              "x": int(time.time()) + CONSENT_SECONDS, "s": secrets.token_urlsafe(16)}, **who(mode, sub))
+    return ask(cfg, h, g, cl)
+
+
+def where(red):
+    """the redirect's host as a person reads it"""
+    u = urllib.parse.urlsplit(red)
+    return u.netloc if u.scheme == "https" else "a program on this computer (%s)" % u.netloc
+
+
+def ask(cfg, h, g, cl):
+    """the consent page: who asks (in its own words), where the code goes, which account. The pending grant is sealed into this browser's
+    connector cookie (CONSENT_SECONDS, one use); the form carries its nonce, so only this browser's press on this very page makes the code"""
+    host = where(g["r"])
+    name = cl.get("n") or ""
+    told = ("\u201c%s\u201d" % name) if name else "(it gave no name)"
+    shown = [("Asked by", told + " \u2014 the name the connector gives itself; this Brain has not checked it")]
+    if cl.get("cimd"): shown.append(("Described at", urllib.parse.urlsplit(g["c"]).netloc))
+    shown += [("Access goes to", host), ("Your account", g["e"] or ""), ("This Brain", urllib.parse.urlsplit(cfg["origin"]).netloc)]
+    rows = "".join("<dt>%s</dt><dd>%s</dd>" % (html.escape(k), html.escape(v)) for k, v in shown)
+    body = ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<meta name=color-scheme content='light dark'><title>Allow this connector?</title>"
+            "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1rem;overflow-wrap:anywhere}"
+            "dl{display:grid;grid-template-columns:8rem 1fr;gap:.4rem .8rem}dt{opacity:.7}dd{margin:0}"
+            "button{font:inherit;padding:.55rem 1.1rem;border-radius:.5rem;border:1px solid;margin:.3rem .6rem .3rem 0;cursor:pointer}"
+            ".go{background:#1a73e8;color:#fff;border-color:#1a73e8;animation:arm 0s 1s both}"
+            "@keyframes arm{from{pointer-events:none;opacity:.4}to{pointer-events:auto;opacity:1}}</style>"   # Allow arms after 1 s: no double-click lure
+            "<h1>Allow this connector?</h1>"
+            "<p>An assistant asks to read and write in this Brain as you, with everything your account may see here.</p>"
+            "<dl>%s</dl><p>Allow only if you started this yourself, just now, from that assistant. If not, refuse.</p>"
+            "<form method=post action='%s/consent'><input type=hidden name=f value='%s'>"
+            "<button class=go name=a value=allow>Allow</button><button name=a value=deny>Refuse</button></form></html>"
+            % (rows, html.escape(auth_tokens.PREFIX), html.escape(g["s"])))
+    # no form-action here: the browser checks it on every hop after the post, and a client's callback may send the person on to
+    # another origin. The form is ours, its action fixed, the page has no script and every text in it is escaped. No opener policy:
+    # a client that opened the sign-in in a popup keeps its opener
+    csp = session.OWN_CSP.replace(" form-action 'self';", "")
+    own = [(k, csp if k == "Content-Security-Policy" else "same-origin" if k == "Referrer-Policy" else v) for k, v in session.OWN]
+    return h.send(200, raw=body.encode(), ctype="text/html; charset=utf-8", headers=own + [
+        ("Cache-Control", "no-store"), cookie(cfg, auth_tokens.seal(cfg, "ok", g), CONSENT_SECONDS)])
+
+
+def pressed_here(cfg, h):
+    """a same-origin form post the person made by hand: this site's own Origin, never cross-site, a user's navigation, no token"""
+    H = h.headers.get
+    if H("Authorization") is not None or H("Origin") != cfg["origin"]: return False
+    if H("Sec-Fetch-Site") is not None and H("Sec-Fetch-Site") != "same-origin": return False
+    if H("Sec-Fetch-Mode") is not None and (H("Sec-Fetch-Mode") != "navigate" or H("Sec-Fetch-User") != "?1" or H("Sec-Fetch-Dest") != "document"):
+        return False
+    return True
+
+
+def consent(cfg, h, q):
+    """POST /api/oauth/consent from the consent page: a = allow | deny, f = the page's nonce, the pending grant from this browser's cookie"""
+    d = body_of(h)
+    g = auth_tokens.unseal(cfg, "ok", session.cookies(h).get(cfg["cookie"]) or "")
+    if d is None or not g or not isinstance(d.get("f"), str) or not isinstance(g.get("s"), str) or not hmac.compare_digest(d["f"], g["s"]):
+        return start_again(h, "too_late")
+    if not pressed_here(cfg, h): return start_again(h, "not_same_origin")
+    if d.get("a") not in ("allow", "deny"): return start_again(h, "invalid_request")
+    if not auth_tokens.used_once("consent:" + g["s"], g["x"]): return start_again(h, "used_before")
+    red, cl = g.get("r"), auth_clients.client_of(cfg, g.get("c"))
+    if not cl: return start_again(h, auth_clients.why_none(g.get("c")))
+    if not auth_clients.registered(red, cl["r"]): return start_again(h, "return_address")
+    if d["a"] != "allow":
+        admit.say_refused("refused_by_person")
+        return done(cfg, h, back(red, {"error": "access_denied", "state": g.get("cs"), "iss": cfg["issuer"]}), 303)
+    c = auth_tokens.seal(cfg, "code", dict({"p": g["p"], "e": g["e"], "hd": g["hd"], "k": g.get("k"), "c": g["c"], "r": red, "cc": g["cc"], "a": g["a"],
+                                "x": int(time.time()) + auth_tokens.CODE_SECONDS, "s": secrets.token_urlsafe(16)}, **who(g.get("m"), g.get("u"))))
+    return done(cfg, h, back(red, {"code": c, "state": g.get("cs"), "iss": cfg["issuer"]}), 303)
 
 
 def start_again(h, word):
@@ -269,9 +340,9 @@ def not_admitted(cfg, h, st, why, addr):
                 links=[(again, "Choose another account"), (to_client("access_denied"), "Go back to your assistant")])
 
 
-def done(cfg, h, to):
-    """the callback's answer: back to the connector at `to`, dropping the connector's state cookie"""
-    return h.send(302, raw=b"", ctype="text/plain", headers=session.OWN + [("Location", to), cookie(cfg, "", 0)])
+def done(cfg, h, to, status=302):
+    """the callback's or the consent's answer: back to the connector at `to`, dropping the connector's cookie"""
+    return h.send(status, raw=b"", ctype="text/plain", headers=session.OWN + [("Location", to), cookie(cfg, "", 0)])
 
 
 def who(mode, sub):
