@@ -735,18 +735,18 @@
   "brain_deploy.schema_version_pkey": "CREATE UNIQUE INDEX schema_version_pkey ON brain_deploy.schema_version USING btree (seq)",
   "public.cgrant_dst": "CREATE INDEX cgrant_dst ON public.cgrant USING btree (dst)",
   "public.cgrant_pkey": "CREATE UNIQUE INDEX cgrant_pkey ON public.cgrant USING btree (src, kind, dst)",
-  "public.change_20261228_node_pos_idx": "CREATE INDEX change_20261228_node_pos_idx ON public.change_20261228 USING btree (node, pos)",
-  "public.change_20261228_pos_idx": "CREATE INDEX change_20261228_pos_idx ON public.change_20261228 USING btree (pos)",
-  "public.change_20261229_node_pos_idx": "CREATE INDEX change_20261229_node_pos_idx ON public.change_20261229 USING btree (node, pos)",
-  "public.change_20261229_pos_idx": "CREATE INDEX change_20261229_pos_idx ON public.change_20261229 USING btree (pos)",
-  "public.change_20261230_node_pos_idx": "CREATE INDEX change_20261230_node_pos_idx ON public.change_20261230 USING btree (node, pos)",
-  "public.change_20261230_pos_idx": "CREATE INDEX change_20261230_pos_idx ON public.change_20261230 USING btree (pos)",
   "public.change_by_node": "CREATE INDEX change_by_node ON ONLY public.change USING btree (node, pos)",
   "public.change_by_pos": "CREATE INDEX change_by_pos ON ONLY public.change USING btree (pos)",
   "public.change_default_node_pos_idx": "CREATE INDEX change_default_node_pos_idx ON public.change_default USING btree (node, pos)",
   "public.change_default_pos_idx": "CREATE INDEX change_default_pos_idx ON public.change_default USING btree (pos)",
   "public.change_in_pkey": "CREATE UNIQUE INDEX change_in_pkey ON public.change_in USING btree (id)",
   "public.change_top_pkey": "CREATE UNIQUE INDEX change_top_pkey ON public.change_top USING btree (one)",
+  "public.change_{day+0}_node_pos_idx": "CREATE INDEX change_{day+0}_node_pos_idx ON public.change_{day+0} USING btree (node, pos)",
+  "public.change_{day+0}_pos_idx": "CREATE INDEX change_{day+0}_pos_idx ON public.change_{day+0} USING btree (pos)",
+  "public.change_{day+1}_node_pos_idx": "CREATE INDEX change_{day+1}_node_pos_idx ON public.change_{day+1} USING btree (node, pos)",
+  "public.change_{day+1}_pos_idx": "CREATE INDEX change_{day+1}_pos_idx ON public.change_{day+1} USING btree (pos)",
+  "public.change_{day+2}_node_pos_idx": "CREATE INDEX change_{day+2}_node_pos_idx ON public.change_{day+2} USING btree (node, pos)",
+  "public.change_{day+2}_pos_idx": "CREATE INDEX change_{day+2}_pos_idx ON public.change_{day+2} USING btree (pos)",
   "public.clock_place_pkey": "CREATE UNIQUE INDEX clock_place_pkey ON public.clock_place USING btree (name)",
   "public.closure_back": "CREATE INDEX closure_back ON public.closure USING btree (anc, kind, node)",
   "public.closure_pkey": "CREATE UNIQUE INDEX closure_pkey ON public.closure USING btree (node, kind, anc)",
@@ -954,28 +954,8 @@
    "node": "uuid NOT NULL",
    "pos": "bigint NOT NULL"
   },
-  "public.change_20261228": {
-   "(table)": "table owner core_owner grants - rls on forced",
-   "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
-   "id": "bigint NOT NULL",
-   "node": "uuid NOT NULL",
-   "pos": "bigint NOT NULL"
-  },
-  "public.change_20261229": {
-   "(table)": "table owner core_owner grants - rls on forced",
-   "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
-   "id": "bigint NOT NULL",
-   "node": "uuid NOT NULL",
-   "pos": "bigint NOT NULL"
-  },
-  "public.change_20261230": {
-   "(table)": "table owner core_owner grants - rls on forced",
-   "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
-   "id": "bigint NOT NULL",
-   "node": "uuid NOT NULL",
-   "pos": "bigint NOT NULL"
-  },
   "public.change_default": {
+   "(partition)": "of public.change DEFAULT",
    "(table)": "table owner core_owner grants core_owner=arwdDxtm/core_owner rls off",
    "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
    "id": "bigint NOT NULL",
@@ -993,6 +973,30 @@
    "at": "timestamp with time zone NOT NULL DEFAULT now()",
    "one": "boolean NOT NULL DEFAULT true",
    "pos": "bigint NOT NULL DEFAULT 0"
+  },
+  "public.change_{day+0}": {
+   "(partition)": "of public.change FOR VALUES FROM ({day+0}) TO ({day+1})",
+   "(table)": "table owner core_owner grants - rls on forced",
+   "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
+   "id": "bigint NOT NULL",
+   "node": "uuid NOT NULL",
+   "pos": "bigint NOT NULL"
+  },
+  "public.change_{day+1}": {
+   "(partition)": "of public.change FOR VALUES FROM ({day+1}) TO ({day+2})",
+   "(table)": "table owner core_owner grants - rls on forced",
+   "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
+   "id": "bigint NOT NULL",
+   "node": "uuid NOT NULL",
+   "pos": "bigint NOT NULL"
+  },
+  "public.change_{day+2}": {
+   "(partition)": "of public.change FOR VALUES FROM ({day+2}) TO ({day+3})",
+   "(table)": "table owner core_owner grants - rls on forced",
+   "day": "date NOT NULL DEFAULT ((now() AT TIME ZONE 'UTC'::text))::date",
+   "id": "bigint NOT NULL",
+   "node": "uuid NOT NULL",
+   "pos": "bigint NOT NULL"
   },
   "public.clock_place": {
    "(table)": "table owner core_owner grants core_owner=arwdDxtm/core_owner rls on forced",
@@ -1228,6 +1232,7 @@
    "until": "timestamp with time zone"
   },
   "public.link_grant": {
+   "(partition)": "of public.link FOR VALUES FROM ('2') TO ('4')",
    "(table)": "table owner core_owner grants core_app=r/core_owner core_owner=arwdDxtm/core_owner rls on forced",
    "at": "timestamp with time zone NOT NULL DEFAULT now()",
    "by": "uuid NOT NULL DEFAULT core_caller()",
@@ -1239,6 +1244,7 @@
    "via": "uuid"
   },
   "public.link_member": {
+   "(partition)": "of public.link FOR VALUES FROM (MINVALUE) TO ('2')",
    "(table)": "table owner core_owner grants - rls on forced",
    "at": "timestamp with time zone NOT NULL DEFAULT now()",
    "by": "uuid NOT NULL DEFAULT core_caller()",
@@ -1250,6 +1256,7 @@
    "via": "uuid"
   },
   "public.link_other": {
+   "(partition)": "of public.link FOR VALUES FROM ('4') TO (MAXVALUE)",
    "(table)": "table owner core_owner grants - rls on forced",
    "at": "timestamp with time zone NOT NULL DEFAULT now()",
    "by": "uuid NOT NULL DEFAULT core_caller()",

@@ -36,6 +36,7 @@ SEALS = "shared/checks/seals/"
 SEAL = SEALS + "contracts.seal.json"
 SCHEMA_SEAL = SEALS + "schema.seal.json"
 PG_MAJOR = 17                 # the one PostgreSQL major the schema seal is recorded and checked on: production's, and the default
+CLOCK_KEY = "clock"            # schema.py: the database's UTC date when the digest was made; days() reads the day tables by it
 PG_KEY = "postgres_major"     # image of shared/deploy/proofs/imagecheck.sh. schema.py writes the server's major under PG_KEY; the seal file keeps it
 WORDS = "shared/checks/seals/words.json"
 LEDGER = API + "/NOT-IN-CONTRACT.json"
@@ -618,13 +619,66 @@ def gate_schema_owners():
     return bad
 
 
+def days(d):
+    """a digest with the change stream's day tables named by their distance from the day they were made: a real partition of public.change
+    named change_YYYYMMDD whose bounds are that one day becomes change_{day+0}, {day+1}, {day+2}, in every name and definition that names it.
+    The day they were made is the digest's clock (the database's own date), or the day before it when that holds more of the three: a run
+    across midnight reads the same. Anything else keeps its name and so differs: a fourth day, a day missing, a table that only looks like
+    one. A digest with no clock (a seal recorded so) is left as it is"""
+    import datetime as dt
+    d = dict(d); clock = d.pop(CLOCK_KEY, None)
+    try: today = dt.date.fromisoformat(clock)
+    except (TypeError, ValueError): return d
+    real = {}
+    for k, v in (d.get("tables") or {}).items():
+        m = re.fullmatch(r"public\.change_(\d{8})", k)
+        if not m or not isinstance(v, dict): continue
+        try: day = dt.datetime.strptime(m.group(1), "%Y%m%d").date()
+        except ValueError: continue
+        if v.get("(partition)") == "of public.change FOR VALUES FROM ('%s') TO ('%s')" % (day, day + dt.timedelta(1)): real[m.group(1)] = day
+    at = max((today, today - dt.timedelta(1)), key=lambda a: sum(0 <= (x - a).days <= 2 for x in real.values()))   # ties: today
+    ren = {s: (x - at).days for s, x in real.items() if 0 <= (x - at).days <= 2}
+    if not ren: return d
+    out = json.loads(re.sub(r"change_(%s)(?!\d)" % "|".join(ren), lambda m: "change_{day+%d}" % ren[m.group(1)], json.dumps(d)))
+    for n in ren.values(): out["tables"]["public.change_{day+%d}" % n]["(partition)"] = "of public.change FOR VALUES FROM ({day+%d}) TO ({day+%d})" % (n, n + 1)
+    return out
+
+
+def gate_days():
+    """days() holds (its test, run with every `seal check`): a digest made on 29 Dec, 31 Dec, 1 Jan, or across midnight reads as the seal;
+    a changed column of one day, a missing day, a fourth day and a table that only looks like one do not"""
+    import datetime as dt
+    def made(on, step=(0, 1, 2), extra=None, fake=False):
+        t, ix = {}, {}
+        for k in step:
+            x = on + dt.timedelta(k); s = "change_" + x.strftime("%Y%m%d")
+            t["public." + s] = {"(table)": "table owner core_owner grants - rls on forced", "day": "date NOT NULL", "pos": "bigint NOT NULL",
+                                **({} if fake else {"(partition)": "of public.change FOR VALUES FROM ('%s') TO ('%s')" % (x, x + dt.timedelta(1))})}
+            ix["public.%s_pos_idx" % s] = "CREATE INDEX %s_pos_idx ON public.%s USING btree (pos)" % (s, s)
+        if extra: extra(t)
+        return {"tables": t, "indexes": ix}
+    sealed = days(dict(made(dt.date(2026, 12, 28)), clock="2026-12-28"))
+    def same(dg, clock): return days(dict(dg, clock=clock)) == sealed
+    bad = []
+    for on, clock, why in ((dt.date(2026, 12, 29), "2026-12-29", "made on 29 Dec"), (dt.date(2026, 12, 31), "2026-12-31", "made on 31 Dec"),
+                           (dt.date(2027, 1, 1), "2027-01-01", "made on 1 Jan"), (dt.date(2026, 12, 31), "2027-01-01", "made on 31 Dec, read after midnight")):
+        if not same(made(on), clock): bad.append("days: a digest %s does not read as the seal" % why)
+    d0 = dt.date(2026, 12, 31)
+    def col(t): t["public.change_20270101"]["pos"] = "integer NOT NULL"
+    for dg, why in ((made(d0, extra=col), "a changed column of one day"), (made(d0, (0, 1)), "a missing day"), (made(d0, (0, 1, 2, 3)), "a fourth day"),
+                    (made(d0, fake=True), "tables that only look like days"), (made(d0 - dt.timedelta(2)), "days made two days before the clock")):
+        if same(dg, "2026-12-31"): bad.append("days: %s reads as the seal" % why)
+    if not bad: print("  ok days: day tables read as today + 0, 1, 2 (29 Dec, 31 Dec, 1 Jan, across midnight); a changed column, a missing, a fourth or a look-alike day differs")
+    return bad
+
+
 def record_schema(digest_path, out=None):
     """the recorder: freeze a digest as schema.seal.json; refused (nothing written) unless it was made on PostgreSQL PG_MAJOR, from a
     freshly installed brain"""
     d = json.load(open(digest_path))
     r = pg_refusal(d.get(PG_KEY), "the digest") or "\n".join(not_an_install(d, "the digest"))
     if r: return r
-    wr(out or P(SCHEMA_SEAL), jdump(d))
+    wr(out or P(SCHEMA_SEAL), jdump(days(d)))
 
 
 def gate_schema(digest_path, old=None):
@@ -635,6 +689,7 @@ def gate_schema(digest_path, old=None):
     for d, what in ((new, "the digest of this database"), (old, "schema.seal.json")):   # before any comparison
         r = pg_refusal(d.pop(PG_KEY, None), what)
         if r: return [r]
+    old, new = days(old), days(new)                          # the day tables by their distance from the day each was made
     bad = not_an_install(new, "the digest of this database") + not_an_install(old, "schema.seal.json")
     if bad: return bad
     one = {"policies": "policy", "indexes": "index", "default_acl": "default privilege"}
@@ -710,7 +765,7 @@ def main(argv):
     cmd = argv[0] if argv else "check"
     if cmd == "check":
         bad = []
-        for name, g in (("core-bytes", gate_core_bytes), ("broker-bytes", gate_broker_bytes), ("contract-version", gate_contract_version), ("contract-conformance", gate_conformance), ("words", gate_words), ("clean", gate_clean), ("pg-major", gate_pg_major), ("schema-owners", gate_schema_owners)):
+        for name, g in (("core-bytes", gate_core_bytes), ("broker-bytes", gate_broker_bytes), ("contract-version", gate_contract_version), ("contract-conformance", gate_conformance), ("words", gate_words), ("clean", gate_clean), ("pg-major", gate_pg_major), ("days", gate_days), ("schema-owners", gate_schema_owners)):
             b = g()
             for line in b: print("  FAIL %s: %s" % (name, line))
             bad += b

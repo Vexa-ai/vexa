@@ -8,7 +8,9 @@
   policies   every row-level security policy: command, permissive, roles, USING and WITH CHECK
   constraints, indexes   pg_get_constraintdef, pg_get_indexdef
   sequences, types, schemas, roles, default_acl   owners, grants, role attributes and memberships (not the bootstrap superuser)
-postgres_major is the server's major version: grants and catalogs differ between majors (PostgreSQL 17 gives a table's owner
+A partition says what it is part of and its bounds, "(partition)"; clock is the database's own UTC date when the digest was made, so
+shared/checks/gates/seal reads the change stream's day tables (change_YYYYMMDD, made for today and the two days after) by their distance
+from it. postgres_major is the server's major version: grants and catalogs differ between majors (PostgreSQL 17 gives a table's owner
 MAINTAIN, "m"), so shared/checks/gates/seal records and checks the seal on one pinned major only and refuses a digest of any other.
 Objects that belong to an extension are left out. Sorted, so only a real change moves the bytes. shared/deploy/proofs/imagecheck.sh runs it on the
 fresh install it makes (migrate with FIRST_OPERATOR_EMAIL) and `shared/checks/gates/seal check-schema` compares it with schema.seal.json; `seal schema
@@ -25,8 +27,10 @@ with psycopg.connect(sys.argv[1]) as c:
     c.execute("SET TRANSACTION READ ONLY")
     q = lambda sql, *a: c.execute(sql, a or None).fetchall()
     out = {k: {} for k in ("tables", "functions", "triggers", "policies", "constraints", "indexes", "sequences", "types", "schemas", "roles", "default_acl")}
-    for ns, name, kind, oid, owner, racl, rls, force in q(
-            "SELECT n.nspname, k.relname, k.relkind, k.oid, pg_get_userbyid(k.relowner), k.relacl::text[], k.relrowsecurity, k.relforcerowsecurity "
+    for ns, name, kind, oid, owner, racl, rls, force, part in q(
+            "SELECT n.nspname, k.relname, k.relkind, k.oid, pg_get_userbyid(k.relowner), k.relacl::text[], k.relrowsecurity, k.relforcerowsecurity, "
+            "CASE WHEN k.relispartition THEN (SELECT 'of ' || pn.nspname || '.' || pc.relname || ' ' || pg_get_expr(k.relpartbound, k.oid) "
+            "FROM pg_inherits i JOIN pg_class pc ON pc.oid = i.inhparent JOIN pg_namespace pn ON pn.oid = pc.relnamespace WHERE i.inhrelid = k.oid) END "
             "FROM pg_class k JOIN pg_namespace n ON n.oid = k.relnamespace WHERE k.relkind IN ('r', 'p', 'v', 'm') AND " + NS("n.nspname")
             + " AND " + NOEXT % "k.oid"):
         cols = {}
@@ -37,6 +41,7 @@ with psycopg.connect(sys.argv[1]) as c:
             cols[col] = typ + (" NOT NULL" if nn else "") + (" DEFAULT " + dflt if dflt else "") + (" GRANT " + acl(cacl) if cacl else "")
         cols["(table)"] = "%s owner %s grants %s rls %s%s" % ({"v": "view", "m": "matview"}.get(kind, "table"), owner, acl(racl),
                                                             "on" if rls else "off", " forced" if force else "")
+        if part: cols["(partition)"] = part
         if kind in ("v", "m"): cols["(definition)"] = hashlib.sha256(c.execute("SELECT pg_get_viewdef(%s)", (oid,)).fetchone()[0].encode()).hexdigest()
         out["tables"]["%s.%s" % (ns, name)] = dict(sorted(cols.items()))
     for ns, name, args, res, lang, secdef, vol, cfg, owner, pacl, src in q(
@@ -82,4 +87,5 @@ with psycopg.connect(sys.argv[1]) as c:
             "LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace"):
         out["default_acl"]["%s %s %s" % (role, ns, kind)] = acl(dacl)
     major = int(c.execute("SHOW server_version_num").fetchone()[0]) // 10000
-print(json.dumps(dict({k: dict(sorted(v.items())) for k, v in out.items()}, postgres_major=major), indent=1, sort_keys=True))
+    clock = c.execute("SELECT ((now() AT TIME ZONE 'UTC')::date)::text").fetchone()[0]
+print(json.dumps(dict({k: dict(sorted(v.items())) for k, v in out.items()}, postgres_major=major, clock=clock), indent=1, sort_keys=True))
