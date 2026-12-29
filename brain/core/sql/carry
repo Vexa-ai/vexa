@@ -313,12 +313,23 @@ from -c "SELECT format('SELECT setval(s.oid, greatest(%2\$s, n.v), %3\$L OR n.ca
 # a counter the older base gives as empty (never called there: a base filled by COPY, or read without a right on it) would begin again
 # near 1 under numbers already given, and every reader of «the newest by number» would take an old row: each counter stands above every
 # number it gave in the new base, or the carry stops here and names it (the stream's positions are made in step 3 and checked last)
-counters() { into -F ' ' -f carrying/counters; }
+# The read must give the six counters, each once, with two numbers; anything else (a failed read, a name missing or twice) stops the carry.
+# A sequence of the core that the six do not name stops it too: carrying/counters would not see it.
+counters() {
+    local out; out=$(into -F ' ' -f carrying/counters) || return 1
+    [ "$(awk 'NF == 3 && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { print $1 }' <<<"$out" | LC_ALL=C sort | tr '\n' ' ')" = \
+      "change_pos core_seq fact_id_seq link_rec_seq run_note_n run_seq " ] && [ "$(grep -c . <<<"$out")" = 6 ] || return 1
+    printf '%s\n' "$out"
+}
+unnamed=$(into -c "SELECT count(*) FROM pg_sequences WHERE schemaname = 'public'
+    AND sequencename NOT IN ('core_seq', 'fact_id_seq', 'link_rec_seq', 'change_pos', 'run_seq_seq', 'run_note_n_seq')") || stop counters_unread
+[ "$unnamed" = 0 ] || stop counters_named; line counters_named 0
+read_counters=$(counters) || stop counters_unread
 while read -r name next top; do
-    [ -n "$name" ] && [ "$name" != change_pos ] || continue
+    [ "$name" != change_pos ] || continue
     [ "$next" -gt "$top" ] || stop counter_empty "$name"
-done <<<"$(counters)" || stop counters
-line counters "$(counters | grep -vc '^$')"
+done <<<"$read_counters"
+line counters 6
 
 # ---- 3. the worker's place: positions go with the facts, and the worker goes on from its own place, nothing skipped, nothing twice.
 # A base with positions carried them above. A base without them (146) kept its place as a transaction and the last fact read of it: the
@@ -396,7 +407,8 @@ made_checks() {
 }
 made_checks
 check table_class "$(into -c "SET ROLE core_owner; SELECT public.core_table_class_check()")"
-check counters "$(counters | awk '$2 <= $3' | wc -l | tr -d ' ')"   # every counter, the stream's included, above every number it gave
+read_counters=$(counters) || stop counters_unread
+check counters "$(awk '$2 <= $3' <<<"$read_counters" | wc -l | tr -d ' ')"   # every counter, the stream's included, above every number it gave
 # the worker's identity, by the door a new base uses: made where it is missing, then the same check as every base's
 line worker:made "$(into -c "SET ROLE core_owner; SELECT public.core_worker_ensure()::int")"
 check worker "$(into -c "SET ROLE core_owner; SELECT public.core_worker_check()")"

@@ -7,8 +7,10 @@ Needs a server at PGURL (a superuser, no brain on it), psql, and the dump at CAR
     grant change written after it, each over an older one of the same person written before it, are what the code reads as the latest:
     signin/account_end.py OWN_FACTS, erase/__init__.py LATEST, signin/new_account.py (verified_email), runs/step_kinds/step_values.py
     (grants), each read here by its own ORDER BY
+  - the counters' read fails (carrying/counters made to fail, in a copy of the tree): the carry stops, «counters_unread», never passes silent
+  - the new base holds a sequence the six do not name: the carry stops at check counters_named
 """
-import os, re, subprocess, sys
+import os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SQL = os.path.abspath(os.path.join(HERE, "..", "..", "sql"))
@@ -21,7 +23,7 @@ ENV = {k: v for k, v in os.environ.items() if k != "PSQL"}
 
 def at(db): return URL.rsplit("/", 1)[0] + "/" + db
 def psql(db, sql): return subprocess.run(["psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", at(db), "-c", sql], capture_output=True, text=True, timeout=60)
-def carry(): return subprocess.run([os.path.join(SQL, "carry"), at("cc_older"), at("cc_newer")], capture_output=True, text=True, timeout=170, env=ENV)
+def carry(sql=SQL): return subprocess.run([os.path.join(sql, "carry"), at("cc_older"), at("cc_newer")], capture_output=True, text=True, timeout=170, env=ENV)
 def make(db): return subprocess.run([os.path.join(SQL, "create-database.sh"), "--tables", at(db)], capture_output=True, text=True, timeout=120, env=ENV)
 
 
@@ -70,6 +72,20 @@ def main():
         for name, q in READS.items():
             got = psql("cc_newer", "SET ROLE core_owner; " + q % PERSON).stdout.strip()
             if got != "new": wrong.append("%s after the carry reads the %r one" % (name, got))
+        fresh(never_called=False)   # the read fails: in a copy of the tree, carrying/counters asks for what is not there
+        tmp = tempfile.mkdtemp()
+        try:
+            shutil.copytree(os.path.dirname(SQL), os.path.join(tmp, "core"), ignore=shutil.ignore_patterns("tests", "api", "__pycache__"))
+            with open(os.path.join(tmp, "core", "sql", "carrying", "counters"), "w") as f: f.write("SELECT 1 / 0;\n")
+            r = carry(os.path.join(tmp, "core", "sql"))
+        finally: shutil.rmtree(tmp, ignore_errors=True)
+        if r.returncode == 0 or not re.search(r"counters_unread", r.stderr):
+            wrong.append("a failed read of the counters did not stop the carry: exit %s %s" % (r.returncode, r.stderr.strip()[-200:]))
+        fresh(never_called=False)   # a sequence the six do not name
+        psql("cc_newer", "SET ROLE core_owner; CREATE SEQUENCE public.unnamed_seq")
+        r = carry()
+        if r.returncode == 0 or not re.search(r"counters_named", r.stderr):
+            wrong.append("a sequence the six do not name did not stop the carry: exit %s %s" % (r.returncode, r.stderr.strip()[-200:]))
     finally:
         for db in ("cc_older", "cc_newer"): psql("postgres", "DROP DATABASE IF EXISTS %s" % db)
     print("\n".join("FAIL " + w for w in wrong) or "PASS carry_counters: every counter above its numbers; writes after the carry are the latest")
