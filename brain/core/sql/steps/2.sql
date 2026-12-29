@@ -10,12 +10,25 @@
 --              computes the carried top again from the rows written before the switch, and the room as the lowest number above it.
 -- from_sql: 82d61fe4d0bc16f6
 -- compat_min: 1
--- the switch, read by the login that runs the step (the ledger is its own, not core_owner's)
-SELECT set_config('core.step2_switch', coalesce((SELECT v.applied_at::text FROM brain_deploy.schema_version v WHERE v.build = 'carried'
-                                                  ORDER BY v.seq LIMIT 1), ''), true);
+-- the switch: the fill's ledger row, read only when the login that runs the step may read the ledger (migrate's may, core_owner may not);
+-- else the counts since the switch are left out and the step says so. Nothing core_owner reads holds the moment surely.
+DO $switch$ BEGIN
+  IF to_regnamespace('brain_deploy') IS NOT NULL THEN
+    IF has_schema_privilege('brain_deploy', 'USAGE') THEN
+      IF to_regclass('brain_deploy.schema_version') IS NOT NULL THEN
+        IF has_table_privilege('brain_deploy.schema_version', 'SELECT') THEN
+          EXECUTE $q$SELECT set_config('core.step2_switch', coalesce((SELECT v.applied_at::text FROM brain_deploy.schema_version v
+                                                                      WHERE v.build = 'carried' ORDER BY v.seq LIMIT 1), ''), true)$q$;
+          RETURN;
+        END IF;
+      END IF;
+    END IF;
+  END IF;
+  PERFORM set_config('core.step2_switch', 'unread', true);
+END $switch$;
 SET ROLE core_owner;
 DO $step$
-DECLARE s timestamptz := nullif(current_setting('core.step2_switch', true), '')::timestamptz; r record; nxt bigint; gap bigint; n bigint;
+DECLARE sw text := coalesce(current_setting('core.step2_switch', true), ''); s timestamptz; r record; nxt bigint; gap bigint; n bigint;
 BEGIN
   -- 1. the counters: the next number each would give against the highest number of its tables (carrying/counters names the same)
   FOR r IN SELECT * FROM (VALUES
@@ -37,8 +50,6 @@ BEGIN
   END LOOP;
 
   -- 2. the counts, numbers only
-  IF s IS NULL THEN RAISE NOTICE 'step 2: no carried ledger row: a base made whole, nothing written since a switch'; RETURN; END IF;
-  RAISE NOTICE 'step 2: the switch %', s;
   RAISE NOTICE 'step 2: own_delete open %, earliest due %', (SELECT count(*) FROM public.own_delete WHERE closed IS NULL),
                                                            (SELECT min(due) FROM public.own_delete WHERE closed IS NULL);
   -- a delete that a later delete-off (by time) called off, still open: said loudly, never a failure (the counters go up all the same)
@@ -56,6 +67,10 @@ BEGIN
   ELSE
     RAISE NOTICE 'step 2: called-off deletes still open 0';
   END IF;
+  IF sw = 'unread' THEN RAISE NOTICE 'step 2: this login may not read the ledger: the counts since the switch are left out'; RETURN; END IF;
+  IF sw = '' THEN RAISE NOTICE 'step 2: no carried ledger row: a base made whole, nothing written since a switch'; RETURN; END IF;
+  s := sw::timestamptz;
+  RAISE NOTICE 'step 2: the switch %', s;
   -- since the switch, by family: how many, and how many a carried fact of the same family on the same record outnumbers (the readers
   -- that take the newest by id read that carried one instead)
   FOR r IN WITH fam AS (   -- the facts since the switch only: the carried ones are read by the record's key, (node, id)
