@@ -228,7 +228,7 @@ export async function startCaptureBridge(
   // shows, this does nothing and the page-side reader (classic panel) does the work.
   const stopEmbeddedChat = inv.platform === 'google_meet'
     ? startEmbeddedChatReader(page, {
-      onLine: (sender, text) => { try { chat.onLine?.(sender, text); } catch (e) { console.error(`[bot] chat sink rejected: ${String(e)}`); } },
+      onLine: (sender, text, facts) => { try { chat.onLine?.(sender, text, facts); } catch (e) { console.error(`[bot] chat sink rejected: ${String(e)}`); } },
       onFirstLook: (lines) => chat.onFirstLook?.(lines),
     }, async () => {
       // The page-side reader would keep clicking the toggle and close the panel: stop its timers.

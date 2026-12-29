@@ -90,11 +90,12 @@ function fakePage(withFrame: boolean, { shows = (t: string) => t, slowMs = 0, st
 }
 
 /** Starts a reader and waits until its first look is taken. */
-async function reading(page: any): Promise<{ got: Array<[string, string]>; stop: () => void }> {
+async function reading(page: any): Promise<{ got: Array<[string, string]>; unkept: string[]; stop: () => void }> {
   const got: Array<[string, string]> = [];
-  const stop = startEmbeddedChatReader(page, { onLine: (s, t) => got.push([s, t]) }, async () => {});
+  const unkept: string[] = [];   // heard, but not kept
+  const stop = startEmbeddedChatReader(page, { onLine: (s, t, f) => { if (f?.unkept) unkept.push(t); else got.push([s, t]); } }, async () => {});
   await sleep(400);
-  return { got, stop };
+  return { got, unkept, stop };
 }
 
 // The chat draws the bot's words without their marks (*bold*): the line is still the bot's own.
@@ -149,12 +150,12 @@ const OLD: Line[] = [
 // An earlier meeting's conversation that loads late is old, however long the list stood empty.
 {
   const { page, lines, panel } = fakePage(true, { stood: [] });
-  const { got, stop } = await reading(page);
+  const { got, unkept, stop } = await reading(page);
   await sleep(900);
   check('an empty list is not a chat that is read', embeddedChatReading(page) === false);
   lines.push(...OLD);
   await sleep(400);
-  check('lines that load late are not handed on', got.length === 0);
+  check('lines that load late are not handed on', got.length === 0 && unkept.length === 0);
   check('it is read once lines stand in it', embeddedChatReading(page) === true);
   lines.unshift({ id: 'o0', user: PERSON, sender: 'Ana', text: 'stop' });
   await sleep(100);
@@ -164,7 +165,13 @@ const OLD: Line[] = [
   check('a new line below them is', got.map((x) => x[1]).join() === 'new');
   lines.splice(0, lines.length, { id: 'oo', user: PERSON, sender: 'Ana', text: 'stop' });
   await sleep(100);
-  check('a list with no line that was read hands nothing on', got.length === 1);
+  check('a list with no line that was read hands nothing on', got.length === 1 && unkept.length === 0);
+  check('nor is it read until a first look is taken again', embeddedChatReading(page) === false);
+  await sleep(300);
+  check('then it is read', embeddedChatReading(page) === true);
+  lines.push({ id: 'n2', user: PERSON, sender: 'Ana', text: 'again' });
+  await sleep(100);
+  check('and a new line in it is heard', got.map((x) => x[1]).join() === 'new,again');
   panel.shown = false;
   await sleep(100);
   check('without a composer on screen the chat is not read', embeddedChatReading(page) === false);
@@ -185,6 +192,47 @@ const OLD: Line[] = [
   check('the first line of an empty chat is sent', sent?.sent === true);
   check('an answer right below it is heard', got.map((x) => x[1]).join() === 'stop');
   check('and the chat is read', embeddedChatReading(page) === true);
+  stop();
+}
+
+// A chat that is really empty, and the bot writes nothing: what people write there first is heard, and not kept.
+{
+  const { page, lines } = fakePage(true, { stood: [] });
+  const { got, unkept, stop } = await reading(page);
+  await sleep(700);
+  lines.push({ id: 'n1', user: PERSON, sender: 'Ana', text: 'stop' });
+  await sleep(100);
+  lines.push({ id: 'n2', user: PERSON, sender: 'Ana', text: 'please' });
+  await sleep(400);
+  check('the first lines of an empty chat are heard and not kept', unkept.join() === 'stop,please' && got.length === 0);
+  lines.push({ id: 'n3', user: PERSON, sender: 'Ana', text: 'thanks' });
+  await sleep(100);
+  check('the next one is kept', got.map((x) => x[1]).join() === 'thanks' && unkept.length === 2);
+  stop();
+}
+
+// Somebody's first line and the bot's own show in one look: the line is sent, and what stood above it is heard.
+{
+  const { page } = fakePage(true, { stood: [], onSend: (l) => { l.push({ id: 'n1', user: PERSON, sender: 'Ana', text: 'stop' }, { id: 'b1', user: BOT, sender: '', text: NOTICE }); } });
+  const { got, unkept, stop } = await reading(page);
+  const sent = await sendEmbeddedChat(page, NOTICE, 1000);
+  await sleep(400);
+  check('a line that shows together with somebody else\'s first one is sent', sent?.sent === true);
+  check('and that first one is heard', unkept.join() === 'stop' && got.length === 0);
+  stop();
+}
+
+// The history shows only together with the line that was sent: old and new are told apart by that line.
+{
+  const { page, lines } = fakePage(true, { stood: [], onSend: (l) => { l.push(...OLD, { id: 'b1', user: BOT, sender: '', text: NOTICE }); } });
+  const { got, unkept, stop } = await reading(page);
+  const sent = await sendEmbeddedChat(page, NOTICE, 1000);
+  await sleep(400);
+  check('the line below a history that loads with it is sent', sent?.sent === true);
+  check('the history above it is not handed on', got.length === 0 && unkept.length === 0);
+  lines.push({ id: 'n1', user: PERSON, sender: 'Ana', text: 'stop' });
+  await sleep(100);
+  check('an answer below it is', got.map((x) => x[1]).join() === 'stop');
   stop();
 }
 

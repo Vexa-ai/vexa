@@ -49,7 +49,8 @@ interface Line { id: string; user: string; sender: string; text: string }
 
 /** What the reader hands on. */
 export interface EmbeddedChatSink {
-  onLine?: (sender: string, text: string) => void;
+  /** `unkept`: a line that may be from this meeting or not. A refusal in it counts, its text is not kept. */
+  onLine?: (sender: string, text: string, facts?: { unkept?: boolean }) => void;
   onFirstLook?: (lines: number) => void;
 }
 
@@ -171,8 +172,11 @@ const keyOf = (l: Line): string => l.id || l.text;
  *
  * Continuous chat keeps its conversation between meetings, so most of the list may be older than this meeting. The
  * lines at the first look are old. So is a line that shows later above one of those, or with no line above it that was
- * read. An empty list is no first look: it looks the same as one that is not loaded. In a chat that is really empty the
- * lines before the bot's own first line therefore count as old, and `embeddedChatReading` says no until then.
+ * read. An empty list is no first look: it looks the same as one that is not loaded, and `embeddedChatReading` says no
+ * until a line stands in it. Where it stood empty for the whole wait and then lines come one at a time, somebody is most
+ * likely writing them now: they are handed on as `unkept`, so that a refusal is heard. A history comes many at a time.
+ *
+ * When none of the lines that were read is in the list any more, it was drawn anew: a first look is taken again.
  *
  * `stopPageReader` is called once when the embedded layout is seen, so the page-side reader stops clicking the toggle.
  */
@@ -190,6 +194,16 @@ export function startEmbeddedChatReader(
   let lookBefore = '';
   let lookSince = 0;
   let firstLookAt = 0;
+  let emptySince = 0;
+  let linesLook = 0;       // how many lines the look before showed, until the first look is taken
+  let oneByOne = false;    // the list stood empty for the whole wait, and lines came one at a time since
+
+  // The bot's own line: by its user id once known, until then by the words it just sent. A person may write the same.
+  const isOwn = (l: Line): boolean => (s.ownUserId ? l.user === s.ownUserId : s.sent.has(wordsOf(l.text)));
+  const handOn = (l: Line, facts?: { unkept: boolean }): void => {
+    log(`embedded chat: a line of ${l.text.length} characters${facts?.unkept ? ', not kept' : ''}`);   // not who wrote it, nor what
+    try { sink.onLine?.(l.sender || names.get(l.user) || 'Unknown', l.text, facts); } catch { /* never break capture */ }
+  };
 
   const tick = async (): Promise<void> => {
     let frame = embeddedChatFrame(page);
@@ -214,8 +228,24 @@ export function startEmbeddedChatReader(
     s.lastLook = Date.now();
     s.standing = lines.length;
     s.composer = await frame.locator(COMPOSER).first().isVisible().catch(() => false);
-    if (!lines.length) return;
+    if (!lines.length) {
+      if (s.primed) return;
+      emptySince ||= Date.now();
+      linesLook = 0;
+      oneByOne = Date.now() - emptySince >= SETTLE_CAP_MS;
+      return;
+    }
+    if (s.primed && !lines.some((l) => seen.has(keyOf(l)))) {
+      log('embedded chat: the list was drawn anew, taking a first look again');
+      s.primed = false;
+      lookBefore = '';
+      firstLookAt = emptySince = 0;
+      oneByOne = false;
+    }
     if (!s.primed) {
+      const others = lines.filter((l) => keyOf(l) !== s.landed).length;   // the bot's own may show in the same look
+      if (others - linesLook > 1) oneByOne = false;
+      linesLook = others;
       // The bot's own line that landed parts old from new. Without one, wait until the list looks the same for a moment.
       const own = s.landed === null ? -1 : lines.findIndex((l) => keyOf(l) === s.landed);
       if (own < 0) {
@@ -225,7 +255,12 @@ export function startEmbeddedChatReader(
         if (Date.now() - lookSince < SETTLE_MS && Date.now() - firstLookAt < SETTLE_CAP_MS) return;
       }
       const standing = own < 0 ? lines : lines.slice(0, own + 1);
-      for (const l of standing) { seen.add(keyOf(l)); old.add(keyOf(l)); if (l.sender) names.set(l.user, l.sender); }
+      for (const l of standing) {
+        if (l.sender) names.set(l.user, l.sender);
+        if (oneByOne && !seen.has(keyOf(l)) && !isOwn(l)) handOn(l, { unkept: true });
+        seen.add(keyOf(l));
+        old.add(keyOf(l));
+      }
       s.primed = true;
       s.landed = null;
       log(`embedded chat: primed (${standing.length} line(s) already there)`);
@@ -241,10 +276,7 @@ export function startEmbeddedChatReader(
       seen.add(key);
       if (l.sender) names.set(l.user, l.sender);
       if (firstSeen < 0 || i < firstSeen || i < lastOld) { old.add(key); continue; }
-      // The bot's own line: by its user id once known, until then by the words it just sent. A person may write the same.
-      if (s.ownUserId ? l.user === s.ownUserId : s.sent.has(wordsOf(l.text))) continue;
-      log(`embedded chat: a line of ${l.text.length} characters`);   // not who wrote it, nor what
-      try { sink.onLine?.(l.sender || names.get(l.user) || 'Unknown', l.text); } catch { /* never break capture */ }
+      if (!isOwn(l)) handOn(l);
     }
   };
 
@@ -277,8 +309,9 @@ async function linesBefore(frame: FrameLike, s: EmbeddedState, abandoned: () => 
 /**
  * Send one line in the embedded chat: type it in the composer and click send (Enter when the button is not there).
  * Counts as sent only once the line shows in the list below the lines that stood there: the same words from an earlier
- * meeting are not this line. Where none stood there, it has to be the first one, with the composer empty again; the same
- * words loading later than linesBefore waits cannot be told apart then. Returns null when this meeting does not use the embedded chat,
+ * meeting are not this line. Where none stood there for as long as linesBefore waits, it has to be the last one when lines
+ * first show, with the composer empty again. One case stays open: a history that loads only after that wait, ends with
+ * the same words, and a chat that emptied the composer and still lost the line. Returns null when this meeting does not use the embedded chat,
  * so the caller goes on with the page-side sender. A send given up (`abandoned`) types and presses nothing more.
  */
 export async function sendEmbeddedChat(
@@ -321,10 +354,10 @@ export async function sendEmbeddedChat(
     if (before.size) {
       const last = lines.map((l) => before.has(keyOf(l))).lastIndexOf(true);
       if (last >= 0) mine = lines.slice(last + 1).find(isMine);
-    } else if (lines.length && isMine(lines[0])) {
-      if (!(await composer.innerText({ timeout: 1000 }).catch(() => '')).trim()) mine = lines[0];
-    } else if (!lines.some(isMine)) {
-      for (const l of lines) before.add(keyOf(l));   // somebody wrote first
+    } else if (lines.length && isMine(lines[lines.length - 1])) {
+      if (!(await composer.innerText({ timeout: 1000 }).catch(() => '')).trim()) mine = lines[lines.length - 1];
+    } else {
+      for (const l of lines) before.add(keyOf(l));   // somebody wrote first, or the history loaded: its line comes below
     }
     if (mine) {
       if (mine.user) s.ownUserId = mine.user;
