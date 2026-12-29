@@ -5105,7 +5105,7 @@
    "makes": 2,
    "map": 1,
    "min": 2,
-   "never": 13,
+   "never": 14,
    "note": 4,
    "notes": 1,
    "opened": 5,
@@ -5114,7 +5114,7 @@
    "part": 8,
    "plan": 1,
    "release": 6,
-   "row": 24,
+   "row": 28,
    "rule": 1,
    "stage": 2,
    "takes": 1,
@@ -5129,7 +5129,9 @@
    "part": 1
   },
   "core/sql/carrying/counters": {
+   "never": 1,
    "note": 4,
+   "row": 3,
    "takes": 1
   },
   "core/sql/carrying/left": {

@@ -11,7 +11,7 @@ SELECT 'called-off deletes still open ' || count(*) || ', of them due now ' || c
  WHERE d.closed IS NULL
    AND EXISTS (SELECT 1 FROM public.fact o WHERE o.node = d.person AND o.source = 'signin' AND o.by = d.person AND o.body->>'kind' = 'delete-off' AND o.at > st.at);
 WITH s AS (SELECT f.at FROM public.fact f WHERE f.id < 1000000000000 ORDER BY f.id DESC LIMIT 1),
-     fam AS (SELECT f.node, f.id, f.at, CASE
+     fam AS (SELECT f.node, f.id, f.at, f.source, coalesce(f.body->>'kind', f.body->>'op') AS what, CASE
           WHEN f.source = 'signin' AND f.body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') THEN 'delete ' || (f.body->>'kind')
           WHEN f.source = 'signin' AND f.body->>'kind' = 'verified_email' THEN 'verified_email'
           WHEN f.source = 'erase' AND f.body->>'op' IN ('begin', 'resume') THEN 'erase ' || (f.body->>'op')
@@ -20,6 +20,6 @@ WITH s AS (SELECT f.at FROM public.fact f WHERE f.id < 1000000000000 ORDER BY f.
           WHEN f.body->>'kind' = 'loop-cap' OR (f.body ? 'meter' AND f.body ? 'limit') THEN 'limits' END AS k
         FROM public.fact f, s WHERE f.at > s.at)
 SELECT 'since the switch ' || x.k || ' ' || count(*) || ', outnumbered by a carried one ' || count(*) FILTER (WHERE EXISTS (
-         SELECT 1 FROM public.fact f, s WHERE f.node = x.node AND f.id > x.id AND f.at <= s.at AND f.source = (SELECT source FROM public.fact WHERE id = x.id)
-            AND coalesce(f.body->>'kind', f.body->>'op') = (SELECT coalesce(body->>'kind', body->>'op') FROM public.fact WHERE id = x.id)))
+         SELECT 1 FROM public.fact f, s WHERE f.node = x.node AND f.id > x.id AND f.at <= s.at AND f.source = x.source
+            AND coalesce(f.body->>'kind', f.body->>'op') = x.what))
   FROM fam x WHERE x.k IS NOT NULL GROUP BY x.k ORDER BY x.k;

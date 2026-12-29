@@ -305,10 +305,15 @@ into -c "SET ROLE core_owner; SET client_min_messages = warning; DROP SCHEMA car
 
 # ---- 2. the sequences
 # never below what the new base's install already took
+# each counter read from the sequence itself (last_value, is_called), on both bases: pg_sequences gives no number for one never
+# called since a RESTART, and it would begin again at 1
 from -c "SELECT format('SELECT setval(s.oid, greatest(%2\$s, n.v), %3\$L OR n.called) FROM (SELECT to_regclass(%1\$L) AS oid) s,
-                        LATERAL (SELECT coalesce(q.last_value, 1) AS v, q.last_value IS NOT NULL AS called FROM pg_sequences q
-                                  WHERE q.schemaname || ''.'' || q.sequencename = %1\$L) n WHERE s.oid IS NOT NULL;',
-                        schemaname || '.' || sequencename, coalesce(last_value, 1), last_value IS NOT NULL) FROM pg_sequences WHERE schemaname = 'public'" |
+                        LATERAL (SELECT (xpath(''/row/v/text()'', x))[1]::text::bigint AS v, (xpath(''/row/c/text()'', x))[1]::text::boolean AS called
+                                   FROM query_to_xml(format(''SELECT last_value AS v, is_called AS c FROM %%s'', s.oid::regclass), false, true, '''') x) n
+                        WHERE s.oid IS NOT NULL;',
+                        q.schemaname || '.' || q.sequencename, (xpath('/row/v/text()', x))[1]::text, (xpath('/row/c/text()', x))[1]::text)
+                 FROM pg_sequences q, LATERAL query_to_xml(format('SELECT last_value AS v, is_called AS c FROM %I.%I', q.schemaname, q.sequencename),
+                                                         false, true, '') x WHERE q.schemaname = 'public'" |
     into -c "SET ROLE core_owner" -f - >/dev/null
 # a counter the older base gives as empty (never called there: a base filled by COPY, or read without a right on it) would begin again
 # near 1 under numbers already given, and every reader of «the newest by number» would take an old row: each counter stands above every

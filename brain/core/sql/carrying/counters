@@ -8,9 +8,11 @@
 -- A counter is right when its next number is above every number it gave: a write after the carry is then the newest by number, as every
 -- reader of «the latest» (ORDER BY id DESC, seq DESC) takes it.
 SET ROLE core_owner;
+-- the counter's next number from the sequence itself: pg_sequences gives no number for one never called since a RESTART
 CREATE FUNCTION pg_temp.counter_next(s regclass) RETURNS bigint LANGUAGE sql AS $$
-  SELECT CASE WHEN q.last_value IS NULL THEN q.start_value ELSE q.last_value + 1 END
-    FROM pg_sequences q WHERE format('%I.%I', q.schemaname, q.sequencename)::regclass = s $$;
+  SELECT CASE WHEN (xpath('/row/c/text()', x))[1]::text::boolean THEN (xpath('/row/v/text()', x))[1]::text::bigint + 1
+              ELSE (xpath('/row/v/text()', x))[1]::text::bigint END
+    FROM query_to_xml(format('SELECT last_value AS v, is_called AS c FROM %s', s), false, true, '') x $$;
 SELECT x.name, coalesce(pg_temp.counter_next(x.s), 0), coalesce(x.top, 0) FROM (
   SELECT 'core_seq' AS name, 'public.core_seq'::regclass AS s,
          greatest((SELECT max(seq) FROM public.node), (SELECT max(seq) FROM public.link), (SELECT max(seq) FROM public.fact)) AS top
