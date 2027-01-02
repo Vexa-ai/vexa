@@ -1,0 +1,5 @@
+# In which order the parts of a version go live, and in which they go back: one after the other, each ready before the next. brain-go reads it, from the chart of the new version.
+# The Broker first: with an older Brain the newer one keeps the keys of Grants that ended, and they open nothing. An older Broker would take «ended» for no answer it knows.
+# The Packages last: what they say in the form of this version an older Brain refuses, as `since` in shared/contracts/jobs.
+forward: broker, brain, packages
+back: packages, brain, broker
