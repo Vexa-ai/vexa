@@ -1,0 +1,159 @@
+# What becomes of what does not fit the new Brain. count reads it, and by-the-rules does it. A class with no line stops the move, and so does more of it than its line allows.
+#
+#   <class>  <rule>  <how many at most, or any>        <sort>:* stands for each class of that sort with no line of its own; the number is then for each
+#
+# The classes with no line here are the founder's: README.md lists them, in plain words.
+
+# ---- Packages. Each one in force at «all» needs a line
+#   stays        its next install writes it anew
+#   now:<name>   what it brought belongs to that Package now. If that one is here too, or several lines name it, all they gave and hold comes together in one
+#   ends         it is ended: its Automations stop, its Kinds are closed. What was written with it stays. No other Package can bring a Kind, a Tool or a Node of its names again
+# The names are those the new Packages give themselves in their package.py. One that brings a Kind of an older one takes the older one over: ended, it would refuse the install
+package:Calendar    stays          any
+package:CRM         stays          any
+package:Meetings    stays          any
+package:Pages       stays          any
+package:Shell       stays          any
+package:Wiki        stays          any
+package:Calls       now:Meetings   any
+package:People      now:CRM        any
+package:Sales       now:CRM        any
+package:Jobs        now:Shell      any
+# Shell and Wiki bring Kinds that were in Base: in the one request that installs all, each takes its own, and the rest ends
+package:Base        now:Shell      any
+package:Support     ends           any
+# All others end as well, and what was written stays. Proposed, and the founder has not said yes to it yet: so the line sleeps, and one of them stops the move
+#package:*          ends           any
+
+# ---- Kinds. Each one a Node has needs a line
+# A Kind that no Package brings any more has none: README.md, the first of the founder's.
+#   stay   as it is        move:<Kind>   its text gets this Kind: an edit like any other, the text before it is kept        go   the Node is not taken along
+# of the core
+kind:Account             stay  any
+kind:Automation          stay  any
+kind:Budget              stay  any
+kind:Chain               stay  any
+kind:Clock               stay  any
+kind:Collection          stay  any
+kind:Connection          stay  any
+kind:Contribution        stay  any
+kind:Credential          stay  any
+kind:DeleteQueue         stay  any
+kind:Erased              stay  any
+kind:FastDelete          stay  any
+kind:Friction            stay  any
+kind:Gate                stay  any
+kind:GlobalDeclaration   stay  any
+kind:Grant               stay  any
+kind:Group               stay  any
+kind:GroupAccount        stay  any
+kind:Guest               stay  any
+kind:Identity            stay  any
+kind:Installed           stay  any
+kind:Invites             stay  any
+kind:Keeper              stay  any
+kind:KeyConnection       move:Connection  any
+kind:Kind                stay  any
+kind:Landing             stay  any
+kind:Limits              stay  any
+kind:LinkKind            stay  any
+kind:LinkKinds           stay  any
+kind:Mapping             stay  any
+kind:OAuthConnection     move:Connection  any
+kind:PersonIdentity      stay  any
+kind:Program             stay  any
+kind:Setup               stay  any
+kind:SigninPairs         stay  any
+kind:StreamPlace         stay  any
+kind:Tool                stay  any
+kind:View                stay  any
+kind:Waiting             stay  any
+kind:Work                stay  any
+# of Shell
+kind:AgentJob            stay  any
+# of CRM. A Person who signs in becomes a User of the core, whatever stands here
+kind:Company             stay  any
+kind:Deal                stay  any
+kind:Industry            stay  any
+kind:Person              stay  any
+kind:Picture             stay  any
+# of Meetings. What the service said last of each meeting is asked of it anew: VexaBot, PastCall
+kind:ActionPoint         stay  any
+kind:Brief               stay  any
+kind:Meeting             stay  any
+kind:PastCall            go    any
+kind:Transcript          stay  any
+kind:VexaBot             go    any
+kind:VexaUser            stay  any
+# of Wiki
+kind:Article             stay  any
+kind:Category            stay  any
+kind:Section             move:ArticleSection  any
+kind:WikiQuestion        stay  any
+# of Pages
+kind:HtmlPage            stay  any
+
+# ---- Collections that stand in the names of whoever installs. An id in such a name is shown as *
+#   stay      whoever saw it sees it. No Package has it any more, and a new one that brings the same name makes its own beside it: what a Package brings has its name in the Group
+#   shut      only the Keepers of «all» still see it
+#   brought   a new Package brings it under this name, and has it as before
+collection:box:*                              stay  any
+collection:collection:companies               stay  any
+collection:collection:jobs/job-records        stay  any
+collection:collection:people/company-domains  stay  any
+collection:collection:shell/group-fields      stay  any
+collection:collection:wiki/wiki-records       stay  any
+collection:meetings:scope                     brought  any
+collection:operator:connections               stay  any
+collection:operator:kinds                     stay  any
+# The older Worker's own lists: what it ran, what waits for it, what stopped. The new one reads none of them and has no Right anywhere, so with them goes the one it had there
+collection:worker:automations                 shut  any
+collection:worker:queue                       shut  any
+collection:worker:stops                       shut  any
+
+# ---- What people wrote, where nothing is lost and nobody sees more
+link_no_fact_tells               keep               any
+# One Node that several may see lies in one Group, and there they see each other: name, picture and address. So it was not before. The founder has not said yes to it yet: so the line
+# sleeps, and the move stops
+#people_who_come_to_see_each_other  one_group      any
+# That two Nodes are the same one was a link of the core, 4. Now it is a Link that a Package declares:   now:<Link>=<its number>
+link_same_as                     now:SameAs=190     any
+
+# ---- A limit that stands goes over as it stands, for the one Account it was set for. One of a name that is not here has no line, so it stops the move
+limit_of_an_account:nodes        setting            any
+limit_of_an_account:writes       setting            any
+
+# ---- Texts in the older language. What a Package that stays brought is written anew by its next install
+condition_in_a_package:*          until_the_install  any
+does_not_run:*                    stay               any
+# the older installer's own
+condition_in_another_text:Installed  keep            any
+condition_in_another_text:Type    keep               any
+
+# ---- The machine's own work about something that is gone, or that is over in minutes
+#   leave   stays in the older Brain        emptied   the row goes along without it        asked_anew    the job waits until its person asks for it again
+#   brought_again   the calendar plans it once more, so the older one ends; it stays where somebody wrote on it, tied it or shared it, or where it is over
+#   closed   nobody writes that Kind, as before
+#   first_counts   the first use of that yes is the use        once   the Node keeps the name once
+change.fact_gone                 leave              any
+done.account_gone                leave              any
+run.automation_gone              leave              any
+cursor.reader_gone               leave              any
+cursor.source_or_record_gone     leave              any
+cursor.no_longer_kept            leave              any
+session.account_gone             leave              any
+session.open_gone                emptied            any
+session.had_a_job                asked_anew         any
+meeting.planned_by_a_calendar    brought_again      any
+usage.node_gone                  leave              any
+usage.no_longer_counted          leave              any
+consent_used_twice               first_counts       any
+name_twice_for_one_node          once               any
+kind_closed_by_an_older_version:*  closed           any
+declaration_no_longer_read:*     leave              any
+place_in_a_run_that_is_over      leave              any
+code_that_waits                  leave              any
+erase_called_off                 leave              any
+# Somebody asked to be erased, and it stands in no queue of the older Brain. Its Fact goes along, and the new Brain goes by that alone: it erases this Account for good once its day has come, and that may be at its
+# start. So the line sleeps until the founder says it, and it is for one
+#erase_due_the_older_brain_does_not_know   as_asked   1

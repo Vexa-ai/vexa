@@ -1,0 +1,61 @@
+-- What the new form says with a link or a Fact, once every table is filled. move runs it, before the foreign keys are back, and gives it the numbers of the older Brain.
+-- It is signed by the Account of «all»: nobody else did it. The database's own triggers write the Facts of the links, so they have the form of every other. All other
+-- triggers are still off. Each answer is «<what>|<how many>».
+BEGIN;
+SELECT set_config('core.caller', (SELECT account::text FROM move.groups WHERE id = core_all_group()), true) \g /dev/null
+
+-- The numbers go on above the highest one given. The two Facts of a link had a counter of their own in the older Brain (link_rec): core_seq goes on above that one too
+SELECT setval('core_seq', greatest(:core_seq, :link_rec, (SELECT max(seq) FROM node), (SELECT max(seq) FROM link), (SELECT max(seq) FROM fact))) AS core,
+       setval('fact_id_seq', greatest(:fact_id, (SELECT max(id) FROM fact))) AS facts,
+       setval('change_number', greatest(:change_number, (SELECT max(number) FROM change), 1)) AS changes,
+       setval(pg_get_serial_sequence('run', 'seq'), greatest(:run_seq, (SELECT max(seq) FROM run), 1)) AS runs \gset
+
+ALTER TABLE link ENABLE TRIGGER c_fact_i; ALTER TABLE link ENABLE TRIGGER c_fact_d;
+
+-- ---- A link that kept another Node from being ended: there is none in the new Brain. That it was there, and by whom, its Facts go on to say
+SELECT 'links_that_kept_a_node', count(*) FROM move.links l WHERE l.kind = 7;
+
+-- ---- What the rules do not take along. The Node goes first: then the Fact that a link ended is written on its other side alone
+CREATE TABLE move.gone AS SELECT n.id FROM node n JOIN move.decided d ON d.sort = 'kind' AND d.rule = 'go' AND d.name = coalesce(nullif(n.kind, ''), '(none)');
+DELETE FROM node n USING move.gone g WHERE n.id = g.id;
+DELETE FROM link l WHERE EXISTS (SELECT 1 FROM move.gone g WHERE g.id IN (l.src, l.dst));
+DELETE FROM move.links l WHERE EXISTS (SELECT 1 FROM move.gone g WHERE g.id IN (l.src, l.dst));
+DELETE FROM change c USING move.gone g WHERE c.node = g.id;
+DELETE FROM fact f USING move.gone g WHERE f.node = g.id;
+DELETE FROM usage u USING move.gone g WHERE u.node = g.id;
+DELETE FROM cursor c WHERE EXISTS (SELECT 1 FROM move.gone g WHERE g.id IN (c.reader, c.source, c.node));
+UPDATE session s SET open = NULL FROM move.gone g WHERE s.open = g.id;
+SELECT 'nodes_not_taken_along', count(*) FROM move.gone;
+
+-- ---- The three that are the same in every Brain say what they say in a new one. Their text is the Brain's own, so no edit is kept
+UPDATE node n SET body = x.body FROM (VALUES (core_all_group(), '{"kind": "Group", "name": "all"}'), (core_worker_account(), '{"kind": "Account", "name": "Worker"}'),
+                                             (core_broker_account(), '{"kind": "Account", "name": "Broker"}')) x(id, body) WHERE n.id = x.id;
+-- An older Brain in which nobody connected anything may have no Broker. It gets one as a new Brain does: written by itself
+SELECT set_config('core.caller', core_broker_account()::text, true) \g /dev/null
+WITH n AS (INSERT INTO node (id, body) SELECT core_broker_account(), '{"kind": "Account", "name": "Broker"}' WHERE NOT EXISTS (SELECT 1 FROM node WHERE id = core_broker_account()) RETURNING id)
+  INSERT INTO fact (node, body, source) SELECT n.id, '{"op": "node.create", "rev": 1}', 'core' FROM n;
+SELECT set_config('core.caller', (SELECT account::text FROM move.groups WHERE id = core_all_group()), true) \g /dev/null
+SELECT 'nodes_of_every_brain_missing', 3 - count(*) FROM node n WHERE n.id = core_all_group() OR n.id IN (core_worker_account(), core_broker_account()) AND core_is_account(n.id);
+
+-- ---- A Right that was to be taken back later says so itself
+WITH w AS (UPDATE move.links l SET until = s.until FROM move.ends_of_rights s WHERE l.src = s.src AND l.dst = s.dst AND l.kind = 2 AND (l.until IS NULL OR l.until > s.until)
+             RETURNING 1) SELECT 'rights_with_an_end', count(*) FROM w;
+
+-- ---- Of the versions of a Package only the one in force is installed. A Kind that an older one alone described stays closed: its Node goes into the one in force, ended
+WITH w AS (DELETE FROM link l USING move.replaced r WHERE l.src = r.at_group AND l.dst = r.package AND l.kind = 110 RETURNING 1) SELECT 'versions_not_in_force', count(*) FROM w;
+WITH w AS (DELETE FROM link l WHERE l.kind = 5 AND l.dst IN (SELECT r.package FROM move.replaced r WHERE r.nowhere) RETURNING 1) SELECT 'nodes_in_them', count(*) FROM w;
+WITH w AS (DELETE FROM move.links l WHERE l.kind IN (2, 3) AND l.dst IN (SELECT r.package FROM move.replaced r WHERE r.nowhere) RETURNING 1) SELECT 'rights_on_them', count(*) FROM w;
+WITH w AS (INSERT INTO link (src, dst, kind, by) SELECT n.id, c.package, 5, n.owner FROM move.closed c JOIN node n ON n.id = c.node ON CONFLICT DO NOTHING RETURNING 1) SELECT 'kinds_closed', count(*) FROM w;
+WITH e AS (INSERT INTO fact (node, body, source) SELECT DISTINCT n.id, '{"op": "node.end", "reason": "install"}'::jsonb, 'core' FROM move.closed c JOIN node n ON n.id = c.node AND n.ended IS NULL
+             RETURNING node, id), w AS (UPDATE node n SET ended = e.id FROM e WHERE n.id = e.node RETURNING 1) SELECT 'kinds_closed_and_ended', count(*) FROM w;
+
+-- ---- What a Package made for a new Account is known by a Fact (packages/accounts.sql)
+WITH w AS (INSERT INTO fact (node, body, source) SELECT m.node, jsonb_strip_nulls(jsonb_build_object('kind', 'declared', 'key', m.key)), 'signin' FROM move.made_for m JOIN node n ON n.id = m.node
+             RETURNING 1) SELECT 'nodes_made_for_an_account', count(*) FROM w;
+
+-- ---- The Accounts that follow from «all» are found by the id they followed from: the Setting BRAIN_IDS_FROM of the image
+SELECT 'ids_from:' || g.older_account, 1 FROM move.groups g WHERE g.id = core_all_group();
+
+-- What came along keeps its place among the changes. What is written here is told nobody: no Automation begins by the move
+ALTER TABLE link DISABLE TRIGGER USER;
+COMMIT;

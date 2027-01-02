@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# What of an older Brain does not fit the new one, before anything is moved. It is only read, and may go on working.
+#
+#   core/move/count <older database>        in the image it is left out, and comes from OLDER_DSN
+#
+# A line for each class: «misfit:<class>:<rule> <how many> 0 <seconds>». The rule comes out of the file rules (RULES names another one). A class with no rule stops it.
+# move asks it first. With HELD it leaves there what the next parts need: decided, the classes and their rules.
+set -euo pipefail
+RULES=$(cd "$(dirname "${RULES:-$0}")" && pwd)/$(basename "${RULES:-rules}")
+cd "$(dirname "$0")"
+. ./both-sides
+[ $# != 0 ] || { settings older OLDER_DSN; set -- service=older; }
+older=$1
+know_the_older
+
+# What becomes of every table of the older Brain. One that is not named here, or is missing there, stops it: nothing is left behind unsaid. In words: README.md
+#   goes    along, whole or as a column, a link or a Fact        empty   its rows end with the write that made them
+#   again   made again from what goes along, or read from it     stays   in the older Brain; what is in it is counted below, or is of no use
+while read -r what names; do for t in $names; do echo "$t $what"; done; done >"$held/fate" <<'FATE'
+goes node fact link node_rev core_creator node_end receipt core_declared_node landed run run_kept run_due tool_session meter
+goes change change_in change_top used_once session_end core_setting sight_due core_place core_operator_id
+again node_key closure right_end hand consent_open consent_used landed_kind landed_name landed_decl landed_hold setup_name core_boxes core_reserved_source
+again search_doc sort_key sort_kind cgrant core_worker_id core_carry lapse_sweep own_delete
+empty core_erasing core_pass core_sweeping core_trimming core_waits durable_mark search_doc_due
+stays release_right core_declared_right clock_place run_note node_now signin_code queue_open queue_claimed core_write_row core_write_decision core_write_rule_yes
+FATE
+from -c "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') AND NOT relispartition ORDER BY 1" >"$held/tables" || stop tables
+while read -r t; do grep -q "^$t " "$held/fate" || stop "table_undecided:$t" 1; done <"$held/tables"
+while read -r t _; do
+    grep -qx "$t" "$held/tables" || stop "table_missing:$t" 1
+done <"$held/fate"
+from -c "SELECT nspname FROM pg_namespace WHERE nspname NOT IN ('public', 'information_schema') AND nspname !~ '^pg_'" >"$held/schemas" || stop schemas
+while read -r name; do case "$name" in          # the first two go with the tool that installs; copies kept as a way back stay; the report is made again
+    brain_deploy|install_record|core_backup|core_report) ;; *) stop schema_undecided 1 ;; esac
+done <"$held/schemas"
+
+# The classes
+for part_of in misfits edits erases own_collections; do asked -F '|' -c "$(question "$part_of")" || stop "$part_of"; done >"$held/misfits"
+
+# Each with its rule: the line of the class itself, else the one for all of its sort. The number a line allows is for each class
+grep -v -e '^ *#' -e '^ *$' "$RULES" >"$held/rules" || stop rules_unread
+rule_of() { awk -v c="$1" -v all="${1%%:*}:*" '$1 == c { own = $2 " " $3 } $1 == all && c ~ /:/ { rest = $2 " " $3 } END { print own ? own : rest ? rest : "none 0" }' "$held/rules"; }
+undecided=0; : >"$held/decided"
+while IFS='|' read -r class n can; do
+    read -r rule most <<<"$(rule_of "$class")"
+    fits=no
+    if [[ " $can " == *" ${rule%%:*} "* ]] && { [ "$most" = any ] || { [[ "$most" =~ ^[0-9]+$ ]] && [ "$n" -le "$most" ]; }; }; then fits=yes; fi
+    if [ "$fits" = yes ]; then printf '%s|%s|%s\n' "${class%%:*}" "${class#*:}" "$rule" >>"$held/decided"
+    else undecided=$((undecided + 1)); [ "$rule" = none ] || rule="$rule,which_does_not_do"; fi
+    line "misfit:$class:$rule" "$n" 0
+    [ "${class%%:*}" != link_keeps ] || [ "$fits" = yes ] || echo "$class: so many Nodes of this Kind could not be ended while another one lived. The new Brain protects none. Before the move the founder says: «link_keeps:* leave any», and whoever may change one can end it"
+    [ "${class%%:*}" != by_hand ] || [ "$fits" = yes ] || echo "$class: somebody wrote this one by hand, for one Group. It is said in the older language, so in the new Brain it stands still until it is written anew. The founder tells that Group, and says: «by_hand:* stands_still any»"
+    [ "$class" != name_in_a_group_that_may_not_change_it ] || echo "$class: so many names of a Group lead to what that Group may not change for good, so perhaps to what the others in it may not see. The move does not go on: the founder is told how many, and says what becomes of them"
+done < <(sort "$held/misfits")
+[ "$undecided" = 0 ] || stop classes_without_a_rule "$undecided"

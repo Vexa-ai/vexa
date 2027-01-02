@@ -1,0 +1,163 @@
+-- What does not fit the new Brain: its class, how many there are, and which rules may be given for it in the file rules. No rule named: none helps, and it is mended in the older
+-- Brain first. count asks it; both-sides cuts the parts out, as it does with take.
+
+-- == misfits
+WITH nodes AS MATERIALIZED (
+  SELECT n.id, n.body, c.holder, CASE WHEN k.kind ~ '^[A-Za-z][A-Za-z0-9_.-]{0,60}$' THEN k.kind WHEN k.kind = '' THEN '(none)' ELSE '(no name)' END AS kind
+    FROM node n LEFT JOIN core_creator c ON c.node = n.id CROSS JOIN LATERAL (SELECT coalesce(b2_json(n.body)->>'kind', '') AS kind) k),
+said AS MATERIALIZED (
+-- @ kinds_said
+),
+names AS MATERIALIZED (
+-- @ names
+),
+collections AS (   -- those that stand in the names of whoever installs, so a Package or the core made them. An id in a name is not shown
+  SELECT n.id, regexp_replace(k.key, '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', '*', 'g') AS name
+    FROM nodes n JOIN names k ON k.node = n.id AND k.turn = 1 AND k.within = (SELECT holder::text FROM core_creator WHERE node = core_all())
+   WHERE n.kind = 'Collection' AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = n.id)),
+older AS (SELECT l.src, l.dst FROM link l WHERE l.kind = 110 AND NOT EXISTS (SELECT 1 FROM landed x WHERE x.scope = l.src AND x.setup = l.dst)),
+nowhere AS (SELECT DISTINCT o.dst FROM older o WHERE NOT EXISTS (SELECT 1 FROM landed x WHERE x.setup = o.dst)),
+given AS (
+  SELECT s.node AS src, d.node AS dst, s.body->>'kind' AS kind FROM fact s JOIN fact d ON d.body->>'lid' = s.body->>'lid' AND d.source = 'core' AND d.body->>'op' = 'link.add' AND d.body->>'side' = 'dst'
+   WHERE s.source = 'core' AND s.body->>'op' = 'link.add' AND s.body->>'side' = 'src')
+SELECT x.class, x.n, x.can FROM (
+  -- ---- What the Packages describe. Every Kind and every Package has its line, also when nothing is wrong with it
+  SELECT 'package:' || i.name AS class, count(*) AS n, 'stays now ends' AS can FROM landed i WHERE i.scope = core_all() GROUP BY i.name
+  UNION ALL SELECT 'package_of_a_group', count(*), 'stays ends' FROM landed i WHERE i.scope <> core_all()
+  UNION ALL SELECT 'kind:' || k.kind, count(*), 'stay move go' FROM nodes k      -- one that only a Package of a Group describes is that Group's own
+             WHERE NOT EXISTS (SELECT 1 FROM landed_kind d WHERE d.kname = k.kind AND d.scope <> core_all() AND NOT d.frozen
+                                  AND NOT EXISTS (SELECT 1 FROM landed_kind a WHERE a.kname = d.kname AND a.scope = core_all())) GROUP BY k.kind
+  UNION ALL SELECT 'collection:' || CASE WHEN c.name ~ '^[A-Za-z0-9:/_.*-]{1,80}$' THEN c.name ELSE '(no name)' END, count(*), 'stay shut brought' FROM collections c GROUP BY 1
+  UNION ALL SELECT 'meetings_of_several_services', count(DISTINCT x.b->>'deployment') - 1, 'as_one' FROM nodes k CROSS JOIN LATERAL (SELECT b2_json(k.body) AS b) x
+             WHERE k.kind = 'Meeting' AND x.b ? 'vexa_id' HAVING count(DISTINCT x.b->>'deployment') > 1
+  UNION ALL SELECT x.class || CASE WHEN s.name ~ '^[A-Za-z][A-Za-z0-9_.-]{0,60}$' THEN s.name ELSE '(no name)' END, count(*), x.can FROM said s
+              JOIN (VALUES ('closed', 'kind_closed_by_an_older_version:', 'closed'), ('forgotten', 'kind_closed_and_nobody_says_it:', 'opened'), ('otherwise', 'kind_in_force_otherwise:', 'as_it_reads'))
+                   x(how, class, can) ON x.how = s.how GROUP BY 1, 3
+  UNION ALL SELECT 'declaration_in_force_otherwise', count(*), 'as_it_reads' FROM landed_decl a FULL JOIN (
+-- @ declarations_said
+) b ON b.key = a.key AND b.package = a.setup AND b.value = a.value WHERE a.key IS NULL OR b.key IS NULL
+  UNION ALL SELECT 'declaration_no_longer_read:' || x.word, count(*), 'leave' FROM landed_decl a CROSS JOIN LATERAL (SELECT substring(a.key FROM @unread) AS word) x
+             WHERE x.word IS NOT NULL GROUP BY x.word
+  UNION ALL SELECT 'setup_replaced', count(*), 'not_in_force' FROM older
+  UNION ALL SELECT 'seen_only_in_an_older_version', count(*), 'unseen' FROM nodes k WHERE k.kind <> 'Setup' AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = k.id)
+               AND EXISTS (SELECT 1 FROM link l JOIN nowhere o ON o.dst = l.dst WHERE l.src = k.id AND l.kind = 5)
+               AND NOT EXISTS (SELECT 1 FROM link l WHERE l.src = k.id AND l.kind = 5 AND l.dst NOT IN (SELECT dst FROM nowhere)) AND NOT EXISTS (SELECT 1 FROM link l WHERE l.dst = k.id AND l.kind IN (2, 3))
+               AND NOT EXISTS (SELECT 1 FROM said s WHERE s.node = k.id AND s.how = 'closed')
+
+  -- ---- What people wrote, gave or set
+  UNION ALL SELECT 'form_unfit:' || k.kind, count(*), 'keep' FROM nodes k JOIN landed_kind d ON d.kname = k.kind AND d.scope = core_all() AND d.spec IS NOT NULL
+             WHERE cardinality(core_kind_shape(b2_json(k.body), d.spec, NULL)) > 0 GROUP BY k.kind
+  UNION ALL SELECT 'ended:' || k.kind, count(*), 'keep' FROM nodes k JOIN node_end e ON e.node = k.id GROUP BY k.kind
+  UNION ALL SELECT 'text_twice', coalesce(sum(t.n - 1), 0)::bigint, 'keep' FROM (SELECT count(*) AS n FROM nodes k GROUP BY k.kind, k.holder, md5(k.body) HAVING count(*) > 1) t
+  UNION ALL SELECT 'name_for_two_nodes', count(DISTINCT (k.within, k.key)), 'the_one_that_answered' FROM names k WHERE k.node <> k.answers
+  UNION ALL SELECT 'way_in_added_later', count(*), 'added_anew' FROM nodes k WHERE k.kind = 'Credential' AND coalesce(b2_json(k.body)->>'ended', '') = '' AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = k.id)
+  UNION ALL SELECT 'owner_gone', count(*), 'to_the_brain' FROM nodes k WHERE NOT EXISTS (SELECT 1 FROM node o WHERE o.id = k.holder)
+  UNION ALL SELECT 'right_nobody_gave', count(*), 'keep' FROM link l WHERE l.kind IN (2, 3) AND l.src <> core_all() AND NOT EXISTS (SELECT 1 FROM given a WHERE a.src = l.src AND a.dst = l.dst AND a.kind = l.kind::text)
+  -- whoever is in a Group of now sees the others who were given a Right there. Before, two who were let see one Node did not see each other, nor did those in one Group. How many
+  -- such Nodes and Groups there are: with a person or a Group beside the one whose it is, or for a Group with two in it
+  UNION ALL SELECT 'people_who_come_to_see_each_other', count(*), 'one_group' FROM (
+    SELECT l.dst FROM link l JOIN nodes d ON d.id = l.dst
+     WHERE l.src <> l.dst AND l.src <> core_all() AND (l.until IS NULL OR l.until > now()) AND (d.kind = 'Group' AND l.kind = 1 OR d.kind NOT IN ('Group', 'Setup') AND l.kind IN (2, 3) AND l.src <> d.holder)
+       AND (EXISTS (SELECT 1 FROM link s WHERE s.src = l.src AND s.dst = l.src AND s.kind = 3 AND s.until IS NULL AND s.src IN (SELECT p.id FROM nodes p WHERE p.kind = 'Person'))
+            OR EXISTS (SELECT 1 FROM nodes g WHERE g.id = l.src AND g.kind = 'Group' AND g.id <> core_key_id_of(d.holder, 'account-group:' || d.holder)))
+     GROUP BY l.dst, d.kind HAVING count(DISTINCT l.src) > CASE WHEN d.kind = 'Group' THEN 1 ELSE 0 END) x
+  UNION ALL SELECT 'link_no_fact_tells', count(*), 'keep' FROM link l WHERE (l.kind NOT IN (2, 3) OR l.src = core_all()) AND NOT EXISTS (SELECT 1 FROM given a WHERE a.src = l.src AND a.dst = l.dst AND a.kind = l.kind::text)
+  UNION ALL SELECT 'link_same_as', (SELECT count(DISTINCT f.body->>'lid') FROM fact f WHERE f.source = 'core' AND f.body->>'op' = 'link.add' AND f.body->>'kind' = '4')       -- one taken back counts too
+             + (SELECT count(*) FROM link l WHERE l.kind = 4 AND NOT EXISTS (SELECT 1 FROM given a WHERE a.src = l.src AND a.dst = l.dst AND a.kind = '4')), 'now'
+  UNION ALL SELECT 'person_with_work_who_signs_in', count(*), 'one_user' FROM nodes k WHERE k.kind = 'Person' AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = k.id)
+               AND EXISTS (SELECT 1 FROM link l WHERE l.src = k.id AND l.dst = k.id AND l.kind = 3 AND l.until IS NULL)
+               AND (coalesce(b2_json(k.body)->>'title', '') <> '' OR EXISTS (SELECT 1 FROM link l WHERE l.src = k.id AND l.kind IN (102, 175) OR l.dst = k.id AND l.kind = 175))      -- 102: works at, 175: reports to
+  UNION ALL SELECT 'link_keeps:' || k.kind, count(*), 'leave' FROM link l JOIN nodes k ON k.id = l.dst WHERE l.kind = 7 GROUP BY k.kind       -- 7: the Node could not end while another lived. By its Kind
+  UNION ALL SELECT 'node_marked_by_hand', count(*), 'leave' FROM node_now w WHERE w.pinned OR w.checked_at IS NOT NULL OR w.holds_until IS NOT NULL OR w.replaced_by IS NOT NULL
+  UNION ALL SELECT CASE WHEN f.form THEN 'condition_in_a_package:' ELSE 'condition_in_another_text:' END || k.kind, count(*), CASE WHEN f.form THEN 'until_the_install' ELSE 'keep' END
+              FROM nodes k CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM link l JOIN landed i ON i.setup = l.dst WHERE l.src = k.id AND l.kind = 5) AS form) f
+             WHERE k.kind NOT IN ('Automation', 'Tool', 'Mapping') AND k.body LIKE '%"op"%' AND b2_json(k.body) @? 'strict $.** ? (@.path.type() == "string" && @.op.type() == "string")'
+               AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = k.id) GROUP BY f.form, k.kind
+  -- one that a Group's own Package brings was written by somebody by hand, so each is named, by its id. The new check refuses every older text: tests/older_texts_test.py
+  UNION ALL SELECT CASE WHEN f.of_a_group THEN 'by_hand:' || k.kind || ':' || k.id ELSE 'does_not_run:' || k.kind END, count(*), CASE WHEN f.of_a_group THEN 'stands_still' ELSE 'stay' END
+              FROM nodes k CROSS JOIN LATERAL (SELECT bool_and(i.scope <> core_all()) AS of_a_group FROM link l JOIN landed i ON i.setup = l.dst WHERE l.src = k.id AND l.kind = 5) f
+             WHERE k.kind IN ('Automation', 'Tool', 'Mapping') AND f.of_a_group IS NOT FALSE AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = k.id) GROUP BY 1, 3
+  UNION ALL SELECT 'setting_gone:' || s.key, count(*), 'leave' FROM core_setting s WHERE s.key NOT IN ('worker_on', 'broker_identity', 'own_hosts', 'in_depth', 'change_keep_days', 'answers_keep_days',
+                      'events_keep_days', 'runs_keep_days', 'meters_keep_days', 'sessions_keep_days') GROUP BY s.key
+  UNION ALL SELECT 'depth_of_collections_limited', count(*), 'leave' FROM core_setting s WHERE s.key = 'in_depth' AND s.val IS NOT NULL
+  UNION ALL SELECT 'limit_set:' || l.older, 1, CASE WHEN l.now IS NULL THEN 'leave' ELSE 'setting' END FROM (
+-- @ limits
+) l
+  UNION ALL SELECT 'limit_of_an_account:' || CASE WHEN a.meter ~ '^[a-z][a-z0-9_-]{0,60}$' THEN a.meter ELSE '(no name)' END, count(*), CASE WHEN a.now IS NULL THEN 'leave' ELSE 'setting' END FROM (
+-- @ limits_of_accounts
+) a GROUP BY 1, 3
+  UNION ALL SELECT 'limit_no_fact_says', count(*), 'leave' FROM meter m WHERE m.lim <> 9223372036854775807 AND m.key !~ '[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+               AND NOT EXISTS (SELECT 1 FROM fact f WHERE f.node = m.node AND f.body->>'meter' = m.key AND f.body->>'limit' = m.lim::text)
+               AND NOT EXISTS (SELECT 1 FROM landed i JOIN link f ON f.dst = i.setup AND f.kind = 5 JOIN node g ON g.id = f.src CROSS JOIN LATERAL (SELECT b2_json(g.body) AS b) x      -- a Gate says it
+                                WHERE i.scope = m.node AND x.b->>'kind' = 'Gate' AND x.b->>'meter' = m.key AND x.b->>'limit' = m.lim::text)
+
+  -- ---- Work that somebody waits for
+  UNION ALL SELECT 'waits_in_a_queue', count(*), 'leave' FROM queue_open
+  UNION ALL SELECT 'run_still_waits', count(*), 'over' FROM run r JOIN node a ON a.id = r.automation WHERE r.ended IS NULL
+
+  -- ---- The machine's own work about something that is gone, by the key of the new Brain it does not fit
+  UNION ALL SELECT 'change.fact_gone', (SELECT count(*) FROM change c WHERE NOT EXISTS (SELECT 1 FROM fact f WHERE f.node = c.node AND f.id = c.id))
+                                     + (SELECT count(*) FROM change_in c WHERE NOT EXISTS (SELECT 1 FROM fact f WHERE f.node = c.node AND f.id = c.id)), 'leave'
+  UNION ALL SELECT 'done.account_gone', count(*), 'leave' FROM receipt r WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = r.caller)
+  UNION ALL SELECT 'run.automation_gone', count(*), 'leave' FROM run r WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = r.automation)
+  UNION ALL SELECT 'cursor.reader_gone', (SELECT count(*) FROM run_kept k WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = k.node))
+                                       + (SELECT count(*) FROM run_due d WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = d.automation)), 'leave'
+  UNION ALL SELECT 'cursor.source_or_record_gone', count(*), 'leave' FROM run_kept k WHERE k.slot LIKE 'cursor%' AND k.run IS NULL AND EXISTS (
+               SELECT 1 FROM unnest(regexp_split_to_array(k.slot, '[: ]')) WITH ORDINALITY x(part, o) WHERE o > 1 AND NOT EXISTS (SELECT 1 FROM node n WHERE n.id::text = x.part))
+  UNION ALL SELECT 'cursor.no_longer_kept', count(*), 'leave' FROM run_kept k WHERE k.slot = 'declared'
+  UNION ALL SELECT 'session.account_gone', count(*), 'leave' FROM tool_session s WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = s.caller)
+  UNION ALL SELECT 'session.open_gone', count(*), 'emptied' FROM tool_session s WHERE s.open_node IS NOT NULL AND NOT EXISTS (SELECT 1 FROM node n WHERE n.id = s.open_node)
+  UNION ALL SELECT 'meeting.planned_by_a_calendar', count(*), 'brought_again leave' FROM nodes k WHERE k.kind = 'Meeting' AND b2_json(k.body)->>'status' = 'scheduled'
+               AND coalesce(b2_json(k.body)->>'calendar_event', '') <> '' AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = k.id)
+  UNION ALL SELECT 'session.had_a_job', count(*), 'asked_anew' FROM tool_session s WHERE s.lease ? 'job'
+  UNION ALL SELECT 'usage.node_gone', count(*), 'leave' FROM meter m WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = m.node)
+  UNION ALL SELECT 'usage.no_longer_counted', count(*), 'leave' FROM meter m JOIN node n ON n.id = m.node WHERE NOT (m.key = 'nodes' OR m.key ~ '^writes[:-][0-9]{4}-[0-9]{2}-[0-9]{2}$') OR NOT EXISTS (
+               SELECT 1 FROM (
+-- @ budgets
+) b WHERE b.budget = m.node)
+  UNION ALL SELECT 'consent_used_twice', coalesce(sum(t.n - 1), 0)::bigint, 'first_counts' FROM (SELECT count(*) AS n FROM fact f WHERE f.source = 'consent-used' AND f.body ? 'consent_used'
+             GROUP BY f.node, f.body->>'consent_used' HAVING count(*) > 1) t
+  UNION ALL SELECT 'name_twice_for_one_node', count(*), 'once' FROM names k WHERE k.turn > 1 AND k.node = k.answers
+  UNION ALL SELECT 'place_in_a_run_that_is_over', count(*), 'leave' FROM run_kept k WHERE k.run IS NOT NULL AND NOT EXISTS (SELECT 1 FROM run r WHERE r.id = k.run AND r.ended IS NULL)
+  UNION ALL SELECT 'code_that_waits', count(*), 'leave' FROM signin_code
+
+  -- ---- No rule helps
+  UNION ALL SELECT 'link_to_nothing', count(*), '' FROM link l WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = l.src) OR NOT EXISTS (SELECT 1 FROM node n WHERE n.id = l.dst)
+  UNION ALL SELECT 'own_group_of_several', count(*), '' FROM link l JOIN nodes g ON g.id = l.dst AND g.id = core_key_id_of(g.holder, 'account-group:' || g.holder) WHERE l.kind = 1 AND l.src <> g.holder
+  UNION ALL SELECT 'in_force_without_link', count(*), '' FROM landed x WHERE NOT EXISTS (SELECT 1 FROM link l WHERE l.src = x.scope AND l.dst = x.setup AND l.kind = 110)
+  UNION ALL SELECT 'name_in_a_group_that_may_not_change_it', count(*), '' FROM names k JOIN nodes g ON g.id::text = k.within AND g.kind = 'Group' AND g.id <> core_all()
+             WHERE k.turn = 1 AND NOT EXISTS (SELECT 1 FROM link l WHERE l.src = g.id AND l.dst = k.node AND l.kind = 3 AND l.until IS NULL)
+  UNION ALL SELECT 'consent_used_and_in_no_fact', count(*), '' FROM consent_used u
+             WHERE NOT EXISTS (SELECT 1 FROM fact f WHERE f.node = u.who AND f.source = 'consent-used' AND f.body->>'consent_used' = u.consent::text)
+  UNION ALL SELECT 'place_of_unknown_form', count(*), '' FROM run_kept k
+             WHERE NOT (k.slot IN ('run', 'run idle', 'declared') OR k.slot = 'stream_place' AND coalesce(k.body->>'pos' ~ '^[0-9]{1,18}$', false) OR k.slot ~ '^cursor:[0-9a-f-]{36}:[0-9a-f-]{36}$'
+                        OR k.slot ~ '^cursor [0-9a-f-]{36}( [0-9a-f-]{36})?$' AND (k.run IS NULL OR k.body->>'mapping' IS NOT NULL))
+) x WHERE x.n > 0
+
+-- == edits
+-- The text before each edit stands in one table, in the Fact, or in both
+WITH edits AS (
+  SELECT f.body->>'prev' AS told, r.prev AS kept FROM fact f LEFT JOIN node_rev r ON r.node = f.node AND r.rev = (f.body->>'rev')::int WHERE f.source = 'core' AND f.body->>'op' = 'node.edit')
+SELECT x.class, x.n, '' FROM (
+  SELECT 'earlier_text_missing' AS class, count(*) AS n FROM edits e WHERE e.told IS NULL AND e.kept IS NULL
+  UNION ALL SELECT 'earlier_text_told_twice_and_not_alike', count(*) FROM edits e WHERE e.told <> e.kept
+  UNION ALL SELECT 'edit_told_twice', count(*) FROM (SELECT 1 FROM fact f WHERE f.source = 'core' AND f.body->>'op' = 'node.edit' GROUP BY f.node, (f.body->>'rev')::int HAVING count(*) > 1) t
+  UNION ALL SELECT 'earlier_text_of_no_edit', count(*) FROM node_rev r
+             WHERE NOT EXISTS (SELECT 1 FROM fact f WHERE f.node = r.node AND f.source = 'core' AND f.body->>'op' = 'node.edit' AND (f.body->>'rev')::int = r.rev)) x WHERE x.n > 0
+
+-- == erases
+-- An Account that asked to be erased: what the older Brain keeps of it, against what its Facts say, by which the new one goes. asked: the newest word of each about itself
+WITH asked AS MATERIALIZED (
+  SELECT DISTINCT ON (f.node) f.node, f.body FROM fact f WHERE f.source = 'signin' AND f.body->>'kind' IN ('delete-start', 'delete-off', 'delete-run') AND f.by = f.node ORDER BY f.node, f.id DESC),
+due AS (SELECT a.node, a.body FROM asked a WHERE a.body->>'kind' <> 'delete-off' AND NOT EXISTS (SELECT 1 FROM fact e WHERE e.node = a.node AND e.source = 'erase' AND e.body->>'op' = 'erase')),
+open AS (SELECT * FROM own_delete d WHERE d.closed IS NULL)
+SELECT x.class, x.n, x.can FROM (
+  SELECT 'erase_under_way' AS class, count(*) AS n, '' AS can FROM due a WHERE a.body->>'kind' = 'delete-run'
+  UNION ALL SELECT 'erase_called_off', count(*), 'leave' FROM open d WHERE EXISTS (SELECT 1 FROM asked a WHERE a.node = d.person) AND NOT EXISTS (SELECT 1 FROM due a WHERE a.node = d.person)
+  UNION ALL SELECT 'erase_asked_and_in_no_fact', count(*), '' FROM open d WHERE NOT EXISTS (SELECT 1 FROM asked a WHERE a.node = d.person)
+  UNION ALL SELECT 'erase_due_the_older_brain_does_not_know', count(*), 'as_asked' FROM due a WHERE NOT EXISTS (SELECT 1 FROM open d WHERE d.person = a.node AND d.start = a.body->>'hash')
+  UNION ALL SELECT 'erase_due_at_another_time', count(*), '' FROM due a JOIN open d ON d.person = a.node AND d.start = a.body->>'hash'
+             WHERE a.body->>'kind' = 'delete-start' AND abs(extract(epoch FROM d.due) - (a.body->>'due')::numeric) > 1) x WHERE x.n > 0
+
+-- == own_collections
+SELECT 'own_collection_not_at_its_name', count(*), '' FROM core_boxes b JOIN core_place g ON g.id = b.place WHERE b.box <> core_key_id_of(g.keeper, 'box:' || b.of) HAVING count(*) > 0

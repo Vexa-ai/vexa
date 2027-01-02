@@ -1,0 +1,128 @@
+# How the two databases are asked, and how a line is said. Not run by itself: move, count, same-sums and same-sight read it in.
+#
+#   $older, $newer   a name or a connection string each. Whoever connects must be allowed to become core_owner
+#   $SNAPSHOT        the moment the older one is asked at; without it, now
+#   $HELD            a folder for what one part leaves to the next; without it, one of its own that goes at the end
+#
+# A line is «<name> <older> <newer> <seconds>». A stop is one line on stderr: «stop <name> <how many> <code of PostgreSQL, or none> <seconds>».
+# Names of tables, classes, Kinds, Packages and Settings are shown, never a text or a value: what psql says goes into a file that is removed.
+
+PSQL="${PSQL:-psql} -X -q -At -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate"
+export PGAPPNAME=brain-move
+# both write a time and a number the same way, or their sums would differ
+ALIKE="-c TimeZone=UTC -c DateStyle=ISO -c extra_float_digits=1 -c statement_timeout=0 -c lock_timeout=0 -c idle_in_transaction_session_timeout=0"
+began=$SECONDS; part=$SECONDS
+if [ -n "${HELD:-}" ]; then held=$HELD; else held=$(mktemp -d); trap 'rm -rf "$held"' EXIT; fi
+said=$held/said.$$; : >"$said"
+
+# In the image a password stands on no command line: `settings older OLDER_DSN` puts what the setting says into a file that only this user can read, and `service=older` names it
+settings() {
+    python3 -I -c '
+import os, sys
+sys.path.insert(0, os.path.join(os.getcwd(), "..", ".."))
+from shared import postgres
+with open(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+    for name, setting in zip(sys.argv[2::2], sys.argv[3::2]):
+        if not os.environ.get(setting): sys.exit("move: %s is not set" % setting)
+        f.write("[%s]\n" % name + "".join("%s=%s\n" % part for part in postgres.parts_of(os.environ[setting]).items()))' "$held/service" "$@"
+    export PGSERVICEFILE="$held/service"
+    unset OLDER_DSN MIGRATE_DSN
+}
+
+# ---- To ask
+
+from() {
+    PGOPTIONS="$ALIKE -c default_transaction_read_only=on" $PSQL -d "$older" -c "BEGIN ISOLATION LEVEL REPEATABLE READ" \
+        ${SNAPSHOT:+-c "SET TRANSACTION SNAPSHOT '$SNAPSHOT'"} -c "SET ROLE core_owner" "$@" 2>>"$said"
+}
+# A question of take or misfits. It goes over whole tables, and the statistics of the older Brain do not know how many Facts have what in their text: row by row against row by
+# row, 280,000 links would never end
+asked() { from -c "SET LOCAL enable_nestloop = off" -c "SET LOCAL work_mem = '256MB'" "$@"; }
+into() { as_who_comes -c "SET ROLE core_owner" "$@"; }
+as_who_comes() { PGOPTIONS="$ALIKE" $PSQL -d "$newer" "$@" 2>>"$said"; }
+
+# The text of a question to the older one, out of take or misfits: the lines under «-- == <name>». «-- @ <name>» stands for another part. Then the
+# ids of the Worker and the Broker, which are fixed now, are put in the place of the older ones:
+#   @id(x)  of an id        @text(x)  of a text        @json(x)  of a jsonb        @worker, @broker  the ones the older Brain has
+# @unread is what the keys of those declarations begin with that nobody reads any more: the class declaration_no_longer_read
+question() {
+    awk -v name="$1" '
+        function whole(p,  l, i, n, s) {
+            if (!(p in part)) { print "no such question: " name > "/dev/stderr"; exit 1 }
+            n = split(part[p], l, "\n")
+            for (i = 1; i < n; i++) s = s (l[i] ~ /^-- @ / ? whole(substr(l[i], 6)) : l[i] "\n")
+            return s
+        }
+        /^-- == / { on = substr($0, 7); next }
+        { part[on] = part[on] $0 "\n" }
+        END { printf "%s", whole(name) }' take misfits |
+    sed -E -e "s/@id\(([^()]*)\)/(CASE \1 WHEN @worker THEN core_worker_new WHEN @broker THEN core_broker_new ELSE \1 END)/g" \
+           -e "s/@text\(([^()]*)\)/replace(replace(\1, @worker::text, core_worker_new::text), @broker::text, core_broker_new::text)/g" \
+           -e "s/@json\(([^()]*)\)/replace(replace(\1::text, @worker::text, core_worker_new::text), @broker::text, core_broker_new::text)::jsonb/g" \
+           -e "s/core_worker_new/'00000000-0000-0000-0000-000000000002'::uuid/g" -e "s/core_broker_new/'00000000-0000-0000-0000-000000000003'::uuid/g" \
+           -e "s/@unread/'^(web[.]route|web[.]path|web[.]page_frame|press[.]server|connect|sensor|inbox)(:|\\\$)'/g" -e "s/@worker/'$OLDER_WORKER'::uuid/g" -e "s/@broker/'$OLDER_BROKER'::uuid/g"
+}
+
+# Is the older one of version 1.6, and who are its Worker and its Broker? The Broker is named by its Setting, else by BROKER_ID, as the older API was told
+know_the_older() {
+    local never of_then
+    [ -z "${OLDER_BROKER:-}" ] || return 0
+    of_then=$(from -c "SELECT to_regclass('node_rev') IS NOT NULL AND to_regclass('core_place') IS NOT NULL") || stop older_does_not_answer
+    [ "$of_then" = t ] || stop older_is_not_1_6
+    OLDER_WORKER=$(from -c "SELECT id FROM core_worker_id") || stop older_worker
+    OLDER_BROKER=$(from -c "SELECT value #>> '{}' FROM core_setting WHERE key = 'broker_identity'") || stop older_broker
+    OLDER_BROKER=${OLDER_BROKER:-${BROKER_ID:-}}
+    if [ -z "$OLDER_BROKER" ]; then      # nobody ever connected anything there: it never had one, and gets one as a new Brain does (put)
+        never=$(from -c "SELECT NOT EXISTS (SELECT 1 FROM node n WHERE b2_json(n.body)->>'kind' IN ('Connection', 'KeyConnection', 'OAuthConnection', 'Grant'))") || stop older_broker
+        [ "$never" != t ] || OLDER_BROKER=00000000-0000-0000-0000-000000000003
+    fi
+    is_an_id "$OLDER_WORKER" || stop the_older_worker_is_not_known
+    is_an_id "$OLDER_BROKER" || stop the_older_broker_is_not_known
+    export OLDER_WORKER OLDER_BROKER
+}
+is_an_id() { [[ "$1" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; }
+
+# ---- The tables, in the order they are filled: name, columns, and the question, where it has another name. The last ones are lists of the move itself
+
+tables() { grep -v '^ *$' <<'TABLES'
+node | id, body, rev, by, owner, inside_only, ended, at, seq
+link | src, dst, kind, by, at, seq
+fact | node, id, body, before, source, by, at, tx, seq
+change | number, node, fact, day
+done | account, request, ops, answer, at
+run | id, automation, body, at, seq, sched, "order", tries, began, ended, result
+cursor | reader, what, source, node, value, since, at
+session | id, account, open, first_job, used
+usage | node, what, day, used
+pass | key, account, until, said
+move.links | src, dst, kind, until, by, at, seq | links_of_before
+move.groups | id, account, older_account, keepers | groups
+move.settings | whom, key, value | settings
+move.ends_of_rights | src, dst, until | ends_of_rights
+move.replaced | at_group, package, nowhere | replaced
+move.made_for | node, key | made_for
+move.proved | account, address, service, at | proved
+move.came_in | account, address, open, keeps | came_in
+move.invited | address | invited
+move.addressed | node, person | addressed
+move.typed | id, source | typed
+move.closed | node, package | closed_kinds
+move.in_force | what, at_group, name, says | in_force
+TABLES
+}
+
+# ---- To say
+
+line() { printf '%s %s %s %s\n' "$1" "$2" "$3" "$((SECONDS - part))"; part=$SECONDS; }
+stop() {
+    local code; code=$(grep -o 'ERROR: *[0-9A-Z]\{5\}' "$said" | tail -1 | grep -o '[0-9A-Z]\{5\}$' || true)
+    printf 'stop %s %s %s %s\n' "$1" "${2:-0}" "${code:-none}" "$((SECONDS - began))" >&2
+    exit 1
+}
+none() { [ "$2" = 0 ] || stop "$1" "${2:-unread}"; line "$1" 0 0; }     # what must be nothing
+
+# Who else is connected; -1 while the API may still come in. A session of another user shows no name, and counts
+door() {
+    "$1" -c "SELECT CASE WHEN has_database_privilege('core_app', current_database(), 'CONNECT') THEN -1 ELSE count(*) END FROM pg_stat_activity
+      WHERE datname = current_database() AND pid <> pg_backend_pid() AND coalesce(backend_type, 'client backend') = 'client backend' AND application_name IS DISTINCT FROM 'brain-move'"
+}

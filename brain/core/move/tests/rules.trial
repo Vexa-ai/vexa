@@ -1,0 +1,15 @@
+# For invented people alone: the tests put it behind `rules`. Everything goes along. Never for a Brain with people in it.
+kind:*                                   stay            any
+package:*                                stays           any
+package_of_a_group                       stays           any
+collection:*                             stay            any
+form_unfit:*                             keep            any
+ended:*                                  keep            any
+text_twice                               keep            any
+right_nobody_gave                        keep            any
+people_who_come_to_see_each_other        one_group       any
+link_keeps:*                             leave           any
+setup_replaced                           not_in_force    any
+seen_only_in_an_older_version            unseen          any
+setting_gone:operator_email              leave           any
+by_hand:*                                stands_still    any

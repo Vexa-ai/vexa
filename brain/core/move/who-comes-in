@@ -1,0 +1,11 @@
+-- Whoever signed in to the older Brain finds their Account again only if they come in as they did: as one of its own, or as somebody it is open to (api/signin/new_account.py).
+-- By the Settings as they stand now, and by the address each proved last. That their service calls them what it did, only their sign-in shows. Numbers, no names
+WITH s AS (SELECT core_setting('own_people') AS people, core_setting('own_domains') AS domains, core_setting('let_in') #>> '{}' AS let_in, core_setting('invited') AS invited),
+w AS (SELECT c.open, c.keeps AND c.open AND NOT (s.invited ? c.address OR c.account::text = ANY (regexp_split_to_array(lower(:'step_up'), '[, ]+'))) AS never_could, c.keeps AND EXISTS (SELECT 1 FROM link l JOIN move.groups a ON a.id = core_all_group() AND l.dst = a.keepers WHERE l.src = c.account) AS keeps, c.keeps AS kept,
+             CASE WHEN s.people ? c.address AND s.domains ? split_part(c.address, '@', 2) THEN 'ours'
+                  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.domains) d WHERE split_part(c.address, '@', 2) = d OR right(c.address, length(d) + 1) = '.' || d) THEN 'not at all'
+                  WHEN s.let_in = 'everybody' OR s.let_in = 'invited' AND s.invited ? c.address THEN 'open' ELSE 'not at all' END AS comes
+        FROM move.came_in c JOIN node n ON n.id = c.account AND n.ended IS NULL CROSS JOIN s)
+SELECT 'people_who_come_in_as_before', count(*), count(*) FILTER (WHERE comes = CASE WHEN open THEN 'open' ELSE 'ours' END) FROM w
+UNION ALL SELECT 'keepers_who_could_not_act_as_one', count(*) FILTER (WHERE never_could), NULL FROM w
+UNION ALL SELECT 'keepers_who_come_in_as_before', count(*) FILTER (WHERE kept), count(*) FILTER (WHERE keeps AND comes = CASE WHEN open THEN 'open' ELSE 'ours' END) FROM w
