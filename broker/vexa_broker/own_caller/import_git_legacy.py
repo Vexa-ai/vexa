@@ -144,11 +144,11 @@ def _tidy(secrets_dir: Path) -> None:
     for d in sorted((p for p in secrets_dir.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
         try:
             d.rmdir()
-        except OSError:
+        except OSError:                      # something else lies in it, and that is not ours to delete
             pass
     try:
         secrets_dir.rmdir()
-    except OSError:
+    except OSError:                          # the same
         pass
 
 
@@ -197,20 +197,22 @@ def run(secrets_dir: Path, store: Store, *, operator_key: str = "") -> dict:
     return counts
 
 
-def _hand_back(state_dir: Path) -> None:
+def _hand_back(state_dir: Path) -> int:
     """Run as root to read the workspaces volume's files, the import must leave the broker's state owned by the
-    broker's own user, or the next boot cannot write it."""
+    broker's own user, or the next boot cannot write it. Returns how many files could not be handed back."""
     if os.geteuid() != 0:
-        return
+        return 0
     st = state_dir.stat()
     paths = [state_dir]
     for dirpath, dirs, files in os.walk(state_dir, followlinks=False):
         paths.extend(Path(dirpath) / n for n in [*dirs, *files])
+    kept = 0
     for p in paths:
         try:
             os.chown(p, st.st_uid, st.st_gid, follow_symlinks=False)
         except (OSError, NotImplementedError):
-            pass
+            kept += 1
+    return kept
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -231,9 +233,11 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     settings = load()
     counts = run(args.secrets_dir, build_store(settings), operator_key=operator_key)
-    _hand_back(Path(settings.state_dir))
+    kept = _hand_back(Path(settings.state_dir))
     print(json.dumps({"event": "git_legacy_import", **counts}), flush=True)
-    return 1 if counts["unreadable"] or counts["failed"] else 0
+    if kept:
+        print(json.dumps({"event": "git_legacy_state_not_handed_back", "files": kept}), flush=True)
+    return 1 if kept or counts["unreadable"] or counts["failed"] else 0
 
 
 if __name__ == "__main__":

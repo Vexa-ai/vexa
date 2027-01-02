@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from pathlib import Path
 from typing import Mapping, Optional
 from urllib.parse import urlsplit
@@ -19,37 +18,10 @@ from cryptography.exceptions import UnsupportedAlgorithm
 
 from .door import pq_sig
 from .config_preflight import ConfigError
+from .obs import log_event
 from .outside.internal_gateway import InternalGateway, parse as parse_gateway
 from .outside.signed_list import IMAGE_KEY, public_key
 from .store import address_allowed
-
-
-#: What a recap may cost, by model: US dollars per million tokens in and out. A model that is not here cannot be set.
-RECAP_PRICES = {"claude-opus-5-6": (4, 20), "claude-opus-5-5": (4, 20), "claude-sonnet-5-6": (2, 10)}
-#: Where the provider may work on a recap, and what that costs in percent of the price.
-RECAP_REGIONS = {"us": 110, "global": 100}
-#: How much work the model puts into a recap. The levels above these write more than a recap may take.
-RECAP_EFFORTS = ("low", "medium", "high")
-
-
-@dataclass(frozen=True)
-class Recap:
-    """calls/recap.py: whether recaps are made, with which key and model, and the most they may take."""
-    on: bool = False
-    not_before: Optional[float] = None                    # Unix seconds; None: no time is named, and no recap is made
-    key_file: str = ""
-    model: str = "claude-sonnet-5-6"
-    characters: int = 400_000
-    region: str = "us"
-    effort: str = "medium"
-    tokens_out: int = 12_000
-    tokens_person: int = 500_000
-    tokens_all: int = 5_000_000
-
-    def cost(self, given: int, made: int) -> int:
-        """millionths of a US dollar, rounded up"""
-        into, out = RECAP_PRICES[self.model]
-        return -(-(given * into + made * out) * RECAP_REGIONS[self.region] // 100)
 
 
 @dataclass(frozen=True)
@@ -82,9 +54,6 @@ class Settings:
     # public key file (one or more PEMs, matched by kid) is read only when the mode is not off
     pq_mode: str = "off"
     identity_pq_public_key_file: str = ""
-    # broker.v1 Connections (connections/catalog.py): the id of the one Collection whose vouched Connection nodes the broker runs.
-    # Unset: no Connection is read, and the request door serves Gmail's mailboxes only, as before.
-    connections_collection: str = ""
     # internal_gateway.py: the one address inside this deployment a person's own key may be sent to. None: public addresses only.
     internal_gateway: Optional[InternalGateway] = None
     # outside/signed_list.py: a folder or an https address with current, <number>.json and <number>.sig, and the public key
@@ -92,7 +61,6 @@ class Settings:
     # Unset: the image's own documents, and nothing is read again.
     outside_list: str = ""
     outside_list_key_file: str = ""
-    recap: Recap = field(default_factory=Recap)
     # bots/livekit.py: a person's own LiveKit server kept behind the bots door. Off: the route takes `delete` alone, so
     # a server kept while it was on can still be destroyed; save, read and listen are refused.
     livekit_servers: bool = False
@@ -159,53 +127,17 @@ def _outside_list_problems(settings: Settings, env: Mapping[str, str]) -> list:
     return problems
 
 
-def _recap(env: Mapping[str, str]):
-    """The settings of recaps and what is wrong with them. Switched on without a key is no reason to stop: the call says so."""
-    problems, plain = [], Recap()
-    switch = _env(env, "VEXA_CONNECTIONS_RECAP", "off")
-    if switch not in ("on", "off"):
-        problems.append("VEXA_CONNECTIONS_RECAP must be `on` or `off`")
-    start, not_before = _env(env, "VEXA_CONNECTIONS_RECAP_NOT_BEFORE"), None
-    if start:
-        try:
-            if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z", start):
-                raise ValueError
-            not_before = datetime.fromisoformat(start[:-1] + "+00:00").timestamp()
-        except ValueError:
-            problems.append("VEXA_CONNECTIONS_RECAP_NOT_BEFORE must be a UTC time such as 2030-01-31T09:00:00Z")
-    region = _env(env, "VEXA_CONNECTIONS_RECAP_REGION", plain.region)
-    if region not in RECAP_REGIONS:
-        problems.append("VEXA_CONNECTIONS_RECAP_REGION must be one of " + ", ".join(RECAP_REGIONS))
-    model = _env(env, "VEXA_CONNECTIONS_RECAP_MODEL", plain.model)
-    if model not in RECAP_PRICES:
-        problems.append("VEXA_CONNECTIONS_RECAP_MODEL must be one of " + ", ".join(RECAP_PRICES))
-    effort = _env(env, "VEXA_CONNECTIONS_RECAP_EFFORT", plain.effort)
-    if effort not in RECAP_EFFORTS:
-        problems.append("VEXA_CONNECTIONS_RECAP_EFFORT must be one of " + ", ".join(RECAP_EFFORTS))
-    numbers = {}
-    for name, key, most in (("characters", "VEXA_CONNECTIONS_RECAP_CHARACTERS", 1_000_000),
-                            ("tokens_out", "VEXA_CONNECTIONS_RECAP_TOKENS_OUT", 32_000),
-                            ("tokens_person", "VEXA_CONNECTIONS_RECAP_TOKENS_PERSON", 10 ** 12),
-                            ("tokens_all", "VEXA_CONNECTIONS_RECAP_TOKENS_ALL", 10 ** 12)):
-        given = _env(env, key, str(getattr(plain, name)))
-        if not re.fullmatch(r"[1-9][0-9]{0,12}", given) or int(given) > most:
-            problems.append(f"{key} must be a whole number from 1 to {most}")
-        else:
-            numbers[name] = int(given)
-    person, everyone = (numbers.get(k, getattr(plain, k)) for k in ("tokens_person", "tokens_all"))
-    if 2 * person > everyone:                             # one person's day never empties the deployment's
-        problems.append(f"VEXA_CONNECTIONS_RECAP_TOKENS_PERSON ({person}) must be at most half of VEXA_CONNECTIONS_RECAP_TOKENS_ALL ({everyone})")
-    return Recap(on=switch == "on", not_before=not_before, region=region, effort=effort,
-                 key_file=_env(env, "VEXA_CONNECTIONS_RECAP_KEY_FILE"), model=model, **numbers), problems
+#: where a sign-in service sends the browser back, as registered there; `own` is the return address of a person's own app
+_CALLBACK = re.compile(r"/api/auth/callback/(?!own$)[a-z][a-z0-9-]{0,31}")
 
 
 def _redirect_problems(settings: Settings) -> list:
     problems = []
     if settings.product_redirect:
         parsed = urlsplit(settings.product_redirect)
-        if (parsed.scheme != "https" or not parsed.netloc or parsed.path != "/api/auth/callback/google"
+        if (parsed.scheme != "https" or not parsed.netloc or not _CALLBACK.fullmatch(parsed.path)
                 or parsed.query or parsed.fragment or parsed.username or parsed.password):
-            problems.append("VEXA_CONNECTIONS_PRODUCT_REDIRECT must be https://<terminal>/api/auth/callback/google")
+            problems.append("VEXA_CONNECTIONS_PRODUCT_REDIRECT must be https://<terminal>/api/auth/callback/<service>")
     if settings.public_origin:
         parsed = urlsplit(settings.public_origin)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.path or parsed.query or parsed.fragment
@@ -254,7 +186,6 @@ def load(env: Optional[Mapping[str, str]] = None) -> Settings:
         product_redirect=_env(env, "VEXA_CONNECTIONS_PRODUCT_REDIRECT"),
         public_origin=_env(env, "VEXA_CONNECTIONS_PUBLIC_ORIGIN").rstrip("/"),
         identity_public_key_file=_env(env, "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE"),
-        connections_collection=_env(env, "VEXA_CONNECTIONS_COLLECTION"),
         identity_pq_public_key_file=_env(env, "VEXA_GATEWAY_IDENTITY_PQ_PUBLIC_KEY_FILE"),
         outside_list=_env(env, "VEXA_CONNECTIONS_OUTSIDE_LIST"),
         outside_list_key_file=_env(env, "VEXA_CONNECTIONS_OUTSIDE_LIST_KEY_FILE"),
@@ -274,18 +205,13 @@ def load(env: Optional[Mapping[str, str]] = None) -> Settings:
     problems += why
     allow, more = _oauth_allow(env, clients)
     problems += more
-    recap, more = _recap(env)
-    problems += more
     livekit = _env(env, "VEXA_CONNECTIONS_LIVEKIT_SERVERS", "off")
     if livekit not in ("on", "off"):
         problems.append("VEXA_CONNECTIONS_LIVEKIT_SERVERS must be `on` or `off`")
     elif livekit == "on" and not settings.bots_key_file:
         problems.append("VEXA_CONNECTIONS_LIVEKIT_SERVERS=on needs VEXA_CONNECTIONS_BOTS_KEY_FILE")
     settings = replace(settings, livekit_servers=livekit == "on")
-    settings = replace(settings, oauth_allow=allow, oauth_clients=clients, recap=recap)
-    if settings.connections_collection and not re.fullmatch(
-            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", settings.connections_collection):
-        problems.append("VEXA_CONNECTIONS_COLLECTION must be the Collection's node id (a lower-case uuid)")
+    settings = replace(settings, oauth_allow=allow, oauth_clients=clients)
     inside = _env(env, "VEXA_CONNECTIONS_INTERNAL_GATEWAY")
     if inside:
         try:
@@ -325,13 +251,14 @@ def oauth_client(settings: Settings, name: str) -> Optional[dict]:
         return None
     try:
         secret = Path(pair[1]).read_text(encoding="utf-8").strip()
-    except OSError:
+    except OSError as e:
+        log_event("oauth_client_unreadable", level="warning", fields={"client": name, "kind": type(e).__name__})
         return None
     return {"client_id": pair[0], "client_secret": secret} if secret else None
 
 
 def google_client(settings: Settings) -> Optional[dict]:
-    """The operator's application of brain_gmail.py and sign_in.py, or None when this deployment has none."""
+    """The operator's application at Google, by which a Grant is signed in (sign_in.py), or None when this deployment has none."""
     if settings.google_client_id and settings.google_client_secret:
         return {"client_id": settings.google_client_id, "client_secret": settings.google_client_secret}
     return None

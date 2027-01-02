@@ -5,9 +5,17 @@ broker-private HMAC key.
 idempotency rows (drafts and calendar changes), the drafts this broker created, each person's
 narrower connection-policy setting, the grants each person gave flows' sensors to read one
 calendar connection (`sensor_grants`), each person's incoming webhooks (`hooks`; their signing
-secrets live in the credential store) and the verified events they received (`hook_events`), the events still to be written to the brain as hook facts (`hook_facts`, hooks/facts.py), the tokens recaps used in a day (`recap_use`, calls/recap.py), the assertion nonces the replay check remembers, and `broker_meta` (one-time
+secrets live in the credential store) and the verified events they received (`hook_events`), the events still to be written to the brain as hook facts (`hook_facts`, hooks/facts.py), the assertion nonces the replay check remembers, and `broker_meta` (one-time
 upgrade steps the broker has completed). `open_schema` creates the
 tables and adds any column a database from an earlier release lacks; it never drops or rewrites one.
+
+How a row ends:
+
+* `audit`: after a year.
+* `connections`, `hooks`, `sensor_grants`: a year after what the row stands for ended, as the audit that names it.
+* `preferences`, `drafts`, `draft_requests`: with their person. So do the three before, at once, when a person is erased.
+* `hook_events`: after 14 days (hooks/receive.py). `hook_facts`: once the brain has it.
+* `oauth_states`, `assertion_nonces`: when they expire. `broker_meta`: a line for each step, for good.
 """
 from __future__ import annotations
 
@@ -31,7 +39,6 @@ CREATE TABLE IF NOT EXISTS hook_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, h
 CREATE INDEX IF NOT EXISTS hook_events_by_hook ON hook_events(hook, seq);
 CREATE INDEX IF NOT EXISTS hooks_by_person ON hooks(actor);
 CREATE INDEX IF NOT EXISTS hook_events_by_received ON hook_events(received);
-CREATE TABLE IF NOT EXISTS recap_use (day TEXT NOT NULL, who TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(day, who));
 CREATE TABLE IF NOT EXISTS hook_facts (hook TEXT NOT NULL, event_id TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try REAL NOT NULL DEFAULT 0, queued REAL NOT NULL, PRIMARY KEY(hook, event_id));
 """
 # Columns the 0.13.2 development harness added one release at a time. Kept, with the same names and
@@ -45,7 +52,7 @@ _COLUMNS = (
     ("approved_host", "TEXT NOT NULL DEFAULT ''"),
     # The optional permissions the stored grant carries, space-separated ("drafts", "calendar_write").
     ("grants", "TEXT NOT NULL DEFAULT ''"),
-    # When an unfinished setup was last asked for (setup, request, prepare); 0 means `created`.
+    # When an unfinished setup was last asked for (setup, request, prepare), or a connection was deleted; 0 means `created`.
     ("touched", "REAL NOT NULL DEFAULT 0"),
 )
 #: Columns other tables gained after their first release.
@@ -85,7 +92,7 @@ def state_key(path: Path) -> bytes:
         key = path.read_bytes()
         if len(key) >= 32:
             return key
-    except OSError:
+    except OSError:                          # none yet, or not to be read: what a new one costs is said above
         pass
     key = secrets.token_bytes(32)
     tmp = path.with_suffix(".tmp")

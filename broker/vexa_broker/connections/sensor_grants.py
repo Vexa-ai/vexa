@@ -21,10 +21,10 @@ import uuid
 from typing import Optional
 
 SCOPE = "calendar.read"
-MAX_DAYS = 90
-DAY_S = 86400.0
+MAX_DAYS = 90                           # the longest a grant of this kind holds
+DAY_S = 86400.0                         # seconds
 ADOPT_WINDOW_S = 14 * DAY_S
-ADOPT_DAYS = 30
+ADOPT_DAYS = 30                         # how long one holds that the upgrade made, and no person
 _ADOPTED = "sensor_grants_adopted"
 
 

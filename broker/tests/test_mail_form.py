@@ -1,21 +1,25 @@
-"""Mail as declared calls: the same requests leave and the same facts come back as from the Gmail module, against one recorded
-service; a draft is made at most once; nothing sends. No network, no real token."""
+"""Mail as declared calls, against one recorded service: what leaves and what comes back; a draft is made at most once; nothing
+sends. No network, no real token."""
 from __future__ import annotations
 
+import base64
 import copy
+import email
 import json
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 import pytest
 
-from fake_gmail import FakeGmail
+from fake_gmail import FakeGmail, b64
 from test_declared_connection import BROKER_ID, GRANT, PERSON, PUBLIC_IP, Conns, FakeCore
 from vexa_broker.calls import declared_call, mail_form, request as rr
 from vexa_broker.connections import catalog as cx
-from vexa_broker.google import brain_gmail as g
+from vexa_broker.connections.grants import Refused
 from vexa_broker.store import StoreUnavailable
+from vexa_broker.connections import limits
 
 ME = "/gmail/v1/users/me"
 CALLS = {
@@ -51,7 +55,7 @@ def door(broker, fake, monkeypatch):
     monkeypatch.setattr(declared_call, "CAPS", declared_call.Caps())
     core = FakeCore()
     core.add(GRANT, connection="mail")
-    d = rr.Door(broker, core_public_key=None, boxes={}, broker_id=BROKER_ID, grants=core, kept=rr.KeptAnswers(broker), cap=g.DraftCap())
+    d = rr.Door(broker, core_public_key=None, broker_id=BROKER_ID, grants=core, kept=rr.KeptAnswers(broker), cap=mail_form.DraftCap())
     d.connections, d.keys = Conns(copy.deepcopy(MAIL)), Keys()
     return d
 
@@ -64,6 +68,12 @@ def ask(door, call="gmail.drafts.create", args=ARGS, rid=R1, **more):
 
 def drafts(fake):
     return [r for r in fake.requests if r["method"] == "POST"]
+
+
+def letter(request):
+    """the message a draft leaves with, read back, and the thread it is put in"""
+    message = json.loads(request["body"])["message"]
+    return email.message_from_bytes(base64.urlsafe_b64decode(message["raw"])), message.get("threadId")
 
 
 def test_the_connection_fits():
@@ -79,39 +89,62 @@ def test_a_compose_call_that_takes_or_sends_anything_else_does_not_fit(change):
     assert cx.fits(body)
 
 
-@pytest.mark.parametrize("args", [ARGS, REPLY, {**ARGS, "cc": ["a@example.test", "b@example.test"]}])
-def test_the_same_draft_leaves_as_from_the_module(door, fake, args):
-    got = ask(door, args=args)
-    with g.gmail_client(fake.transport()) as http:
-        old = g.drafts_create(http, {"access_token": "fake-access", "scope": g.DRAFT_SCOPE}, args, request_id=R1, grant_id=GRANT,
-                              cap=g.DraftCap())
-    new, was = drafts(fake)
-    assert {**new, "host": was["host"]} == was          # a declared call goes to the checked address of its host
-    assert got["status"] == "ok" and set(got["answer"]) == {"id", "message"} and old["draft_id"] == "d2" and got["answer"]["id"] == "d1"
+def test_a_draft_leaves_as_one_plain_mail_and_nothing_else(door, fake):
+    got = ask(door, args={**ARGS, "cc": ["a@example.test", "b@example.test"]})
+    assert got["status"] == "ok" and got["answer"] == {"id": "d1", "message": {"id": "md1", "threadId": "tnew"}}
+    assert [(r["method"], r["path"]) for r in fake.requests] == [("POST", ME + "/drafts")]
+    mail, thread = letter(fake.requests[0])
+    assert (mail["To"], mail["Cc"], mail["Bcc"]) == (ARGS["to"], "a@example.test, b@example.test", None)
+    assert (mail["Subject"], mail.get_payload().strip()) == (ARGS["subject"], ARGS["body"])
+    assert mail["X-Vexa-Request-Id"] == R1 and mail["In-Reply-To"] is None and thread is None
 
 
-def test_the_same_message_and_history_are_read_as_by_the_module(door, fake):
+def test_a_reply_is_put_in_its_thread(door, fake):
+    assert ask(door, args=REPLY)["status"] == "ok"
+    mail, thread = letter(fake.requests[0])
+    assert thread == "tm1" and mail["Subject"] == "Re: " + ARGS["subject"]
+    assert (mail["In-Reply-To"], mail["References"]) == ("<m1@example.test>", "<m0@example.test> <m1@example.test>")
+
+
+def test_a_message_and_the_history_are_read(door, fake):
+    fake.add("m1", subject="Hello", body="Hi there")
+    got = ask(door, "gmail.messages.get", {"id": "m1"})["answer"]
+    assert (got["id"], got["threadId"], got["labels"], got["is_draft"]) == ("m1", "tm1", ["INBOX"], False)
+    assert (got["headers"]["subject"], got["headers"]["message-id"], got["body"]) == ("Hello", "<m1@example.test>", "Hi there")
+    assert got["auth"] == "pass" and got["truncated"] is False and got["attachments_included"] is False
+    page = ask(door, "gmail.history.list", {"startHistoryId": "500"}, rid=R2)["answer"]
+    assert page == {"history": [{"id": "501", "messagesAdded": [{"message": {"id": "m1"}}]}], "historyId": "501"}
+    assert fake.requests[-1]["query"] == {"startHistoryId": ["500"], "historyTypes": ["messageAdded"], "labelId": ["INBOX"], "maxResults": ["100"]}
+
+
+def test_a_page_of_a_mail_is_read_as_its_words(door, fake):
     fake.add("m1")
-    fake.add("m2", auth_results=("evil.example; dmarc=pass",))
-    box = g.Mailbox("gmail-info", "info@example.test", "mail")
-    with g.gmail_client(fake.transport()) as http:
-        for i, mid in enumerate(("m1", "m2")):
-            old = g.messages_get(http, {"access_token": "fake-access"}, {"id": mid}, mailbox=box)
-            new = ask(door, "gmail.messages.get", {"id": mid}, rid=(R1, R2)[i])["answer"]
-            assert new == {k: v for k, v in old.items() if k not in ("mailbox", "web_url")}
-        assert new["auth"] == "none"
-        page = ask(door, "gmail.history.list", {"startHistoryId": "500"}, rid=R1.replace("7", "8"))["answer"]
-        old = g.history_list(http, {"access_token": "fake-access"}, {"startHistoryId": "500"})
-    assert [a["message"]["id"] for h in page["history"] for a in h["messagesAdded"]] == old["message_ids"]
-    assert page["historyId"] == old["cursor"]
-    asked = [r["query"] for r in fake.requests if r["path"].endswith("/history")]
-    assert asked[0] == asked[1]
+    fake.messages["m1"]["payload"].update(mimeType="text/html", body={"data": b64("<style>x</style><p>Hi</p><script>y</script>")})
+    fake.messages["m1"]["labelIds"] = ["DRAFT"]
+    got = ask(door, "gmail.messages.get", {"id": "m1"})["answer"]
+    assert got["body"].strip() == "Hi" and got["is_draft"] is True
+
+
+@pytest.mark.parametrize("lines,auth", [
+    (["mx.google.com; spf=pass smtp.mailfrom=a.test; dmarc=pass"], "pass"),
+    (["mx.google.com; spf=fail smtp.mailfrom=a.test; dmarc=pass"], "fail"),
+    (["mx.google.com; spf=pass smtp.mailfrom=a.test"], "none"),
+    (["evil.example; dmarc=pass"], "none"),
+    (["mx.google.com; spf=softfail", "mx.google.com; dmarc=pass"], "none"),                    # only the first line is the receiving server's
+    (["mx.google.com; spf=none (a; dmarc=pass) smtp.mailfrom=a.test"], "none"),                # a comment is the sender's words
+    (["mx.google.com; dmarc=fail; dmarc=pass"], "fail"),
+    ([], "none")])
+def test_what_the_receiving_server_said_of_the_sender(lines, auth):
+    assert mail_form.mail_auth([{"name": "Authentication-Results", "value": v} for v in lines]) == auth
 
 
 @pytest.mark.parametrize("bad", [{**ARGS, "to": "a@example.test, b@example.test"},
                                  {**ARGS, "to": "=?utf-8?q?a=40example.test=2Cb=40example.test=2Cc?=@example.test"},
                                  {**ARGS, "cc": ["=?utf-8?b?YUBleGFtcGxlLnRlc3Q=?=@example.test"]}, {**ARGS, "subject": "hi\r\nBcc: x@example.test"},
-                                 {**ARGS, "cc": ["c%d@example.test" % i for i in range(6)]}, {**ARGS, "thread": "tm1"}])
+                                 {**ARGS, "cc": ["c%d@example.test" % i for i in range(6)]}, {**ARGS, "thread": "tm1"},
+                                 {**ARGS, "to": "Name <a@example.test>"}, {**ARGS, "to": "a@example.test\u2028"}, {**ARGS, "body": "x" * 50001},
+                                 {**ARGS, "cc": ["ok@example.test\r\nBcc: x@example.test"]}, {**REPLY, "thread": "../send"},
+                                 {**REPLY, "in_reply_to": "<m1@example.test>\r\nBcc: x@example.test"}, {**REPLY, "references": "<a> junk"}])
 def test_a_message_that_is_not_one_plain_mail_never_leaves(door, fake, bad):
     assert ask(door, args=bad)["reason"] == "bad_args"
     assert not fake.requests
@@ -123,9 +156,6 @@ ODD = [{"subject": "one\u2028two"}, {"subject": "one\x0btwo"}, {"subject": "one\
 @pytest.mark.parametrize("odd", ODD)
 def test_a_mail_that_cannot_be_written_is_a_bad_argument(door, fake, odd):
     assert ask(door, args={**ARGS, **odd})["reason"] == "bad_args"
-    with g.gmail_client(fake.transport()) as http, pytest.raises(g.Refused, match="bad_args"):
-        g.drafts_create(http, {"access_token": "fake-access", "scope": g.DRAFT_SCOPE}, {**ARGS, **odd}, request_id=R1, grant_id=GRANT,
-                        cap=g.DraftCap())
     assert not fake.requests
 
 
@@ -188,7 +218,7 @@ def test_a_stop_after_the_call_left_is_not_followed_by_a_second_draft(door, fake
     with pytest.raises(Stopped):
         ask(door)
     monkeypatch.undo()
-    door.cap = g.DraftCap()                                  # a broker started again remembers only what it kept
+    door.cap = mail_form.DraftCap()                                  # a broker started again remembers only what it kept
     assert ask(door)["reason"] == mail_form.UNCONFIRMED and len(drafts(fake)) == 1
 
 
@@ -202,20 +232,55 @@ def test_nothing_leaves_when_the_mark_cannot_be_kept(door, fake, monkeypatch):
 
 def test_the_hourly_cap_holds_whatever_the_connection_says(door, fake):
     rid = "77777777-7777-4777-8777-7777777777%02d"
-    got = [ask(door, rid=rid % i) for i in range(g.DRAFTS_PER_HOUR + 1)]
-    assert [a["status"] for a in got[:-1]] == ["ok"] * g.DRAFTS_PER_HOUR and got[-1]["reason"] == "draft_cap"
+    got = [ask(door, rid=rid % i) for i in range(limits.USUAL["drafts_an_hour"] + 1)]
+    assert [a["status"] for a in got[:-1]] == ["ok"] * limits.USUAL["drafts_an_hour"] and got[-1]["reason"] == "draft_cap"
+
+
+def test_a_draft_not_made_gives_back_its_own_place_in_the_hour_and_no_other(monkeypatch):
+    monkeypatch.setattr(limits, "_said", {})
+    limits.hear({"drafts_an_hour": 2})
+    now = [0.0]
+    cap = mail_form.DraftCap(clock=lambda: now[0])
+    cap.take(GRANT, "a")
+    now[0] = 100.0
+    cap.take(GRANT, "b")
+    cap.give_back(GRANT, "b")
+    now[0] = 3650.0                                          # the first is an hour old: two fit only if the second was the one given back
+    cap.take(GRANT, "c")
+    cap.take(GRANT, "d")
+    with pytest.raises(Refused, match="draft_cap"):
+        cap.take(GRANT, "e")
+    with pytest.raises(Refused, match="already_drafted"):
+        cap.take(GRANT, "c")
+
+
+def test_drafts_asked_at_once_never_pass_the_cap():
+    cap, made = mail_form.DraftCap(), []
+
+    def one(i):
+        try:
+            cap.take(GRANT, str(i))
+            made.append(i)
+        except Refused:
+            pass
+    asked = [threading.Thread(target=one, args=(i,)) for i in range(3 * limits.USUAL["drafts_an_hour"])]
+    for t in asked:
+        t.start()
+    for t in asked:
+        t.join()
+    assert len(made) == limits.USUAL["drafts_an_hour"]
 
 
 def test_no_other_way_to_a_call_composes(door, fake):
-    with pytest.raises(g.Refused, match="compose_call"):
+    with pytest.raises(Refused, match="compose_call"):
         declared_call.call(MAIL, "gmail.drafts.create", ARGS, "fake-access", person=PERSON)
-    with pytest.raises(g.Refused, match="compose_call"):
+    with pytest.raises(Refused, match="compose_call"):
         door.run_listed({"request_id": R1, "connection": "mail", "call": "gmail.drafts.create", "args": ARGS, "as": PERSON, "grant": GRANT,
                          "relay": True}, MAIL)
     assert not fake.requests
 
 
 def test_the_contracts_mail_example_fits():
-    golden = Path(__file__).resolve().parents[2] / "brain/shared/contracts/broker.v1/golden"
+    golden = Path(__file__).resolve().parents[2] / "brain/shared/contracts/broker/golden"
     body = json.loads(next(golden.glob("accept-18-*")).read_text())["value"]
     assert cx.fits(body) == ""

@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from vexa_broker.connect import own_key as ok, own_app as oo
-from test_own_keys import ME, YOU, Core, Service, service, world  # noqa: F401 — the own-keys world, reused
+from test_own_keys import ME, TEAM, YOU, Core, Service, service, world  # noqa: F401 — the own-keys world, reused
 
 SECRET = "GOCSPX-made-up-client-secret-0123"
 CLIENT = "123-made-up.apps.googleusercontent.com"
@@ -24,7 +24,7 @@ ACCESS, REFRESH = "ya29.made-up-access", "1//made-up-refresh"
 READ = "https://www.googleapis.com/auth/gmail.readonly"
 P = oo.PROVIDERS["gmail"]
 REDIRECT = "https://brain.example.org/api/auth/callback/own"
-RECORD = {"kind": "OAuthConnection", "provider": "gmail", "why": "So Claude can read your mail."}
+RECORD = {"kind": "Connection", "provider": "gmail", "why": "So Claude can read your mail."}
 
 
 class Google:
@@ -145,7 +145,7 @@ def test_the_callback_refuses(world, g, monkeypatch):
     assert _callback(world, q["state"][0]).json()["reason"] == "consent_state"               # reused after success
     _, q = _started(world, g)
     real = time.time
-    monkeypatch.setattr(oo.time, "time", lambda: real() + oo.STATE_SECONDS + 1)
+    monkeypatch.setattr(oo.time, "time", lambda: real() + oo.connect_seconds() + 1)
     assert _callback(world, q["state"][0]).json()["reason"] == "consent_state"               # expired
     monkeypatch.undo()
     _, q = _started(world, g)
@@ -229,6 +229,15 @@ def test_invalid_grant_asks_for_a_reconnect(world, g):
     assert len([r for r in g.s.seen if r.headers["host"] == "gmail.googleapis.com"]) == n          # nothing was sent
 
 
+def test_another_group_needs_no_way_to_the_service(world, g):
+    rid = _connected(world, g)
+    asked = {"client_id": CLIENT, "client_secret": "", "group": TEAM, "group_name": "Team", "hash": _view(world, rid).json()["hash"]}
+    def press(): return world.http.post("/api/own/%s/connect" % rid, headers={"x-as": ME}, json=asked).json()["status"]
+    assert _view(world, rid).json()["kept"] == {"group": None}
+    assert (press(), _view(world, rid).json()["kept"]) == ("connected", {"group": TEAM})
+    assert press() == "authorize"                            # nothing new: they want to sign in once more
+
+
 def test_disconnect_revokes_and_deletes(world, g):
     rid = _connected(world, g)
     assert world.http.post("/api/own/%s/disconnect" % rid, headers={"x-as": YOU}).status_code == 404
@@ -269,7 +278,7 @@ def test_a_key_record_says_its_kind(world, service):
 def test_the_pin_file_holds(tmp_path):
     good = json.loads(oo.FILE.read_text())
     for bad in ({"token": "http://oauth2.googleapis.com/token"}, {"revoke": "https://oauth2.googleapis.com/revoke?x=1"},
-                {"host": "localhost"}, {"calls": {"messages.delete": {"method": "GET", "path": "/v1/delete", "reads": "x", "args": {}}}},
+                {"host": "localhost"}, {"calls": {"messages.send": {"method": "GET", "path": "/v1/send", "reads": "x", "args": {}}}},
                 {"calls": {"messages.list": {"method": "POST", "path": "/v1/m", "reads": "x", "args": {}}}},
                 {"params": {"redirect_uri": "https://evil.example/"}}):
         d = json.loads(json.dumps(good))
@@ -381,7 +390,7 @@ ZOOM_BASIC = "Basic " + base64.b64encode((ZOOM_CLIENT + ":" + SECRET).encode()).
 
 
 def _zoom_started(world):
-    rid = world.core_.put({"kind": "OAuthConnection", "provider": "zoom", "why": "So Claude can read your meetings."})
+    rid = world.core_.put({"kind": "Connection", "provider": "zoom", "why": "So Claude can read your meetings."})
     got = _connect(world, rid, client=ZOOM_CLIENT)
     assert got.status_code == 200 and got.json()["status"] == "authorize", got.text
     q = parse_qs(urlsplit(got.json()["authorize_url"]).query)
@@ -441,7 +450,7 @@ def test_gmail_keeps_the_body_and_an_unknown_client_auth_is_refused(world, g, tm
 
 def test_calendar_scope_wider_than_the_ceiling_is_refused(world, g):
     g.scope = CAL_READ + " https://www.googleapis.com/auth/calendar.events"
-    rid = world.core_.put({"kind": "OAuthConnection", "provider": "google-calendar", "why": "So Claude can read your calendar."})
+    rid = world.core_.put({"kind": "Connection", "provider": "google-calendar", "why": "So Claude can read your calendar."})
     q = parse_qs(urlsplit(_connect(world, rid).json()["authorize_url"]).query)
     assert q["scope"] == [CAL_READ]
     got = _callback(world, q["state"][0]).json()

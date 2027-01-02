@@ -1,6 +1,6 @@
 """connect/own_key.py · a service a person connects for themself, with that service's own key.
 
-The proposal is a record in the brain (the Connections package's KeyConnection), written by the person's agent. Nothing of it is
+The proposal is a record in the brain (a Connection whose body has `key_in`), written by the person's agent. Nothing of it is
 here before the person's yes. At the yes the core gives this broker `see` on the record; the broker reads it itself, as its own
 identity, refuses it unless it is exactly what the page showed (its hash), tries the key once and, only when that works, keeps
 
@@ -13,20 +13,22 @@ refuses the use too, and destroys nothing. A follower (every 60 s) destroys a ke
 (its owner erased, or it was erased) or carries a `grant` fact `revoked` its owner wrote: so a key outlives its owner's erase by
 at most the follower's next pass after the core answers again, normally within two minutes, and is unusable from the erase on.
 Apart from the pinned Connections (connections/catalog.py): other store names, other routes, its own limits; a pin is neither read nor
-changed here, and a record is never a Connection.
+changed here, and a record is never taken for a Connection that a Package brought.
 
   POST /api/own/{rid}/view      the record's owner (human, through the core's page): {body}: what the page shows and its hash
   POST /api/own/{rid}/connect   the record's owner (human): {key, group, group_name, hash}: the yes, tried once
-  POST /own                     signed by the core for a person's agent: {v:1, own: "call", as, groups, record, call, args, ...}
+  POST /own                     signed by the core for a person's agent: {v:1, own: "call", as, record, call, args, ...}
   POST /api/own/callback        the person who started an OAuth consent: {state, code?, error?} (connect/own_app.py)
   POST /api/own/{rid}/disconnect the record's owner: revoked (an OAuth grant, at its provider) and deleted
 
-An OAuthConnection record (a provider instead of a host and key) is connect/own_app.py's: its app's client id and secret, and its
+A Connection with a `provider` instead of a host and key is connect/own_app.py's: its app's client id and secret, and its
 tokens, kept under the same own-<record id>, its calls the image's own_oauth_providers.v1.json declares.
 
 GET only; the key goes in one header. What reaches the service is checked here and in outside/address.py: https on the one host, every
-address checked at each dial, no redirect, no proxy, a path or value that acts refused (ACTS) as declared and as filled. The key is
+address checked at each dial, no redirect, no proxy, a path that sends (SENDS) refused as declared and as filled. The key is
 in no answer, log line or error: an answer of the service that holds it is refused whole.
+
+One file, longer than most: the page, the trial, each use and the end all work on the one kept copy of a key, and each has to ask the others' question, whether it still stands.
 """
 from __future__ import annotations
 
@@ -46,49 +48,37 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
+from ..door.signed import NAME, UUID
 from ..calls import declared_call as dc, model as inference
 from ..outside import internal_gateway, address as ssrf
-from ..connections.catalog import _ARG, _BADHEADER, _CPATH, _DOTS, _HEADER, _HOST, _NAME, _NOCOOKIE, _NOTIFY, SENDS, fixed_headers_bad
+from ..connections.catalog import ARG, BADHEADER, CPATH, DOTS, HEADER, HOST, NOCOOKIE, NOTIFY, SENDS, fixed_headers_bad
 from ..connections.grants import Failed, Refused
+from ..connections.limits import limit
+from ..door import signed
 from ..obs import log_event
 from ..store import StoreUnavailable
 
 PATH = "/own"
-KIND = "KeyConnection"
-MAX_BODY = 64 * 1024
+KIND = "Connection"
+MAX_BODY = 64 * 1024   # as in shared/contracts/broker/broker.schema.json#own_bytes
 TRIES = 10                    # keys tried on one record in an hour
-MAX_KEPT = 20                 # connections of one person
-MAX_CALLS = 40
-MAX_ANSWER = 256 * 1024
-MAX_VALUE, MAX_URL = 1000, 4096
+MAX_CALLS = 40                          # calls one Connection of a person may name
+MAX_ANSWER = 256 * 1024                 # bytes read of a service. A longer answer is refused and never cut
+MAX_VALUE, MAX_URL = 1000, 4096        # signs of one value somebody gives, and of the whole address made with them
 WAIT, TOTAL = 5.0, 20.0       # one read or dial; the whole call, name lookup included, after which the caller has its answer
-PER_MINUTE, AT_ONCE, AT_ONCE_ALL = 30, 4, 8
 INDEX = "own-index"
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-_HEX = re.compile(r"[0-9a-f]{64}")
+HEX = re.compile(r"[0-9a-f]{64}")
 _KEY = re.compile(r"[\x21-\x7e]{8,4096}")
 _PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.-]{0,63})\}")
 #: a header a key may ride in: its name says key; never one that changes the request itself
 _KEYHEADER = re.compile(r"(?i)authorization|.*(key|token|auth|secret).*")
 _OVERRIDE = re.compile(r"(?i).*(override|forward|proxy).*")
-#: argument names that would let a GET act: method overrides and verbs
+#: argument names that would let a GET act: method overrides, and the verb of a service that takes its method as a value. No other word is looked
+#: at: a GET reads, and «start_date», «run_id» or a list of posts is what people ask for
 NO_ARG = {"_method", "method", "x-http-method-override", "action", "_action", "op", "operation", "verb", "cmd", "command", "do"}
-#: words that act, as a whole word in any case or spelling (delete, DELETE, bulkDelete, delete_all); STRONG ones also at a word's end
-ACT_WORDS = {
-    "send", "post", "create", "update", "upsert", "delete", "remove", "destroy", "insert", "write", "set", "add", "put", "patch",
-    "edit", "revoke", "cancel", "archive", "unarchive", "publish", "unpublish", "invite", "join", "leave", "kick", "ban", "approve",
-    "reject", "pay", "charge", "refund", "transfer", "execute", "exec", "run", "trigger", "start", "stop", "restart", "reset",
-    "rotate", "enable", "disable", "logout", "signout", "unsubscribe", "subscribe", "upload", "rename", "close", "reopen",
-    "schedule", "reschedule", "move", "merge", "submit", "assign", "unassign", "mute", "unmute", "lock", "unlock", "pin", "unpin",
-    "star", "unstar", "follow", "unfollow", "purge", "wipe", "drop", "clear", "restore", "apply", "confirm", "accept", "decline",
-    "mark", "sign", "import", "sync", "deploy", "kill", "terminate", "suspend", "resume", "grant", "share", "unshare", "mutate",
-}
-STRONG = {"delete", "remove", "destroy", "update", "create", "send", "write", "upload", "publish", "cancel", "revoke", "merge",
-          "submit", "transfer", "refund", "charge", "execute", "trigger", "insert", "upsert", "archive", "purge", "rename", "mutate"}
-_TOKEN = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 #: names that only mean this deployment or its network, or nothing public
 _INSIDE = re.compile(r"(^|\.)(local|internal|localhost|svc|cluster|lan|home|corp|intranet|arpa|onion|test|invalid|example)$|(^|\.)xn--")
 _HOST_RULES = {"scopes_header", "scopes_call", "scopes_at", "read_scopes", "make", "refuse_prefix"}
@@ -132,21 +122,9 @@ REFUSE_DOMAINS: tuple = ()
 keys_of(json.loads((Path(__file__).parents[1] / "outside" / "own_keys.json").read_text(encoding="utf-8")))()
 
 
-def _text(v, most: int) -> bool:
+def is_text(v, most: int) -> bool:
     """plain words for the page: one line, printable, no angle brackets"""
     return isinstance(v, str) and bool(v.strip()) and len(v) <= most and v.isprintable() and not set(v) & set("<>")
-
-
-def _acts(text: str) -> bool:
-    """the path, name or value says it changes something: any case, camelCase, any separator, once decoded too"""
-    for s in {text, dc._decoded(text)}:
-        if SENDS.search(s):
-            return True
-        if any(t.lower() in ACT_WORDS for t in _TOKEN.findall(s)):
-            return True
-        if any(len(c) > len(w) and c.endswith(w) for c in re.split(r"[^a-z]+", s.lower()) for w in STRONG):
-            return True
-    return False
 
 
 def _under(host: str, domains) -> bool:
@@ -155,8 +133,8 @@ def _under(host: str, domains) -> bool:
 
 # ---- the record, as its owner's agent wrote it ----------------------------------------------------------------------------
 def spec_of(body) -> Optional[dict]:
-    """a KeyConnection's body -> the spec this broker reads, or None when it is not one. key_in is bearer, token, basic or the name
-    of the service's own key header; args and headers may be left out."""
+    """the body of a Connection opened with a person's own key -> the spec this broker reads, or None when it is not one. key_in is
+    bearer, token, basic or the name of the service's own key header; args and headers may be left out."""
     if not isinstance(body, dict) or body.get("kind") != KIND:
         return None
     need, may = {"service", "host", "why", "key_hint", "key_in", "calls", "check"}, {"headers"}
@@ -181,22 +159,18 @@ def digest(rid: str, spec: dict) -> str:
 
 
 def _host_bad(h, own_hosts) -> bool:
-    return bool(not isinstance(h, str) or len(h) > 253 or not _HOST.fullmatch(h) or _INSIDE.search(h)
+    return bool(not isinstance(h, str) or len(h) > 253 or not HOST.fullmatch(h) or _INSIDE.search(h)
                 or ssrf.literal_address(h) is not None or ssrf.is_blocked_hostname(h) or _under(h, tuple(own_hosts) + REFUSE_DOMAINS))
 
 
 def _header_bad(hd) -> bool:
-    return bool(not isinstance(hd, str) or not _HEADER.fullmatch(hd) or _BADHEADER.fullmatch(hd) or _NOCOOKIE.search(hd)
+    return bool(not isinstance(hd, str) or not HEADER.fullmatch(hd) or BADHEADER.fullmatch(hd) or NOCOOKIE.search(hd)
                 or _OVERRIDE.fullmatch(hd) or not _KEYHEADER.fullmatch(hd))
 
 
-def _versions_bad(vh, hd) -> bool:
-    return fixed_headers_bad(vh, hd)      # the one check a declared service Connection's headers follow too
-
-
 def _fields_bad(key, group, gname, hx) -> bool:
-    return not isinstance(key, str) or not isinstance(hx, str) or not _HEX.fullmatch(hx) or (group is None) != (gname is None) or (
-        group is not None and not (isinstance(group, str) and _UUID.fullmatch(group) and isinstance(gname, str) and len(gname) <= 200))
+    return not isinstance(key, str) or not isinstance(hx, str) or not HEX.fullmatch(hx) or (group is None) != (gname is None) or (
+        group is not None and not (isinstance(group, str) and UUID.fullmatch(group) and isinstance(gname, str) and len(gname) <= 200))
 
 
 def fits(s, own_hosts=(), gateway=None) -> str:
@@ -204,23 +178,23 @@ def fits(s, own_hosts=(), gateway=None) -> str:
     this deployment a host may be (internal_gateway.py), None for none"""
     if not isinstance(s, dict):
         return "this is not a service to connect"
-    if not _text(s["service"], 40):
+    if not is_text(s["service"], 40):
         return "service: its name, at most 40 characters"
     if not (gateway and s["host"] == gateway.host) and _host_bad(s["host"], own_hosts):
         return "host: one public name such as api.example.org: lower case, no https://, no port, no path"
-    if not _text(s["why"], 160) or not _text(s["key_hint"], 240):
+    if not is_text(s["why"], 160) or not is_text(s["key_hint"], 240):
         return "why (at most 160 characters) and key_hint (at most 240) are one plain line each"
     hd = s["header"]
     if hd is not None and _header_bad(hd):
         return "key_in: bearer, token, basic, or the service's own key header, such as X-API-Key"
     vh = s["headers"]
-    if _versions_bad(vh, hd):
+    if fixed_headers_bad(vh, hd):
         return "headers: at most two, each a version, such as {\"cal-api-version\": \"2026-05-01\"}"
     calls = s["calls"]
     if not isinstance(calls, dict) or not 1 <= len(calls) <= MAX_CALLS:
         return "calls: 1 to %d of them" % MAX_CALLS
     for n, c in calls.items():
-        why = _call_fits(n, c)
+        why = call_fits(n, c)
         if why:
             return why
     t = s["try"]
@@ -229,22 +203,22 @@ def fits(s, own_hosts=(), gateway=None) -> str:
     try:
         _url(s, t["call"], t["args"])
     except Refused:
-        return "check: args are that call's own, with a value for each {place}, and none that changes something"
+        return "check: args are that call's own, with a value for each {place}"
     return ""
 
 
 def _path_bad(p: str, bare: str) -> bool:
-    return not _CPATH.fullmatch(bare.replace("@", "x")) or "{" in bare or "}" in bare or bool(_DOTS.search(p)) or "//" in p
+    return not CPATH.fullmatch(bare.replace("@", "x")) or "{" in bare or "}" in bare or bool(DOTS.search(p)) or "//" in p
 
 
 def _arg_list_bad(a) -> bool:
     return not isinstance(a, list) or len(a) > 32 or len(set(a)) != len(a) or not all(
-        isinstance(x, str) and _ARG.fullmatch(x) and not _NOCOOKIE.search(x) and not _NOTIFY.fullmatch(x)
-        and x.lower() not in NO_ARG and not _acts(x) for x in a)
+        isinstance(x, str) and ARG.fullmatch(x) and not NOCOOKIE.search(x) and not NOTIFY.fullmatch(x)
+        and x.lower() not in NO_ARG for x in a)
 
 
-def _call_fits(n, c) -> str:
-    if not isinstance(n, str) or not _NAME.fullmatch(n):
+def call_fits(n, c) -> str:
+    if not isinstance(n, str) or not NAME.fullmatch(n):
         return "a call's name is lower case, such as charts.list"
     if not isinstance(c, dict):
         return "call %s needs path and reads" % n
@@ -257,13 +231,13 @@ def _call_fits(n, c) -> str:
     first = p.split("/")[1] if p.count("/") >= 1 else ""
     if not first or "{" in first:
         return "call %s: its path starts with a fixed part, such as /v1/, never a {place}" % n
-    if _acts(bare) or _acts(n):
-        return "call %s: only reading for now, and this looks like it changes something" % n
+    if SENDS.search(bare) or SENDS.search(dc._decoded(bare)):
+        return "call %s: only reading for now, and this address sends something" % n
     if _arg_list_bad(a):
         return "call %s: args is a list of names, none of them a method or an action" % n
     if set(_PLACE.findall(p)) - set(a):
         return "call %s: each {place} of its path is one of its args" % n
-    if not _text(c["reads"], 80):
+    if not is_text(c["reads"], 80):
         return "call %s: reads is what it reads, such as «your saved charts»" % n
     return ""
 
@@ -277,7 +251,7 @@ def _args_ok(a) -> bool:
 
 
 def _url(spec: dict, name, args):
-    """(the URL, its query) of one call; Refused when an argument moves it off the path that was said yes to, or acts"""
+    """(the URL, its query) of one call; Refused when an argument moves it off the path that was said yes to, or to one that sends"""
     c = spec["calls"].get(name) if isinstance(name, str) else None
     if c is None:
         raise Refused("unknown_call")
@@ -285,12 +259,8 @@ def _url(spec: dict, name, args):
         raise Refused("unknown_argument")
     used: set = set()
     path = dc.fill(c["path"], args, used)
-    if _acts(path):
-        raise Refused("only_reads")
     params = [(k, str(x).lower() if isinstance(x, bool) else x) for k, v in args.items() if k not in used
               for x in (v if isinstance(v, list) else [v])]
-    if any(isinstance(x, str) and x.strip().lower() in ACT_WORDS for _, x in params):   # only a value that is one act word whole:
-        raise Refused("only_reads")                       # words inside a search (q=bulkDelete) go, as a GET's query
     url = dc.sent_url(spec["host"], path)
     if len(str(httpx.URL(url, params=params or None))) > MAX_URL:
         raise Refused("too_long")
@@ -366,7 +336,7 @@ def wrong_host(spec: dict, key: str) -> str:
     return ""
 
 
-def _ended(states, owner: str) -> bool:
+def ended_by(states, owner: str) -> bool:
     return any(isinstance(s, dict) and s.get("by") == owner and isinstance(s.get("body"), dict)
                and s["body"].get("state") == "revoked" for s in states or [])
 
@@ -388,10 +358,11 @@ class OwnKeys:
         rec = self.b.store.get(INDEX)
         return {"c": dict((rec.data if rec else {}).get("c") or {})}
 
-    def _kept(self, rid, person: str, groups) -> dict:
-        rec = self.b.store.get("own-" + rid) if isinstance(rid, str) and _UUID.fullmatch(rid) else None
+    def _kept(self, rid, person: str, shared: bool) -> dict:
+        """What is kept for this Connection, for its owner. shared: also for whoever the core lets use it, once its owner chose a Group for it"""
+        rec = self.b.store.get("own-" + rid) if isinstance(rid, str) and UUID.fullmatch(rid) else None
         d = rec.data if rec else None
-        if d is None or not (d["owner"] == person or (d["group"] and d["group"] in groups)):
+        if d is None or d["owner"] != person and not (shared and d["group"] and self.source.may_use(rid, person)):
             raise Refused("not_found")
         return d
 
@@ -413,9 +384,9 @@ class OwnKeys:
             q = self._hits.setdefault(person, deque())
             while q and now - q[0] >= 60:
                 q.popleft()
-            if len(q) >= PER_MINUTE:
+            if len(q) >= limit("own_calls_a_minute"):
                 raise Failed("too_many", int(60 - (now - q[0])) + 1)
-            if self._busy.get(person, 0) >= AT_ONCE or sum(self._busy.values()) >= AT_ONCE_ALL:
+            if self._busy.get(person, 0) >= limit("own_calls_at_once_person") or sum(self._busy.values()) >= limit("own_calls_at_once"):
                 raise Failed("too_many", 5)
             q.append(now)
             self._busy[person] = self._busy.get(person, 0) + 1
@@ -518,7 +489,7 @@ class OwnKeys:
         elif k.get("scopes_call"):
             try:
                 code, _, a = self._send(spec, dc.sent_url(spec["host"], k["scopes_call"]), None, key, person)
-            except (Refused, Failed):
+            except (Refused, Failed):                   # the same as a service that does not say what the key may do
                 code, a = 0, None
             if code == 200:                             # it answered: no list of scopes is a key without limits
                 got = a.get(k["scopes_at"]) if isinstance(a, dict) else None
@@ -538,30 +509,36 @@ class OwnKeys:
 
     def page(self, rid: str, owner: str, body) -> dict:
         """what the page shows of a record its owner's core read for them; nothing is kept"""
-        b = body.get("body") if isinstance(body, dict) and set(body) == {"body"} else None
-        if isinstance(b, dict) and b.get("kind") == "OAuthConnection" and isinstance(rid, str) and _UUID.fullmatch(rid):
+        b = body.get("body") if isinstance(body, dict) and set(body) in ({"body"}, {"body", "models"}) else None
+        if isinstance(b, dict) and "provider" in b and isinstance(rid, str) and UUID.fullmatch(rid):
             from .own_app import spec_of as oauth_spec  # noqa: PLC0415
             o = oauth_spec(b)
             if o is None:
                 raise Refused("not_found")
             return self.oauth.page(rid, owner, o)
-        spec = spec_of(b) if isinstance(rid, str) and _UUID.fullmatch(rid) else None
+        spec = spec_of(b) if isinstance(rid, str) and UUID.fullmatch(rid) else None
         if spec is None:
             raise Refused("not_found")
         why = fits(spec, self.own_hosts, self.gateway)
         if why:
             return {"status": "no", "why": why}
         result = {"status": "ok", "kind": "key", **view(rid, spec, self._replaces(rid, owner, spec["host"]), self.gateway)}
+        held = self._held(rid, owner, result["hash"])
+        if held:
+            result["kept"] = {"group": held.data["group"]}       # its key need not be given again
         if inference.supported(spec):
-            result["consent"] = inference.CONSENT
+            result["consent"] = inference.consent(body.get("models", []))
             with self._lock:
                 rec = self._personal(rid, owner, result["hash"])
                 if rec:
                     d = rec.data
-                    result["saved"] = {"version": self._revision(rec), "purpose": d.get("purpose"),
-                                       "limits": inference.limits(d["budget"]) if d.get("budget") else {}}
-                    if d.get("budget") and "chat_tools" in inference.PURPOSES.get(d.get("purpose"), ()):
+                    chosen = inference.chosen(d)
+                    result["saved"] = {"version": self._revision(rec), "purpose": d.get("purpose") if chosen else None,
+                                       "limits": inference.limits(d["budget"]) if chosen else {},
+                                       "stands_still": bool(chosen) and inference.stands_still(d)}
+                    if "chat_tools" in inference.uses(d):
                         result["saved"]["consent_revision"] = self._consent_revision(rid, rec)
+                    result["saved"]["for_all"] = inference.for_all(d)
                     last = self._listener_status.get((owner, rid))
                     if last and last[0] == self._revision(rec) and self.clock() - last[1] < 3600:
                         result["saved"]["listener"] = inference.LISTENER_CODES[last[2]]
@@ -573,9 +550,9 @@ class OwnKeys:
         return "%s.%d" % (rec.data.get("generation", "legacy"), rec.version)
 
     def _consent_revision(self, rid, rec):
-        # Public change marker, never authorization. Include the generation across delete/reconnect.
-        version = rid + ":" + self._revision(rec)
-        return 1 + int(hashlib.sha256(version.encode()).hexdigest()[:13], 16)
+        # Which yes to this use it is, never authorization. Another limit or a new key is the same yes; one taken back and given again is not.
+        since = rec.data.get("starts", {}).get("chat_tools", rec.data["at"])
+        return 1 + int(hashlib.sha256(("%s:%d" % (rid, since)).encode()).hexdigest()[:13], 16)
 
     def _check_tool_consent(self, s, d):
         args = s["args"]
@@ -585,8 +562,7 @@ class OwnKeys:
             rec = self._personal(s["record"], s["as"], d["hash"])
             if not rec or rec.data != d:
                 raise Refused("changed")
-            uses = inference.PURPOSES.get(d.get("purpose"), ())
-            if not d.get("budget") or "chat" not in uses or "chat_tools" not in uses:
+            if not {"chat", "chat_tools"} <= set(inference.uses(d)):
                 raise Refused("inference_disabled")
             if args["consent_revision"] != self._consent_revision(s["record"], rec):
                 raise Refused("changed")
@@ -600,60 +576,30 @@ class OwnKeys:
             self._check_tool_consent(s, d)
             yield from events
         except (Refused, StoreUnavailable) as exc:
-            reason = exc.reason if isinstance(exc, Refused) else "unavailable"
-            yield json.dumps({"status": "failed", "reason": reason}).encode() + b"\n"
+            yield json.dumps({"status": "failed", **(exc.said if isinstance(exc, Refused) else {"reason": "unavailable"})}).encode() + b"\n"
         finally:
             events.close()
 
-    def _personal(self, rid, owner, seen):
+    def _held(self, rid, owner, seen):
+        """The key kept for exactly what the page shows, of this owner."""
         rec = self.b.store.get("own-" + rid)
-        if rec:
-            d = rec.data
-            if (d.get("owner") == owner and d.get("group") is None and d.get("key")
-                    and d.get("hash") == seen and digest(rid, d["spec"]) == seen
-                    and inference.supported(d["spec"])):
-                return rec
-        return None
+        d = rec.data if rec else {}
+        good = d.get("owner") == owner and d.get("key") and d.get("hash") == seen and digest(rid, d["spec"]) == seen
+        return rec if good else None
 
-    def _settings(self, rid, owner, body, who):
-        if (not isinstance(rid, str) or not _UUID.fullmatch(rid)
-                or set(body) != {"settings_version", "hash", "purpose", "limits"}
-                or not isinstance(body["settings_version"], str) or who["actor"] != owner):
-            raise Refused("bad_fields")
-        purpose = body["purpose"]
-        if (purpose is not None and (not isinstance(purpose, str) or purpose not in inference.PURPOSES)) or (purpose is None and body["limits"] is not None):
-            raise Refused("bad_budget")
-        budget = inference.limits(body["limits"]) if purpose else None
-        node, states = self.source.fetch(rid, strict=True)
-        spec = spec_of((node or {}).get("body"))
-        if (not node or node.get("by") != owner or _ended(states, owner) or not spec
-                or fits(spec, self.own_hosts, self.gateway) or not inference.supported(spec) or digest(rid, spec) != body["hash"]):
-            raise Refused("changed")
-        with self._lock:
-            rec = self._personal(rid, owner, body["hash"])
-            if not rec or self._revision(rec) != body["settings_version"]:
-                raise Refused("changed")
-            d = dict(rec.data)
-            starts = {}
-            now = int(self.clock())
-            for use in ("web", "live_notes", "chat", "chat_tools"):
-                if use in inference.PURPOSES.get(purpose, ()):
-                    already = d.get("budget") and use in inference.PURPOSES.get(d.get("purpose"), ())
-                    starts[use] = d.get("starts", {}).get(use, d["at"]) if already else now
-            # Older workers consult only at. Rollback must never grant a
-            # newly enabled use to a job created before its consent.
-            d.update(budget=budget, purpose=purpose, starts=starts,
-                     at=max([d["at"], *starts.values()]))
-            self.b.audit(who, rid, "own.settings", "requested")
-            self.b.store.put("own-" + rid, d, cas=rec.version)
-        return {"status": "updated"}
+    def _personal(self, rid, owner, seen):
+        rec = self._held(rid, owner, seen)
+        return rec if rec and rec.data.get("group") is None and inference.supported(rec.data["spec"]) else None
 
     def connect(self, rid: str, owner: str, body, who: dict) -> dict:
-        if isinstance(body, dict) and "settings_version" in body:
-            return self._settings(rid, owner, body, who)
+        """A key is tried and kept. An empty one: the key that is kept stays, and only who may use it, for what and for how much is new.
+        for_all: it pays for everybody here who has none. That only a Keeper of the Brain says so, the core sees to."""
         if isinstance(body, dict) and "client_id" in body:
             return self.oauth.connect(rid, owner, body, who)     # an OAuth app: kept, and the consent link answered
-        budget, purpose = None, None
+        budget, purpose, for_all = None, None, False
+        if isinstance(body, dict) and "for_all" in body:
+            body = dict(body)
+            for_all = body.pop("for_all") is True
         if isinstance(body, dict) and "limits" in body:
             body = dict(body)
             budget = inference.limits(body.pop("limits"))
@@ -665,11 +611,11 @@ class OwnKeys:
         key, group, gname, seen = body["key"], body["group"], body["group_name"], body["hash"]
         if _fields_bad(key, group, gname, body["hash"]):
             raise Refused("bad_fields")
-        if not isinstance(rid, str) or not _UUID.fullmatch(rid) or not self._one_more_try(rid):
+        if not isinstance(rid, str) or not UUID.fullmatch(rid) or not self._one_more_try(rid):
             raise Refused("not_found")
         node, states = self.source.fetch(rid, strict=True)   # as this broker: the record its owner just let it see
         spec = spec_of((node or {}).get("body"))
-        if node is None or node.get("by") != owner or spec is None or _ended(states, owner):
+        if node is None or node.get("by") != owner or spec is None or ended_by(states, owner):
             raise Refused("not_found")
         name = title(spec)
         if digest(rid, spec) != seen:
@@ -677,30 +623,41 @@ class OwnKeys:
         why = fits(spec, self.own_hosts, self.gateway)
         if why:
             return {"status": "no", "title": name, "why": "Claude has to fix this first: " + why}
-        if budget and not inference.supported(spec):
+        if (budget or for_all) and not inference.supported(spec):
             raise Refused("bad_budget")
         if inference.supported(spec) and group is not None:
             raise Refused("personal_only")
         key = key.strip()
-        why, checked = self._try(spec, key, owner)
+        why, checked = self._try(spec, key, owner) if key else ("", False)
         if why:
             return {"status": "no", "title": name, "why": why}
-        return self._keep(rid, owner, spec, key, (group, gname), seen, name, checked, who, budget=budget, purpose=purpose)
+        return self._keep(rid, owner, spec, key, (group, gname), seen, name, checked, who, budget=budget, purpose=purpose, for_all=for_all)
 
     def _keep(self, rid: str, owner: str, spec: dict, key: str, extra: tuple, seen: str, name: str, checked,
-              person: dict, *, budget=None, purpose="live_notes") -> dict:
+              person: dict, *, budget=None, purpose="live_notes", for_all=False) -> dict:
         group, gname = extra
         with self._lock:
+            held = self._held(rid, owner, seen)
+            before = held.data if held else {}
+            key = key or before.get("key")
+            if not key:
+                return {"status": "no", "title": name, "why": "Paste the whole key."}
+            now = int(self.clock())
+            agreed = {"for_all": True, "terms": inference.TERMS} if for_all else {}
+            if budget:                                           # a use that was on goes on from when it began, a new one begins now
+                began = {use: before.get("starts", {}).get(use, before["at"]) for use in inference.chosen(before)}
+                agreed |= {"budget": budget, "purpose": purpose, "terms": inference.TERMS,
+                          "starts": {use: began.get(use, now) for use in inference.PURPOSES[purpose]}}
             ix = self._index()
             old = [r for r, (o, _, h) in ix["c"].items() if r != rid and o == owner and h == spec["host"]]
-            if rid not in ix["c"] and sum(o == owner for o, _, _ in ix["c"].values()) - len(old) >= MAX_KEPT:
+            if rid not in ix["c"] and sum(o == owner for o, _, _ in ix["c"].values()) - len(old) >= limit("connections_most"):
                 return {"status": "no", "title": name,
-                        "why": "You have %d connections, the most there can be. Ask Claude to disconnect one." % MAX_KEPT}
+                        "why": "You have %d connections, the most there can be. Ask Claude to disconnect one." % limit("connections_most")}
             self.b.audit(person, rid, "own.connect", "kept")
             ix["c"][rid] = [owner, group, spec["host"]]          # the index first: a kept key is never left out of it
             self.b.store.put(INDEX, ix)
             self.b.store.put("own-" + rid, {"owner": owner, "spec": spec, "hash": seen, "group": group, "group_name": gname,
-                                            "key": key, "generation": uuid.uuid4().hex, "at": int(self.clock()), **({"budget": budget, "purpose": purpose} if budget else {})})
+                                            "key": key, "generation": uuid.uuid4().hex, "at": now, **agreed})
             self._drop(ix, old)                                  # a new key for the same host takes the old one's place
         return {"status": "connected", "title": name, "checked": checked, "replaced": len(old)}
 
@@ -734,13 +691,20 @@ class OwnKeys:
         return self._too_much(spec, key, headers, owner)
 
     # ---- the agent's read, through the core ----------------------------------------------------------------------------
+    def _for_all(self, rid) -> dict:
+        rec = self.b.store.get("own-" + rid) if UUID.fullmatch(rid) else None
+        if rec is None or not inference.for_all(rec.data):
+            raise Refused("not_found")
+        return rec.data
+
     def call(self, s: dict) -> dict:
-        d = self._kept(s["record"], s["as"], s["groups"])
+        for_all = s["own"] == "inference" and (s["call"] == "spent" or "for_all" in s)
+        d = self._for_all(s["record"]) if for_all else self._kept(s["record"], s["as"], shared=s["own"] == "call")
         try:
             node, states = self.source.fetch(s["record"], strict=True)   # the record now, as this broker sees it
         except Failed:
             raise Failed("core_unavailable", 30) from None
-        if node is None or node.get("by") != d["owner"] or _ended(states, d["owner"]):
+        if node is None or node.get("by") != d["owner"] or ended_by(states, d["owner"]):
             raise Refused("not_found")
         if s.get("own") == "inference" and d.get("kind") == "oauth":
             raise Refused("inference_disabled")
@@ -752,6 +716,10 @@ class OwnKeys:
         if spec_of(node.get("body")) is None or digest(s["record"], spec_of(node["body"])) != d["hash"]:  # type: ignore[arg-type]  # spec checked just before
             raise Refused("changed")
         if s.get("own") == "inference":
+            if s["call"] == "spent":
+                return {"status": "ok", "answer": {"provider": title(d["spec"]), **inference.spent_for_all(self.b.store, self.clock())}}
+            if for_all:
+                return inference.run(self, s, d, _holds)
             if s["call"] == "chat_tools":
                 self._check_tool_consent(s, d)
                 events = inference.run(self, s, d, _holds)
@@ -785,7 +753,7 @@ class OwnKeys:
 
     def disconnect(self, rid, owner: str, who: dict) -> dict:
         """the owner's disconnect: an OAuth grant revoked at its provider (best effort), then the secret, tokens or key deleted"""
-        rec = self.b.store.get("own-" + rid) if isinstance(rid, str) and _UUID.fullmatch(rid) else None
+        rec = self.b.store.get("own-" + rid) if isinstance(rid, str) and UUID.fullmatch(rid) else None
         if rec is None or rec.data.get("owner") != owner:
             raise Refused("not_found")
         self.b.audit(who, rid, "own.disconnect", "requested")
@@ -803,13 +771,16 @@ class OwnKeys:
                 node, states = self.source.fetch(rid, strict=True)   # "gone" only on the core's own not-found
             except Failed:
                 continue
-            if node is None or node.get("by") != owner or _ended(states, owner):
-                with self._lock:
-                    self._drop(self._index(), [rid])
+            if node is None or node.get("by") != owner or ended_by(states, owner):
+                try:
+                    with self._lock:
+                        self._drop(self._index(), [rid])
+                except Exception as e:  # noqa: BLE001 — one that cannot be read or deleted now is tried in the next pass; said by kind only
+                    log_event("own_end_fault", level="warning", fields={"kind": type(e).__name__})
+                    continue
                 self.b.audit({"actor": owner, "session": "follower", "role": "broker"}, rid, "own.end",
                              "gone" if node is None else "revoked")
                 n += 1
-        self.oauth.renew_quiet()
         return n
 
     def start(self, every: int = 60) -> threading.Thread:
@@ -822,6 +793,7 @@ class OwnKeys:
                 time.sleep(every)
         t = threading.Thread(target=loop, name="own-key-follower", daemon=True)
         t.start()
+        self.oauth.start()
         return t
 
 
@@ -830,37 +802,37 @@ def _words() -> dict:
     return WORDS
 
 
-COMMON = {"v", "own", "as", "groups", "sent_at", "nonce", "record", "call", "args"}
+COMMON = {"v", "own", "as", "sent_at", "nonce", "record", "call", "args"}
 
 
 def shape(s) -> bool:
-    if not isinstance(s, dict) or s.get("v") != 1 or s.get("own") not in ("call", "inference") or set(s) != COMMON:
+    if not isinstance(s, dict) or s.get("v") != 1 or s.get("own") not in ("call", "inference") or set(s) - {"for_all"} != COMMON:
         return False
-    if s["own"] == "inference" and (s["call"] not in ("messages", "web_search", "chat", "chat_tools") or s["groups"]):
+    if s["own"] == "inference" and (s["call"] not in ("messages", "web_search", "chat", "chat_tools", "spent")
+                                    or s["call"] == "spent" and s["args"] != {}):
         return False
-    g = s["groups"]
-    return isinstance(s["as"], str) and bool(_UUID.fullmatch(s["as"])) and isinstance(g, list) and len(g) <= 500 \
-        and all(isinstance(x, str) and _UUID.fullmatch(x) for x in g) and isinstance(s["nonce"], str) and len(s["nonce"]) <= 64 \
+    if "for_all" in s and (s["own"] != "inference" or s["call"] == "spent" or type(s["for_all"]) is not int
+                           or not 1 <= s["for_all"] <= inference.MOST_A_MONTH):
+        return False
+    return isinstance(s["as"], str) and bool(UUID.fullmatch(s["as"])) and isinstance(s["nonce"], str) and len(s["nonce"]) <= 64 \
         and isinstance(s["record"], str) and isinstance(s["call"], str)
 
 
 def _answered(fn, words=None):
     """words: the fixed sentence of each reason, answered beside it as `why` (the OAuth page's routes)"""
-    def said(body, status=200):
-        return JSONResponse(body, status, headers={"Cache-Control": "no-store"})
     try:
         result = fn()
         if isinstance(result, GeneratorType):
             return StreamingResponse(result, media_type="application/x-ndjson",
-                                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
-        return said(result)
+                                     headers={**signed.NO_STORE, "X-Accel-Buffering": "no"})
+        return signed.said(result)
     except Refused as e:
         extra = {"why": words[e.reason]} if words and e.reason in words else {}
-        return said({"status": "refused", "reason": e.reason, **extra}, 404 if e.reason == "not_found" else 409)
+        return signed.said({"status": "refused", **e.said, **extra}, 404 if e.reason == "not_found" else 409)
     except Failed as e:
-        return said({"status": "failed", "reason": e.reason, "retry_after": e.retry_after}, 503)
+        return signed.said({"status": "failed", "reason": e.reason, "retry_after": e.retry_after}, 503)
     except StoreUnavailable:
-        return said({"status": "failed", "reason": "store_unavailable", "retry_after": 30}, 503)
+        return signed.failed("store_unavailable", 30)
 
 
 def build(broker, door=None, *, own: Optional[OwnKeys] = None) -> APIRouter:
@@ -871,9 +843,6 @@ def build(broker, door=None, *, own: Optional[OwnKeys] = None) -> APIRouter:
         host = httpx.URL(broker.settings.product_redirect).host      # this deployment's own public name is no service
         own = OwnKeys(broker, source, own_hosts=(host,) if host else ())
     router.own = own
-
-    def no(status, detail):
-        return JSONResponse({"detail": detail}, status, headers={"Cache-Control": "no-store"})
 
     async def read(request: Request):
         raw = bytearray()
@@ -890,7 +859,7 @@ def build(broker, door=None, *, own: Optional[OwnKeys] = None) -> APIRouter:
     async def own_view(rid: str, request: Request):
         who = broker.identity(request, {"human"})
         if own is None:
-            return no(503, "Not configured")
+            return signed.said({"detail": "Not configured"}, 503)
         body = await read(request)
         return await run_in_threadpool(_answered, lambda: own.page(rid, who["actor"], body), _words())
 
@@ -898,7 +867,7 @@ def build(broker, door=None, *, own: Optional[OwnKeys] = None) -> APIRouter:
     async def own_connect(rid: str, request: Request):
         who = broker.identity(request, {"human"})
         if own is None:
-            return no(503, "Not configured")
+            return signed.said({"detail": "Not configured"}, 503)
         body = await read(request)
         return await run_in_threadpool(_answered, lambda: own.connect(rid, who["actor"], body, who), _words())
 
@@ -906,7 +875,7 @@ def build(broker, door=None, *, own: Optional[OwnKeys] = None) -> APIRouter:
     async def own_callback(request: Request):
         who = broker.identity(request, {"human"})
         if own is None:
-            return no(503, "Not configured")
+            return signed.said({"detail": "Not configured"}, 503)
         body = await read(request)
         return await run_in_threadpool(_answered, lambda: own.oauth.callback(body, who), _words())
 
@@ -914,27 +883,20 @@ def build(broker, door=None, *, own: Optional[OwnKeys] = None) -> APIRouter:
     async def own_disconnect(rid: str, request: Request):
         who = broker.identity(request, {"human"})
         if own is None:
-            return no(503, "Not configured")
+            return signed.said({"detail": "Not configured"}, 503)
         return await run_in_threadpool(_answered, lambda: own.disconnect(rid, who["actor"], who), _words())
 
-    @router.post(PATH)
-    async def own_call(request: Request):
-        if door is None or own is None:
-            return no(503, "No request door configured")
-        raw = bytearray()
-        async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > MAX_BODY:
-                return no(413, "Body too large")
+    def handle(raw: bytes, header: str, pq: str):
         try:
-            s = door.verify(bytes(raw), request.headers.get("brain-signature", ""), request.headers.get("brain-signature-pq", ""))
+            s = door.verify(raw, header, pq)
         except PermissionError:
             log_event("own_refused", level="warning", fields={"kind": "signature"})
-            return no(401, "Signature refused")
+            return signed.said({"detail": "Signature refused"}, 401)
         if not shape(s):
-            return no(400, "Not an own call")
-        out = await run_in_threadpool(_answered, lambda: own.call(s))
+            return signed.said({"detail": "Not an own call"}, 400)
+        out = _answered(lambda: own.call(s))
         log_event("own_answered", fields={"verb": s["own"], "code": out.status_code})
         return out
 
+    router.include_router(signed.shut(PATH, "No request door configured") if door is None or own is None else signed.door(PATH, MAX_BODY, handle))
     return router

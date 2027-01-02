@@ -5,10 +5,10 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1] / "vexa_broker"
 #: from the inside out: a folder imports only from those before it
 ORDER = ["door", "store", "outside", "connections", "hooks", "calls", "held", "connect", "e2e", "bots", "own_caller"]
-#: The Gmail and Google Calendar code. The calls that are not declared in a Connection's record are here, so `calls`
-#: and `connect` reach into it and it makes its own calls through `calls`; it goes when both are declared Connections.
+#: What signs in at Google, consents and renews a key, and reads the changes of a Google calendar. `calls` and `connect` reach into
+#: it, and it makes its own calls through `calls`.
 BUILT_IN = "google"
-MAY_REACH_BUILT_IN = {"calls/request.py", "connect/accounts.py", "connect/grant.py", "connect/own_app.py", "connect/sign_in.py",
+MAY_REACH_BUILT_IN = {"calls/request.py", "connect/accounts.py", "connect/own_app.py", "connect/sign_in.py",
                          "own_caller/__init__.py", "own_caller/calendar_events.py", "own_caller/providers.py"}
 
 
@@ -33,7 +33,7 @@ def test_no_folder_reaches_outward():
     assert wrong == []
 
 
-def test_the_built_in_mail_and_calendar_are_reached_from_the_listed_files_only():
+def test_what_is_built_in_for_google_is_reached_from_the_listed_files_only():
     assert {file for file, to in reaches() if to == BUILT_IN} == MAY_REACH_BUILT_IN
     assert {to for file, to in reaches() if file.startswith(BUILT_IN)} <= {"door", "store", "outside", "connections", "calls"}
 

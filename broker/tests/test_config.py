@@ -31,8 +31,8 @@ def env_for(tmp_path, **over):
 
 
 def test_every_key_settings_reads_is_declared():
-    read = set(re.findall(r'"(VEXA_(?:(?:CONNECTIONS|GATEWAY_IDENTITY|OAUTH)_[A-Z_<>]+|PQ_MODE)|INFERENCE_QUOTAS)"',
-                          "".join((SRC / f).read_text() for f in ("settings.py", "main.py", "connections/catalog.py", "calls/model.py"))))
+    read = set(re.findall(r'"(VEXA_(?:(?:CONNECTIONS|GATEWAY_IDENTITY|OAUTH)_[A-Z_<>]+|PQ_MODE))"',
+                          "".join((SRC / f).read_text() for f in ("settings.py", "main.py", "connections/catalog.py"))))
     # one pair per OAuth client: described by the key that lists the clients
     read -= set(settings_module.CLIENT_ENV)
     assert read and read <= DECLARED

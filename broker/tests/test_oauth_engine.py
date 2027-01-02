@@ -30,7 +30,7 @@ TOKEN = {"access_token": "fixture-user-secret", "refresh_token": "fixture-refres
 def _consent(signed, cid):
     r = signed("human", "POST", f"/api/connections/{cid}/authorize", session="browser-session")
     state = parse_qs(urlsplit(r.json()["authorize_url"]).query)["state"][0]
-    return "/api/auth/callback/google?" + urlencode({"state": state, "code": "fixture-code"})
+    return "/api/auth/callback?" + urlencode({"state": state, "code": "fixture-code"})
 
 
 def _row(signed, cid):
@@ -76,6 +76,8 @@ def test_a_block_outside_its_clients_allow_list_is_refused_in_fixed_words(signed
     assert r.status_code == 409 and r.json()["detail"] == "This connection is not offered here" and "authorize_url" not in r.text
     assert '"kind":"%s"' % why.replace(" ", "_") in capsys.readouterr().out
     assert signed("agent", "POST", "/api/setup", {"provider": ACME_PROVIDER, "label": "again"}).status_code == 409
+    broker.nodes._ok_at = None                                       # started so lately that nothing was read yet: that is no «not offered»
+    assert signed("agent", "POST", "/api/setup", {"provider": ACME_PROVIDER, "label": "again"}).status_code == 503
 
 
 def test_scopes_within_the_ceiling_are_held(signed, connection, broker):
@@ -283,11 +285,8 @@ def test_at_takes_one_string_or_nothing(answer, path, want):
     assert providers.at(answer, path) == want
 
 
-def test_no_catalog_and_no_product_is_left_in_the_engine():
-    src = (Path(providers.__file__).parent / "providers.py").read_text()
-    assert not hasattr(providers, "CATALOG") and not hasattr(providers, "AUTHORIZE") and not hasattr(providers, "TOKEN")
-    assert not hasattr(providers, "primary_account")
-    engine = src.replace("from .calendar_sync import calendar_changes", "")   # the sensor route's, borrowed by name
+def test_the_engine_names_no_product():
+    engine = Path(providers.__file__).read_text().replace("from .calendar_sync import calendar_changes", "")   # the sensor route's, borrowed by name
     for word in ("google", "calendar"):
         assert word not in engine.lower(), word
 

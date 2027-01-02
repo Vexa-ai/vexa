@@ -1,6 +1,6 @@
 """Hook facts (broker.v1 "Events in"): each verified event of a declared hook becomes one fact in the brain.
 
-`routes_hooks.accept` keeps a verified event in `hook_events` as before. When its hook is declared in
+`receive.accept` keeps a verified event in `hook_events` as before. When its hook is declared in
 `VEXA_BROKER_HOOK_FACTS`, the same transaction queues it in `hook_facts`, and this module's one thread
 writes it to the brain core as the broker's own identity (the token the request door already uses,
 `VEXA_BROKER_CORE_TOKEN_FILE`, at `VEXA_BROKER_CORE_URL`):
@@ -16,6 +16,8 @@ writes it to the brain core as the broker's own identity (the token the request 
   until then its event is exempt from `hook_events` pruning. A failed write is retried with a doubling
   wait (5 s up to 10 min); after `MAX_ATTEMPTS` the row is `stuck`: still kept and still exempt, logged as
   a fault, and retried again when the broker restarts (after the operator fixed what refused it).
+* What the core can never take is asked once. A 400 says that the event is not in a form it takes: it leaves the queue with a fault in the
+  log, stays in `hook_events` as long as any other, and those behind it go on.
 * Only what the reader needs. A hook's fact has only the dotted paths its Connection declares (the `hook` block's `keep`, read
   from the brain with the Connection, connections/catalog.py); every other field, the headers and the signing secret never leave the broker. The image pins the sha256
   of that block (connection_pins.v1.json `hook`, catalog.digest); a block whose digest differs, or a Connection with no pin, writes
@@ -25,16 +27,17 @@ writes it to the brain core as the broker's own identity (the token the request 
   is too old), no hook fact is written: each event stays kept in `hook_events` and queued here, and is written once the declaration
   is read again. Such a wait is paused, not tried, so it does not count toward giving up.
 
-A hook made for a Connection (routes_hooks.make_hook with `connection`, connection_hooks.py) is marked at creation (`hooks.connection`), so
+A hook made for a Connection (receive.make_hook with `connection`, connection_hooks.py) is marked at creation (`hooks.connection`), so
 its events go on that Connection's node (the node the broker read it from, connections.node_of). A hook made otherwise is routed to a
 Connection by the deployment, never with its fields:
 
     VEXA_BROKER_HOOK_FACTS = {"hk_<32 hex>": {"connection": "<name>", "node": "<uuid>"}}
 
 `connection` names the Connection that declares the hook (its keep); `node` is where the facts go. A `keep` here stops the boot:
-the field list is written once, on the Connection in the brain. Set, it needs the Connections Collection
-(VEXA_CONNECTIONS_COLLECTION) and the core's address and identity below, or the boot is refused; with no request door, the broker reads
-the Connections for the hook facts alone (`own_connections`). Unset, and no Connection hooks: no hook writes to the brain (events are only kept).
+the field list is written once, on the Connection in the brain. Set, it needs the core's address and identity below, or the boot is
+refused; with no request door, the broker reads the Connections for the hook facts alone (`own_connections`). Unset, and no Connection hooks: no hook writes to the brain (events are only kept).
+
+One file, longer than most: what may go into a Fact, how it is sent and when it is tried again is one row of `hook_facts` from its making to its end.
 """
 from __future__ import annotations
 
@@ -45,19 +48,18 @@ import time
 from contextlib import closing
 from typing import Any, Callable, Optional
 
-import httpx
-
+from ..door.signed import NAME as _NAME, UUID as _UUID
 from ..connections import catalog as cx
+from ..connections.core import Core, Failed
 from ..obs import log_event
 
 ENV = "VEXA_BROKER_HOOK_FACTS"
 CORE_URL, CORE_TOKEN = "VEXA_BROKER_CORE_URL", "VEXA_BROKER_CORE_TOKEN_FILE"
 _HOOK = re.compile(r"hk_[0-9a-f]{32}")
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 _PATH = re.compile(r"[A-Za-z0-9_]{1,64}(\.[A-Za-z0-9_]{1,64}){0,15}")
-MAX_KEEP = 64
-BATCH = 50
+MAX_KEEP = 64                           # fields of an event that go to the Brain
+BATCH = 50                              # events in one round. While a round is full the next begins at once
+#: seconds: after the first try that failed, twice as long each time, and never longer than the second. After so many tries it is `stuck`: kept, and tried again only at the next start
 FIRST_WAIT, MAX_WAIT, MAX_ATTEMPTS = 5.0, 600.0, 12
 #: how long an event waits when its hook's declaration cannot be used now (brain unread, not pinned, changed); not counted as a try
 PAUSE_WAIT = 60.0
@@ -97,7 +99,7 @@ def parse(text: str) -> dict:
         if not isinstance(hid, str) or not _HOOK.fullmatch(hid):
             raise ValueError(f"{ENV}: a key is not a hook id (hk_ + 32 hex)")
         if isinstance(spec, dict) and "keep" in spec:
-            raise ValueError(f"{ENV}: {hid}: keep is no longer the deployment's: the hook's fields are its Connection's hook.keep, "
+            raise ValueError(f"{ENV}: {hid}: keep is not the deployment's: the hook's fields are its Connection's hook.keep, "
                              "declared in the brain; remove keep")
         if not isinstance(spec, dict) or set(spec) != {"connection", "node"}:
             raise ValueError(f"{ENV}: {hid} needs exactly connection and node")
@@ -141,32 +143,24 @@ def project(event: dict, keep: list) -> dict:
     return out
 
 
-class CoreFacts:
-    """POST /v1/fact as the broker's identity. No redirect, no proxy; the token is read per use, never logged."""
-
-    def __init__(self, base: str, token_file: str, transport: Optional[httpx.BaseTransport] = None):
-        self.base, self.token_file, self._transport = base.rstrip("/"), token_file, transport
+class CoreFacts(Core):
+    """Writes the Fact of an event on a Node as the Broker itself."""
 
     def write(self, node: str, body: dict, source: str) -> str:
-        """'written' or 'already' (the core holds this event's fact); Retry otherwise."""
+        """'written' or 'already' (the core holds this event's fact), 'refused' (400, 413: it never takes one of this form or size); Retry otherwise."""
         try:
-            token = open(self.token_file, encoding="ascii").read().strip()
-        except OSError:
-            raise Retry("core_token_unreadable") from None
-        with httpx.Client(transport=self._transport or httpx.HTTPTransport(), timeout=10, follow_redirects=False,
-                          trust_env=False) as http:
-            try:
-                r = http.post(self.base + "/v1/fact", json={"node": node, "body": body, "source": source},
-                              headers={"Authorization": "Bearer " + token})
-            except httpx.HTTPError:
-                raise Retry("core_unavailable") from None
+            r = self.ask("POST", "/v1/fact", json={"node": node, "body": body, "source": source})
+        except Failed as e:
+            raise Retry(e.reason) from None
         if r.status_code in (200, 201):
             return "written"
+        if r.status_code in (400, 413):
+            return "refused"
         if r.status_code == 409:
             try:
                 if "already exists" in str(r.json().get("error", "")):
                     return "already"
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError):         # a 409 without a word is tried again
                 pass
         raise Retry("core_%d" % r.status_code)
 
@@ -178,18 +172,6 @@ class HookFacts:
         self._run = threading.Lock()
         self.connections: Any = None     # connections.Connections: where a Connection's node and hook block are read (main.py sets it)
         self._faulted: dict = {}    # (hook, kind) -> when its declaration fault was last logged
-        self.collection = ""        # VEXA_CONNECTIONS_COLLECTION (from_env): where own_connections reads them
-
-    def _marked(self, c, hook_id: str) -> str:
-        """the Connection a hook was made for ('' for none), read in the caller's transaction"""
-        row = c.execute("SELECT connection FROM hooks WHERE id=? AND revoked=0", (hook_id,)).fetchone()
-        return (row[0] if row else "") or ""
-
-    def declared(self, hook_id: str) -> bool:
-        if hook_id in self.routes:
-            return True
-        row = self.b.sql("SELECT connection FROM hooks WHERE id=? AND revoked=0", (hook_id,), one=True)
-        return bool(row and row["connection"])
 
     def route_of(self, hook_id: str) -> Optional[dict]:
         """{connection, node (None: the node that Connection was read from)}, or None: not for the brain"""
@@ -218,8 +200,7 @@ class HookFacts:
         want = cx.hook_pin(name)
         if want is None:
             raise Paused("hook_not_pinned")
-        from ..connections.catalog import digest  # noqa: PLC0415
-        if digest(block) != want:
+        if cx.digest(block) != want:
             raise Paused("hook_changed")
         try:
             keep = keep_of(block)
@@ -254,8 +235,8 @@ class HookFacts:
         return PAUSED
 
     def queue(self, c, hook_id: str, event_id: str) -> None:
-        """Inside the caller's transaction (routes_hooks.keep), beside the event's own row."""
-        if hook_id in self.routes or self._marked(c, hook_id):
+        """Inside the caller's transaction (receive.keep), beside the event's own row."""
+        if hook_id in self.routes or c.execute("SELECT 1 FROM hooks WHERE id=? AND revoked=0 AND connection<>''", (hook_id,)).fetchone():
             c.execute("INSERT OR IGNORE INTO hook_facts(hook, event_id, state, attempts, next_try, queued)"
                       " VALUES (?,?,'pending',0,0,?)", (hook_id, event_id, self.now()))
 
@@ -298,6 +279,11 @@ class HookFacts:
                 except Retry as e:
                     self._failed(row, e.kind)
                     break
+                if outcome == "refused":                 # asked again it would be refused again, before and after every restart
+                    self.b.fault("core", "hook_fact_refused", connection=spec["connection"])
+                made = getattr(self.b, "connection_hooks", None)
+                if made is not None and outcome != "refused":                     # while the row is still there: a broker that stops here asks again
+                    made.told(row["hook"], row["event_id"], event)
                 self.b.sql("DELETE FROM hook_facts WHERE hook=? AND event_id=?", (row["hook"], row["event_id"]))
                 log_event("hook_fact", fields={"connection": spec["connection"], "outcome": outcome})
                 done += 1
@@ -319,8 +305,8 @@ class HookFacts:
     def own_connections(self) -> None:
         """with no request door (main.py set none), the Connections are read for the hooks' fields alone, from the same core and
         identity file as the facts; Connections.current reads them again whenever they are not current, so no follower is needed"""
-        if self.connections is None and self.collection:
-            self.connections = cx.Connections(self.writer.base, self.writer.token_file, self.collection)
+        if self.connections is None:
+            self.connections = cx.Connections(self.writer.base, self.writer.token_file)
 
     def start(self, every: float = FIRST_WAIT) -> threading.Thread:
         self.unstick()
@@ -344,16 +330,11 @@ class HookFacts:
 def from_env(broker, env) -> Optional[HookFacts]:
     text = (env.get(ENV) or "").strip()
     url, token = (env.get(CORE_URL) or "").strip(), (env.get(CORE_TOKEN) or "").strip()
-    runtime = bool(url and token and (env.get("VEXA_CONNECTIONS_COLLECTION") or "").strip())   # Connections: their hooks write facts too
-    if not text and not runtime:
+    if not text and not (url and token):          # with a core, the hooks of Connections write facts too
         return None
     routes = parse(text) if text else {}
     if not (url and token):
         raise ValueError(f"{ENV} needs {CORE_URL} and {CORE_TOKEN} (the broker's own identity at the core)")
-    if not (env.get("VEXA_CONNECTIONS_COLLECTION") or "").strip():
-        raise ValueError(f"{ENV} needs VEXA_CONNECTIONS_COLLECTION: each hook's fields are its Connection's, read from the brain")
     if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?", url):
         raise ValueError(f"{CORE_URL}: scheme://host[:port], nothing after it")
-    facts = HookFacts(broker, routes, CoreFacts(url, token))
-    facts.collection = (env.get("VEXA_CONNECTIONS_COLLECTION") or "").strip()
-    return facts
+    return HookFacts(broker, routes, CoreFacts(url, token))

@@ -3,8 +3,8 @@ list, set up, consent (authorize and the callback), disconnect and delete. A gra
 running node's `credential.provider`, made as its `credential.oauth2` says.
 
 None of these routes sends anything or hands out a credential. The routes that read an account, make a draft
-or an event, or call a custom service are those of `own_caller/`, in the deployment `own` alone; the
-brain's Gmail is the per-Grant broker.v1 `/request` of `calls/request.py` and `brain_gmail.py`.
+or an event, or call a custom service are those of `own_caller/`, in the deployment `own` alone; a brain
+reads and drafts mail by the calls of a Connection (`calls/request.py`).
 `broker-routes.v1.json` lists every mounted route with its owner.
 
 No route returns a stored credential. Errors are fixed sentences and never echo input.
@@ -23,8 +23,10 @@ from fastapi.responses import JSONResponse
 
 from ..google import providers
 from ..broker import Broker
+from ..connections import own_address
 from ..outside.faults import UpstreamFault
 from ..connections.grants import Failed, Refused
+from ..hooks.receive import end_all_hooks
 from ..models import AuthorizeBody, SetupBody
 from . import consent
 
@@ -70,8 +72,8 @@ def build(b: Broker) -> APIRouter:
                 continue
             account = account_address(who, row["id"], conn, o, value)
             if account:
-                with b.lock:
-                    b.sql("UPDATE connections SET account=? WHERE id=? AND account=''", (account, row["id"]))
+                with b.lock:                                 # one that ended while it was asked stays without its address
+                    b.sql("UPDATE connections SET account=? WHERE id=? AND account='' AND status='ready'", (account, row["id"]))
 
     @router.get("/api/connections")
     def connection_list(request: Request):
@@ -91,9 +93,11 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/setup")
     def setup(request: Request, body: SetupBody):
         who = b.identity(request, {"agent", "human"})
+        if b.nodes is not None and not b.nodes.current():
+            # nothing was read from the brain yet: that a provider is not offered is not known
+            raise HTTPException(503, "What can be connected here could not be read. Try again in a minute")
         if not b.offers(body.provider):
-            # only a running node's grants: the brain's Gmail access is the per-Grant consent of brain_gmail.py
-            # (exact scope), never a readonly+compose provider; custom services were deleted
+            # only what a running Connection names in its `credential`
             b.audit(who, "", "setup.request", "refused")
             raise HTTPException(409, "This provider is not offered here")
         return consent.set_up(b, who, body.provider, body.label)
@@ -106,36 +110,40 @@ def build(b: Broker) -> APIRouter:
         row = b.connection(who, cid)
         grant = body.grant if body is not None else ""
         if grant:
-            # the extra Google permissions (drafts, calendar changes) served only deleted routes
             raise HTTPException(409, "This permission is not offered here")
         try:
             _, o, client = b.oauth(row["provider"])
         except providers.ProviderError as e:
             raise HTTPException(409, str(e)) from None
-        return consent.begin(b, who, cid, lambda state, challenge: providers.authorize(o, client, b.redirect(), state, challenge))
+        where = body.where.strip().lower() if body is not None else ""
+        try:
+            at = own_address.sign_in_at(o, where)
+        except ValueError:
+            raise HTTPException(400, "This is not an address where people sign in to this service") from None
+        return consent.begin(b, who, cid, lambda state, challenge: providers.authorize(at, client, b.redirect(), state, challenge), where)
 
     @router.get(consent.CALLBACK)
     def oauth_callback(request: Request, state: str = "", code: str = "", error: str = ""):
         who = b.identity(request, {"human"})
-        # a brain Gmail Grant's consent (gmail_connect.py, brain profile only): its own one-use state,
+        # the sign-in of a Grant (sign_in.py, a brain's broker alone): its own one-use state,
         # its own checked exchange; never this function's providers.tokens path
-        gmail = getattr(b, "gmail_connect", None)
-        if gmail is not None and gmail.owns(state):
-            from ..google import brain_gmail
+        sign_in = getattr(b, "sign_in", None)
+        if sign_in is not None and sign_in.owns(state):
             try:
-                return gmail.complete(who, state, code, error)
-            except brain_gmail.Refused as exc:
-                b.fault("oauth", "gmail_" + exc.reason)
-                # `reason` is a fixed word (brain_gmail.Refused), never input
-                return JSONResponse({"detail": "The mailbox was not connected", "reason": exc.reason},
+                return sign_in.complete(who, state, code, error)
+            except Refused as exc:
+                b.fault("oauth", "sign_in_" + exc.reason)
+                # `reason` is a fixed word (grants.Refused), never input
+                return JSONResponse({"detail": "The service was not connected", "reason": exc.reason},
                                     403 if exc.reason == "consent_state" else 409)
-            except brain_gmail.Failed:
-                return JSONResponse({"detail": "The mailbox was not connected; start the connect again",
+            except Failed:
+                return JSONResponse({"detail": "The service was not connected; start the connect again",
                                      "reason": "try_again"}, 503)
         node: dict = {}
 
-        def exchange(row, verifier, grant):
+        def exchange(row, verifier, where):
             conn, o, client = b.oauth(row["provider"])
+            o = own_address.sign_in_at(o, where)          # where the state says that this person was sent
             node.update(provider=row["provider"], conn=conn, o=o)
             return providers.tokens(o, client, ceiling=b.ceiling(conn), unechoed=b.unechoed(conn), code=code, verifier=verifier,
                                     redirect=b.redirect())
@@ -149,30 +157,20 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/disconnect")
     def disconnect(cid: str, request: Request):
         who = b.identity(request, {"human"})
-        with b.connection_lock(cid), b.lock:
-            b.connection(who, cid)
-            b.audit(who, cid, "connection.disconnect", "requested")
-            # Every stored version of the account's credential is destroyed first; a store that
-            # does not answer leaves the connection as it was (503), to be retried. An OAuth
-            # application stays, so the person can reconnect. No provider-side revoke is implied.
-            b.remove(cid)
-            b.sql("UPDATE connections SET status=?,version=0 WHERE id=?", ("disconnected", cid))
-            b.sql("DELETE FROM oauth_states WHERE connection=?", (cid,))
-            b.audit(who, cid, "connection.disconnect", "disabled_and_credential_removed")
-            provider = b.sql("SELECT provider FROM connections WHERE id=?", (cid,), one=True)["provider"]
-        _account(b, who, provider, cid, "disconnected")
+        _account(b, who, b.end_account(who, cid), cid, "disconnected")
         return {"connection_id": cid, "status": "disconnected"}
 
     @router.post("/api/connections/{cid}/delete")
     def delete_connection(cid: str, request: Request):
         who = b.identity(request, {"human"})
+        b.end_there(who, cid)
         with b.connection_lock(cid), b.lock:
             b.connection(who, cid)
             b.audit(who, cid, "connection.delete", "requested")
             # The credential and the OAuth application, every stored version, before the row says so.
-            b.remove(cid)
+            b.remove_account(cid)
             b.remove("oauth-app-" + cid)
-            b.sql("UPDATE connections SET status=?,version=0,oauth_app_version=0 WHERE id=?", ("deleted", cid))
+            b.sql("UPDATE connections SET status=?,version=0,oauth_app_version=0,touched=? WHERE id=?", ("deleted", time.time(), cid))
             b.sql("DELETE FROM oauth_states WHERE connection=?", (cid,))
             b.audit(who, cid, "connection.delete", "disabled_and_removed")
             provider = b.sql("SELECT provider FROM connections WHERE id=?", (cid,), one=True)["provider"]
@@ -182,8 +180,12 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/erase")
     def erase_connections(request: Request):
         """brain core's erase of a person, before it erases them: each connection of theirs is deleted as the delete route
-        deletes one, and its grant is revoked at the provider after the lock (_revoke_ended). -> {ended: n}"""
+        deletes one, and its grant is revoked at the provider after the lock (_revoke_ended). Their hooks end with them, first:
+        where the store does not answer, no connection is ended yet and the caller asks again. Last go the
+        rows of all that is theirs, of what ended before too; the audit stays its year (ends.py). -> {ended: n}, the connections"""
         me = b.identity(request, {"human"})
+        for one in b.sql("SELECT id FROM connections WHERE actor=? AND status='ready'", (me["actor"],), rows=True):
+            b.end_there(me, one["id"])
         out = []
         held: set = set()
         for _round in range(ERASE_ROUNDS):
@@ -209,17 +211,20 @@ def build(b: Broker) -> APIRouter:
             b.fault("erase", "still_changing", route="/api/connections/erase")
             raise HTTPException(503, "Connections kept changing during the erase; nothing was ended, try again")
         with stack:
+            end_all_hooks(b, me)
             for c in found:
                 cid = c["id"]
                 b.audit(me, cid, "connection.erase", "requested")
                 rec = b.get(cid, version=c["version"], owner=me["actor"]) if c["version"] else None
                 v = (rec.data.get("value") if rec else None) or {}
                 out.append((c["provider"], [x for x in (v.get("refresh_token"), v.get("access_token")) if isinstance(x, str) and x]))
-                b.remove(cid)
+                b.remove_account(cid)
                 b.remove("oauth-app-" + cid)
                 b.sql("UPDATE connections SET status=?,version=0,oauth_app_version=0 WHERE id=?", ("deleted", cid))
                 b.sql("DELETE FROM oauth_states WHERE connection=?", (cid,))
                 b.audit(me, cid, "connection.erase", "disabled_and_removed")
+            for table in OF_A_PERSON:
+                b.sql(f"DELETE FROM {table} WHERE actor=?", (me["actor"],))  # nosec B608: the names stand in this file
         for provider, grant in out:
             if grant:
                 _revoke_ended(b, provider, grant)
@@ -230,6 +235,8 @@ def build(b: Broker) -> APIRouter:
 
 #: rounds of listing and locking an erase takes before it answers that the person's connections kept changing
 ERASE_ROUNDS = 5
+#: the tables that hold what is one person's
+OF_A_PERSON = ("connections", "hooks", "sensor_grants", "preferences", "drafts", "draft_requests")
 
 
 def _revoke_ended(b, provider: str, grant: list) -> None:
@@ -242,7 +249,7 @@ def _revoke_ended(b, provider: str, grant: list) -> None:
         return
     p = next((x for x in PROVIDERS.values() if isinstance(x, dict) and x.get("token") == o.get("token") and x.get("revoke")), None)
     if p is not None:
-        threading.Thread(target=OwnOAuth._revoke, args=(p, grant, "erase", client), name="erase-revoke", daemon=True).start()
+        threading.Thread(target=OwnOAuth.revoke_at_provider, args=(p, grant, "erase", client), name="erase-revoke", daemon=True).start()
 
 
 def _account(b, who, provider: str, cid: str, state: str) -> None:

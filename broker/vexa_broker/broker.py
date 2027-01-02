@@ -3,8 +3,10 @@
 `Broker` owns the metadata database and the credential store port, verifies the caller (the role
 assertion's replay memory, the gateway's signed identity), writes the audit trail before the action
 it records, logs faults as typed lines, and holds the OAuth helpers the consent routes use. The
-routes (`connect/accounts.py`, `routes_sensors.py`, `hooks/receive.py`, `calls/request.py`) and the app factory (`app.py`) call into it; it
+routes (`connect/accounts.py`, `google/routes_sensors.py`, `hooks/receive.py`, `calls/request.py`) and the app factory (`app.py`) call into it; it
 knows nothing about HTTP routing.
+
+One file, longer than most: the one connection to the metadata and the one lock for each connection are held here, and everything here writes under them.
 """
 from __future__ import annotations
 
@@ -159,6 +161,17 @@ class Broker:
             hooks = records = other = None
         return {"hooks": hooks, "records": records, "other_key": other}
 
+    def remove_account(self, cid: str) -> None:
+        """The key of a person's account goes, and before it all that was answered by it: who disconnects takes it with them."""
+        kept = getattr(self, "kept_answers", None)
+        try:
+            if kept is not None:
+                kept.drop_account(cid)
+        except StoreUnavailable as exc:
+            self.fault("store", exc.kind)
+            raise store_unavailable() from None
+        self.remove(cid)
+
     def remove(self, path: str) -> None:
         """Destroy every stored version of ``path``."""
         try:
@@ -275,7 +288,7 @@ class Broker:
     def connection(self, who: dict, cid: str) -> dict:
         """The caller's live connection ``cid``. One they deleted answers 410 — naming the
         connection they created in its place when there is one (`successor`) — never a bare 404
-        (Vexa-ai/vexa#1783: the agent kept calling a re-created connection by its old id). Another
+        (an agent may still hold the old id). Another
         person's id, deleted or not, is 404: nothing is said about it."""
         row = self.sql("SELECT * FROM connections WHERE id=? AND actor=?", (cid, who["actor"]), one=True)
         if not row:
@@ -388,12 +401,33 @@ class Broker:
                 lock = self._connection_locks[cid] = threading.RLock()
             return lock
 
+    def end_account(self, who, cid: str) -> str:
+        """An account of theirs ends here, and its key goes. -> its provider"""
+        self.end_there(who, cid)
+        with self.connection_lock(cid), self.lock:
+            self.connection(who, cid)
+            self.audit(who, cid, "connection.disconnect", "requested")
+            # Every stored version of the account's credential is destroyed first; a store that
+            # does not answer leaves the connection as it was (503), to be retried. An OAuth
+            # application stays, so the person can reconnect. No provider-side revoke is implied.
+            self.remove_account(cid)
+            self.sql("UPDATE connections SET status=?,version=0 WHERE id=?", ("disconnected", cid))
+            self.sql("DELETE FROM oauth_states WHERE connection=?", (cid,))
+            self.audit(who, cid, "connection.disconnect", "disabled_and_credential_removed")
+            return self.sql("SELECT provider FROM connections WHERE id=?", (cid,), one=True)["provider"]
+
+    def end_there(self, who, cid: str) -> None:
+        """what the service sends here for this account is ended at the service too, while there is still a key for it (connection_hooks.py)"""
+        hooks = getattr(self, "connection_hooks", None)
+        if hooks is not None:
+            hooks.end_there(str(who["actor"]), cid)
+
     def refreshed(self, who, cid, row, value, operation) -> dict:
         """A fresh access grant, rotated in the store, when the stored one is near expiry (made by the engine of the row's provider)."""
         if value["expires_at"] > time.time() + 30:
             return value
         if not value.get("refresh_token"):
-            raise providers.ProviderError("Authorization expired; reconnect this account")
+            raise providers.Declined("Authorization expired; reconnect this account", "invalid_grant")       # as the service would say of it
         value = self.renewed(row, value)
         saved = self.put(cid, {"value": value}, owner=who["actor"])
         row["version"] = saved.version

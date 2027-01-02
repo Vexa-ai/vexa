@@ -1,5 +1,5 @@
 """pq_sig.py: the ML-DSA-65 key loader and the Brain-Signature-PQ check, apart from any door (the doors' own wiring is tested with
-the doors: test_brain_gmail_request.py, test_held.py, test_bytes.py, test_stream.py)."""
+the doors: test_request_door.py, test_held.py, test_bytes.py, test_stream.py)."""
 from __future__ import annotations
 
 import pytest

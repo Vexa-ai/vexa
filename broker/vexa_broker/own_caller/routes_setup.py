@@ -31,6 +31,8 @@ from .refusals import refusal_reason
 #: An unfinished setup given up for another. Asked only of rows `consent.live_pending` just gave, under the same lock.
 DROP = "UPDATE connections SET status='deleted' WHERE id=? AND actor=? AND status='awaiting_user'"
 
+#: Where this deployment's callers bring the answer of a sign-in: their servers ask by this address, so it keeps its name.
+CALLBACK = "/api/auth/callback/google"
 #: The shared routes of `../connect/accounts.py` this deployment serves as they are.
 SHARED = ("/api/connections/{cid}/disconnect", "/api/connections/{cid}/delete")
 
@@ -254,7 +256,7 @@ def build(b: Broker) -> APIRouter:
         except providers.ProviderError as e:
             raise HTTPException(409, str(e)) from None
 
-    @router.get(consent.CALLBACK)
+    @router.get(CALLBACK)
     def oauth_callback(request: Request, state: str = "", code: str = "", error: str = ""):
         who = b.identity(request, {"human"})
 
@@ -268,7 +270,8 @@ def build(b: Broker) -> APIRouter:
         def describe(row, value):
             return providers.account_email(row["provider"], value), " ".join(providers.permissions(row["provider"], value.get("scope", "")))
 
-        return consent.finish(b, who, state, code, error, exchange=exchange, describe=describe, refusals=(secret_service.ServiceError,))
+        return consent.finish(b, who, state, code, error, exchange=exchange, describe=describe, refusals=(secret_service.ServiceError,),
+                              route=CALLBACK)
 
     router.routes.extend(r for r in accounts.build(b).routes
                          if r.path in SHARED or (r.path == "/api/connections" and "GET" in r.methods))

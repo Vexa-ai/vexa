@@ -12,6 +12,7 @@ import pytest
 
 from vexa_broker.door import identity_token
 from vexa_broker.hooks import receive as routes_hooks
+from vexa_broker.connections.limits import USUAL
 from conftest import GATEWAY_KEY, OWNER, SENDERS, STRIPE, STRIPE_SPEC, VEXA, VEXA_SPEC
 
 EVENTS = "/api/internal/sensor/hook-events"
@@ -139,7 +140,7 @@ def test_other_roles_cannot_create(signed, role, status):
 
 
 def test_at_most_twenty_live_hooks_per_person(signed, hook):
-    made = [hook("vexa") for _ in range(routes_hooks.MAX_HOOKS)]
+    made = [hook("vexa") for _ in range(USUAL["connections_most"])]
     over = signed("human", "POST", "/api/hooks", {"label": "x", **VEXA})
     assert over.status_code == 409 and over.json()["detail"] == "Too many hooks"
     # another person is not counted against

@@ -5,6 +5,8 @@ compose: one To, at most 5 Cc, plain text, no Bcc and no attachment, as the JSON
 takes a draft in. A draft is made at most once: the request is marked before anything leaves (calls/request.py), and an outcome the
 service may have accepted but did not confirm is refused `check_drafts`, never failed, so nothing repeats it.
 read: the headers by name, the text, the labels, and `auth`, what the receiving server said of the sender (pass, fail or none).
+
+One file, longer than most: to write a message and to read one are the two ways of one standard form.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ from urllib.parse import quote
 
 from ..connections.catalog import COMPOSE_ARGS as DRAFT_ARGS
 from ..connections.grants import Failed, Refused
+from ..connections.limits import limit
 from ..outside.faults import ProviderError
 
 UNCONFIRMED = "check_drafts"
@@ -28,7 +31,6 @@ NOT_MADE = frozenset({400, 401, 403, 404, 429})
 #: an address it cannot parse or fold, such as one that begins with a dot in a list (the others)
 UNWRITABLE = (MessageError, ValueError, TypeError, LookupError, AttributeError)
 _ID = r"[A-Za-z0-9_-]{1,128}"
-DRAFTS_PER_HOUR = 20
 _MSG_ID = re.compile(r"<[!-;=?-~]{1,900}>")          # printable ASCII, no space, < or >
 _PRINTABLE_ASCII = re.compile(r"[!-~]{3,320}")
 _AUTHSERV = "mx.google.com"
@@ -63,14 +65,14 @@ def read(answer: Any) -> dict:
 
 
 class DraftCap:
-    """At most DRAFTS_PER_HOUR drafts per Grant in any rolling hour, and one draft per request_id
+    """At most `drafts_an_hour` drafts per Grant in any rolling hour, and one draft per request_id
     (= one per Reply step). Taken BEFORE the call leaves; given back only when Gmail certainly did
     not create it (401, 429, 400/403/404, a connect error before anything was sent). In memory: the broker runs one replica, and a restart
-    can at worst allow one more hour's 20 (the kept-answer store of the /request door keeps the
+    can at worst allow one more hour's drafts (the kept-answer store of the /request door keeps the
     one-per-request_id rule across restarts)."""
 
-    def __init__(self, per_hour: int = DRAFTS_PER_HOUR, clock=_time_mod.monotonic):
-        self.per_hour, self.clock = per_hour, clock
+    def __init__(self, clock=_time_mod.monotonic):
+        self.clock = clock
         self._lock = threading.Lock()
         self._times: dict[str, list[float]] = {}
         self._requests: dict[str, tuple[str, float]] = {}
@@ -84,7 +86,7 @@ class DraftCap:
             if request_id in self._requests:
                 raise Refused("already_drafted")
             times = [t for t in self._times.get(grant_id, []) if now - t < 3600]
-            if len(times) >= self.per_hour:
+            if len(times) >= limit("drafts_an_hour"):
                 self._times[grant_id] = times
                 raise Refused("draft_cap")
             times.append(now)
@@ -102,7 +104,7 @@ class DraftCap:
                 times.remove(entry[1])
 
 
-def _address(addr: str) -> str:
+def single_address(addr: str) -> str:
     """One bare address, or ProviderError. No display names, no lists, no header breaks, and no encoded word (`=?`), which the
     header's writer would decode into other addresses."""
     from email.utils import parseaddr
@@ -148,8 +150,8 @@ def _draft_args(args: dict) -> dict:
         cc = [cc]
     _check_shape((to, body, subject, thread, irt, refs), to, body, subject, cc)
     try:
-        to = _address(to)
-        cc = [_address(a) for a in cc]
+        to = single_address(to)
+        cc = [single_address(a) for a in cc]
     except ProviderError:
         raise Refused("bad_args") from None
     if any(c in irt + refs + thread for c in "\r\n"):
@@ -179,11 +181,11 @@ def _written(recipient, subject, body, *, cc, bcc, reply, attachments, request_i
     if any(c in subject for c in "\r\n"):
         raise ProviderError("Use one valid recipient and a single-line subject")
     message = EmailMessage(policy=SMTP)
-    message["To"] = _address(recipient)
+    message["To"] = single_address(recipient)
     if cc:
-        message["Cc"] = ", ".join(_address(a) for a in cc)
+        message["Cc"] = ", ".join(single_address(a) for a in cc)
     if bcc:
-        message["Bcc"] = ", ".join(_address(a) for a in bcc)
+        message["Bcc"] = ", ".join(single_address(a) for a in bcc)
     if reply:
         if not subject.strip():
             subject = reply["subject"]
@@ -229,8 +231,7 @@ def gmail_web_url(account: str, thread_id, message_id=None) -> str:
     caller argument. The account is chosen with Google's `authuser=<address>` parameter, which the
     signed-in browser resolves to that session. Two forms are NOT used: an index (`/u/0/`) opens
     whichever account the browser lists first, and `/mail/u/<address>/` is a path Gmail answers with
-    its own "Temporary Error (404) … your account is temporarily unavailable" page (2026-10-13: every
-    link on a page the agent wrote failed that way while the same person's Inbox tab worked). Without
+    its own "Temporary Error (404) … your account is temporarily unavailable" page. Without
     a recorded address no link is built at all.
 
     The fragment is `#all/<thread id>` (the message id only when Gmail gave no thread id): `all`
@@ -246,8 +247,7 @@ def gmail_web_url(account: str, thread_id, message_id=None) -> str:
 
 def decode_message(data: dict, *, full: bool, account: str = "") -> dict:
     """One Gmail message answer decoded to the reviewed shape (headers kept by name, plain text
-    from text/plain or stripped HTML, at most 50,000 characters, attachments never fetched).
-    Used by the brain's `gmail.messages.get` (brain_gmail.py)."""
+    from text/plain or stripped HTML, at most 50,000 characters, attachments never fetched)."""
     payload = data.get("payload", {})
     headers = {h["name"].lower(): h.get("value", "")[:4000] for h in payload.get("headers", [])}
     result = {k: data.get(k) for k in ("id", "threadId", "internalDate", "snippet")}

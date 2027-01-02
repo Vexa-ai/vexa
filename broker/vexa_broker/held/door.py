@@ -17,10 +17,11 @@ A secret is read or written, and a state set, only when BOTH locks pass:
 
 Answers: 401 a bad signature, 400 not a held call, 409 {status: refused, reason}, 503 {status: failed, reason, retry_after}. Every
 reason is a fixed word; no log line, error or answer carries a secret but the `secret` of a read.
+
+One file, longer than most: a secret, its state and its tickets are three records of one item, and each of the doors asks the same two locks first.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import re
@@ -28,14 +29,14 @@ import secrets as _secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, List, Optional
 
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter
 
 from ..connections import grants as gr
-from ..door import pq_sig
+from ..door import pq_sig, signed
 from ..connections.catalog import hand_out_to, ticket_pin
 from ..obs import log_event
 from ..store import StoreUnavailable
@@ -44,7 +45,6 @@ PREFIX = "/held"
 PATHS = {"list": PREFIX + "/list", "secret": PREFIX + "/secret", "state": PREFIX + "/state",
          "ticket": PREFIX + "/ticket", "redeem": PREFIX + "/redeem"}
 MAX_BODY = {"list": 16 * 1024, "secret": 1024 * 1024, "state": 16 * 1024, "ticket": 16 * 1024, "redeem": 1024 * 1024}
-SKEW = 60
 CALL = "hand_out"                       # the call a hand-out Grant names
 TICKET_CALL = "ticket"                  # the call a Grant names to let its caller ask tickets: in effect a hand-out to that caller
 TICKET_MIN, TICKET_MAX = 60, 12 * 3600  # a ticket lives 1 min to 12 h: a meeting's length plus its margin
@@ -53,16 +53,13 @@ TICKETS_MAX = 4096                      # live tickets in all: past it a mint is
 TICKETS_PER_ITEM = 8                    # live tickets of one item, each for its own launch: past it, tickets_full
 TICKET_READS, TICKET_WRITES = 1, 1      # one read of the secret and one write back per ticket; state any number of times
 _TICKET = re.compile(r"[A-Za-z0-9_-]{43}")
-STATES = ("ok", "expired", "refused", "off")
-MAX_LIST = 200
+STATES = ("ok", "expired", "refused", "off")   # as in shared/contracts/broker/broker.schema.json#held_state/properties/state/enum
+MAX_LIST = 200                          # items in one answer. What is more is left out, and the answer does not say so
 OWNERS = "held-owners"                  # {"owners": [owner, ...]}: whose items the follower walks
-CAS_TRIES = 8
+CAS_TRIES = 8                           # a list that another one wrote in between is read and written anew, so often; then store_busy, asked again in 5 seconds
 CALLERS = "held_callers.v1"
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 _REQ = re.compile(r"[a-z0-9][a-z0-9:_.-]{0,63}")    # a requester: an opaque id the caller names; the Grant's `for` lists them
-MAX_FOR = 500
-_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
+MAX_FOR = 500                           # requesters one Grant may name
 COMMON = {"v", "call_id", "caller", "sent_at"}
 KEYS = {
     "list": COMMON | {"requester"},
@@ -107,9 +104,9 @@ def _caller(name, c, autos: set) -> dict:
     from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey  # noqa: PLC0415
 
-    if not (isinstance(name, str) and _NAME.fullmatch(name) and isinstance(c, dict) and {"key", "automation"} <= set(c) <= {"key", "automation", "pq_key"}
+    if not (signed.each(signed.NAME, name) and isinstance(c, dict) and {"key", "automation"} <= set(c) <= {"key", "automation", "pq_key"}
             and isinstance(c["key"], str) and "PRIVATE" not in c["key"]
-            and isinstance(c["automation"], str) and _UUID.fullmatch(c["automation"])):
+            and signed.each(signed.UUID, c["automation"])):
         raise ValueError("VEXA_HELD_CALLERS_FILE: bad caller " + repr(name))
     if c["automation"] in autos:                    # one automation per caller: a Grant names exactly one
         raise ValueError("VEXA_HELD_CALLERS_FILE: two callers share an automation id")
@@ -145,15 +142,6 @@ def load_callers(path) -> dict:
     return out
 
 
-def _check_expiry(grant: dict, body: dict, now) -> None:
-    try:
-        written, expires = gr.parse_time(grant.get("at")), gr.parse_time(body.get("expires"))
-    except (ValueError, TypeError):
-        raise gr.Refused("grant_expired") from None
-    if expires > written + timedelta(days=gr.MAX_DAYS) or now() >= expires:
-        raise gr.Refused("grant_expired")
-
-
 def verb_of(path: str, s) -> str:
     if path == PATHS["list"]:
         return "list"
@@ -171,22 +159,18 @@ def _write_ok(s: dict) -> bool:
     made = {"kind", "provider"} & set(s)
     if (v == 0) != (made == {"kind", "provider"}) or (v != 0 and made):
         return False
-    return not (v == 0 and not all(isinstance(s[k], str) and _NAME.fullmatch(s[k]) for k in ("kind", "provider")))
+    return v != 0 or signed.each(signed.NAME, s["kind"], s["provider"])
 
 
 def _tail_ok(verb: str, s: dict) -> bool:
     ids = () if verb == "list" else ("connection", "grant")
-    if not all(isinstance(s[k], str) and _UUID.fullmatch(s[k]) for k in ids):
-        return False
-    if not (isinstance(s["requester"], str) and _REQ.fullmatch(s["requester"])):
+    if not signed.each(signed.UUID, *(s[k] for k in ids)) or not signed.each(_REQ, s["requester"]):
         return False
     if verb == "state" and s["state"] not in STATES:
         return False
     if verb == "ticket":
         ttl = s["ttl"]
-        return (isinstance(s["launch"], str) and bool(_REQ.fullmatch(s["launch"])) and isinstance(s["redeemer"], str)
-                and bool(_NAME.fullmatch(s["redeemer"])) and not isinstance(ttl, bool) and isinstance(ttl, int)
-                and TICKET_MIN <= ttl <= TICKET_MAX)
+        return signed.each(_REQ, s["launch"]) and signed.each(signed.NAME, s["redeemer"]) and type(ttl) is int and TICKET_MIN <= ttl <= TICKET_MAX
     return verb != "write" or _write_ok(s)
 
 
@@ -194,12 +178,9 @@ def shape(verb: str, s) -> str:
     """'' when s is a held call of this verb."""
     if verb not in KEYS or not isinstance(s, dict) or not NEED[verb] <= set(s) or not set(s) <= KEYS[verb] or s.get("v") != 1:
         return "bad_held"
-    if not (isinstance(s["call_id"], str) and _UUID.fullmatch(s["call_id"]) and isinstance(s["caller"], str)
-            and _NAME.fullmatch(s["caller"]) and isinstance(s["sent_at"], str) and _TIME.fullmatch(s["sent_at"])):
+    if not (signed.each(signed.UUID, s["call_id"]) and signed.each(signed.NAME, s["caller"]) and signed.each(signed.TIME, s["sent_at"])):
         return "bad_held"
-    if not _tail_ok(verb, s):
-        return "bad_held"
-    return ""
+    return "" if _tail_ok(verb, s) else "bad_held"
 
 
 def redeem_shape(s) -> str:
@@ -207,7 +188,7 @@ def redeem_shape(s) -> str:
     op = s.get("op") if isinstance(s, dict) else None
     if op not in REDEEM or set(s) != REDEEM[op] or s.get("v") != 1:
         return "bad_held"
-    if not (isinstance(s["ticket"], str) and _TICKET.fullmatch(s["ticket"]) and isinstance(s["launch"], str) and _REQ.fullmatch(s["launch"])):
+    if not (signed.each(_TICKET, s["ticket"]) and signed.each(_REQ, s["launch"])):
         return "bad_held"
     if op == "write":
         v = s["if_version"]
@@ -216,18 +197,6 @@ def redeem_shape(s) -> str:
     if op == "state" and s["state"] not in STATES:
         return "bad_held"
     return ""
-
-
-def _refused(reason: str):
-    return JSONResponse({"status": "refused", "reason": reason}, 409, headers={"Cache-Control": "no-store"})
-
-
-def _failed(reason: str, after: int):
-    return JSONResponse({"status": "failed", "reason": reason, "retry_after": after}, 503, headers={"Cache-Control": "no-store"})
-
-
-def _ok(body: dict):
-    return JSONResponse(body, 200, headers={"Cache-Control": "no-store"})
 
 
 class HeldDoor:
@@ -239,19 +208,13 @@ class HeldDoor:
         self.b, self.callers, self.grants, self.writer, self.pins, self.now = b, callers, grants, writer, pins, now
         self._lock = threading.Lock()
         self._items: dict[str, threading.Lock] = {}     # one lock per item: the verbs and the follower never interleave on it
-        self._seen: dict[str, float] = {}
+        self.heard = signed.Heard()
 
     # ---- the wire ------------------------------------------------------------------------------------------------------
     def verify(self, raw: bytes, header: str, pq: str = "") -> dict:
         from cryptography.exceptions import InvalidSignature  # noqa: PLC0415
 
-        if not header.startswith("ed25519="):
-            raise PermissionError
-        sig = header[8:]
-        try:
-            decoded = base64.b64decode(sig + "=" * (-len(sig) % 4), altchars=b"-_", validate=True)
-        except (ValueError, TypeError):
-            raise PermissionError from None
+        decoded = signed.signature(header)
         signer = None                                    # the signature first, over the raw bytes; nothing is parsed before it
         for name, c in self.callers.items():
             try:
@@ -264,43 +227,27 @@ class HeldDoor:
             raise PermissionError
         keys = self.callers[signer].get("pq", ())
         pq_sig.check(self.pq_mode, raw, pq, keys)      # an enrolled caller sends the PQ half in accept mode too (pq_sig.check)
-        try:
-            s = json.loads(raw, parse_constant=gr_no_constant)
-        except (ValueError, TypeError, RecursionError):
-            raise PermissionError from None
-        if not isinstance(s, dict) or s.get("caller") != signer:     # the body names the key that signed it
+        s = self.heard.call(raw, decoded, self.now())
+        if s.get("caller") != signer:                    # the body names the key that signed it
             raise PermissionError
-        if not isinstance(s.get("sent_at"), str) or not _TIME.fullmatch(s["sent_at"]):
-            raise PermissionError
-        try:
-            t = datetime.fromisoformat(s["sent_at"].replace("Z", "+00:00"))
-        except ValueError:
-            raise PermissionError from None
-        if t.tzinfo is None or abs((self.now() - t).total_seconds()) > SKEW:
-            raise PermissionError
-        seen, mono = hashlib.sha256(decoded).hexdigest(), time.monotonic()
-        with self._lock:
-            for k in [k for k, v in self._seen.items() if mono - v > 2 * SKEW]:
-                del self._seen[k]
-            if seen in self._seen:
-                raise PermissionError
-            self._seen[seen] = mono
         return s
 
     def item(self, cid: str) -> threading.Lock:
         with self._lock:
             return self._items.setdefault(cid, threading.Lock())
 
-    def alive(self, grant, states) -> bool:
-        """What the follower checks: a Grant that still exists, is not ended, has not expired and lives at most 365 days (as granted())."""
-        body = grant.get("body") if isinstance(grant, dict) else None
-        if not isinstance(body, dict) or gr.ended(states):
-            return False
+    def _expired(self, grant: dict, body: dict) -> bool:
+        """is this Grant past its time, or made for more than 365 days"""
         try:
             written, expires = gr.parse_time(grant.get("at")), gr.parse_time(body.get("expires"))
         except (ValueError, TypeError):
-            return False
-        return expires <= written + timedelta(days=gr.MAX_DAYS) and self.now() < expires
+            return True
+        return expires > written + timedelta(days=gr.MAX_DAYS) or self.now() >= expires
+
+    def alive(self, grant, states) -> bool:
+        """What the follower checks: a Grant that still exists, is not ended, has not expired and lives at most 365 days (as granted())."""
+        body = grant.get("body") if isinstance(grant, dict) else None
+        return isinstance(body, dict) and not gr.ended(states) and not self._expired(grant, body)
 
     # ---- the two locks -------------------------------------------------------------------------------------------------
     def pinned(self, kind, caller: str) -> None:
@@ -318,13 +265,13 @@ class HeldDoor:
             raise gr.Refused("grant_missing")
         body: Any = grant.get("body") if isinstance(grant, dict) else None
         person = body.get("person") if isinstance(body, dict) else None
-        if not (isinstance(person, str) and _UUID.fullmatch(person)):
+        if not signed.each(signed.UUID, person):
             raise gr.Refused("grant_mismatch")
         rest = {k: v for k, v in body.items() if k != "for"}
         gr.grant_body(dict(grant, body=rest), gid=gid, person=person)   # a call Grant: by its person for themself, an automation id
         whom = body.get("for")
         if not (isinstance(whom, list) and 0 < len(whom) <= MAX_FOR
-                and all(isinstance(w, str) and _REQ.fullmatch(w) for w in whom)):
+                and signed.each(_REQ, *whom)):
             raise gr.Refused("grant_mismatch")                         # no `for`: open to nobody
         if body.get("connection") != cid:
             raise gr.Refused("grant_mismatch")
@@ -333,7 +280,8 @@ class HeldDoor:
         calls = body.get("calls")
         if not isinstance(calls, list) or call not in calls:
             raise gr.Refused("grant_call")
-        _check_expiry(grant, body, self.now)
+        if self._expired(grant, body):
+            raise gr.Refused("grant_expired")
         if gr.ended(states):
             raise gr.Refused("grant_inactive")
         if requester not in whom:
@@ -362,39 +310,29 @@ class HeldDoor:
         if new != cur:
             self.b.store.put(state_path(cid), new)
 
-    def _cas_add(self, path: str, field: str, value: str) -> None:
-        """Add value to the list `field` of the record at path, by cas (two replicas never lose an entry)."""
+    def _listed(self, path: str, field: str) -> List[str]:
+        rec = self.b.store.get(path)
+        have = rec.data.get(field) if rec is not None and isinstance(rec.data, dict) else None
+        return [x for x in have if isinstance(x, str)] if isinstance(have, list) else []
+
+    def _list(self, path: str, field: str, value: str, *, there: bool) -> None:
+        """value is in the list `field` of the record at path, or is not there, by cas (two replicas never lose an entry)."""
         for _ in range(CAS_TRIES):
             rec = self.b.store.get(path)
             have = list(rec.data.get(field) or []) if rec is not None and isinstance(rec.data, dict) else []
-            if value in have:
+            if (value in have) == there:
                 return
             try:
-                self.b.store.put(path, {field: have + [value]}, cas=rec.version if rec is not None else 0)
+                self.b.store.put(path, {field: have + [value] if there else [x for x in have if x != value]},
+                                 cas=rec.version if rec is not None else 0)
                 return
             except StoreUnavailable as e:
                 if e.kind != "conflict":
                     raise
         raise gr.Failed("store_busy", 5)
 
-    def _cas_drop(self, path: str, field: str, value: str) -> None:
-        for _ in range(CAS_TRIES):
-            rec = self.b.store.get(path)
-            have = list(rec.data.get(field) or []) if rec is not None and isinstance(rec.data, dict) else []
-            if value not in have:
-                return
-            try:
-                self.b.store.put(path, {field: [x for x in have if x != value]}, cas=rec.version)
-                return
-            except StoreUnavailable as e:
-                if e.kind != "conflict":
-                    raise
-        raise gr.Failed("store_busy", 5)
-
-    def owned(self, owner: str) -> list:
-        rec = self.b.store.get(index_path(owner))
-        ids = rec.data.get("held") if rec is not None and isinstance(rec.data, dict) else None
-        return [c for c in ids if isinstance(c, str)] if isinstance(ids, list) else []
+    def owned(self, owner: str) -> List[str]:
+        return self._listed(index_path(owner), "held")
 
     def locked(self, s: dict):
         """The item's record once both locks pass for this caller and its Grant names this owner."""
@@ -425,7 +363,7 @@ class HeldDoor:
                     self.pinned(rec.data.get("kind"), s["caller"])
                     if self.granted(gid, cid, s["caller"], s["requester"])[0] != owner:
                         continue
-                except gr.Refused:
+                except gr.Refused:                        # not theirs to use: not in their list
                     continue
                 st = side.get("state")
                 out.append({"id": cid, "kind": rec.data["kind"], "provider": rec.data.get("provider"),
@@ -433,9 +371,7 @@ class HeldDoor:
         return {"connections": out}
 
     def owners(self) -> List[str]:
-        rec = self.b.store.get(OWNERS)
-        owners = rec.data.get("owners") if rec is not None and isinstance(rec.data, dict) else None
-        return [o for o in owners if isinstance(o, str)] if isinstance(owners, list) else []
+        return self._listed(OWNERS, "owners")
 
     def read(self, s: dict) -> dict:
         cid = s["connection"]
@@ -461,8 +397,8 @@ class HeldDoor:
             if self.b.store.get(record_path(cid)) is not None:
                 raise gr.Refused("connection_exists")
             data = {"owner": owner, "kind": s["kind"], "provider": s["provider"]}
-            self._cas_add(OWNERS, "owners", owner)            # the indexes first: a record is never left out of them
-            self._cas_add(index_path(owner), "held", cid)
+            self._list(OWNERS, "owners", owner, there=True)            # the indexes first: a record is never left out of them
+            self._list(index_path(owner), "held", cid, there=True)
         else:
             rec, whom = self.locked(s)
             if rec.version != want:
@@ -475,7 +411,7 @@ class HeldDoor:
                 raise gr.Refused("connection_exists" if want == 0 else "version_conflict") from None
             raise
         if want == 0:
-            self._cas_add(index_path(data["owner"]), "held", cid)    # again, once the record landed: a pass may have dropped it
+            self._list(index_path(data["owner"]), "held", cid, there=True)    # again, once the record landed: a pass may have dropped it
         self.follow(cid, s["grant"], whom)
         return {"connection": cid, "version": out.version}
 
@@ -515,13 +451,13 @@ class HeldDoor:
             live = self._live_tickets(cid)
             if any(d.get("launch") == s["launch"] for d in live.values()):
                 raise gr.Refused("ticket_launch_taken")
-            if len(live) >= TICKETS_PER_ITEM or len(self._index(TICKETS, "tickets")) >= TICKETS_MAX:
+            if len(live) >= TICKETS_PER_ITEM or len(self._listed(TICKETS, "tickets")) >= TICKETS_MAX:
                 raise gr.Refused("tickets_full")
             ticket = _secrets.token_urlsafe(32)
             digest = ticket_digest(ticket)
             expires = self.now() + timedelta(seconds=s["ttl"])
-            self._cas_add(TICKETS, "tickets", digest)              # the indexes first: an expired ticket is never left behind
-            self._cas_add(item_tickets_path(cid), "tickets", digest)
+            self._list(TICKETS, "tickets", digest, there=True)              # the indexes first: an expired ticket is never left behind
+            self._list(item_tickets_path(cid), "tickets", digest, there=True)
             self.b.store.put(ticket_path(digest), {"connection": cid, "grant": s["grant"], "requester": s["requester"],
                                                    "caller": s["caller"], "redeemer": s["redeemer"], "launch": s["launch"],
                                                    "expires": expires.isoformat(), "reads": TICKET_READS,
@@ -529,25 +465,23 @@ class HeldDoor:
             self.follow(cid, s["grant"], whom)
         return {"connection": cid, "ticket": ticket, "expires": expires.isoformat()}
 
-    def _index(self, path: str, field: str) -> List[str]:
-        rec = self.b.store.get(path)
-        have = rec.data.get(field) if rec is not None and isinstance(rec.data, dict) else None
-        return [d for d in have if isinstance(d, str)] if isinstance(have, list) else []
+    def _past(self, t) -> bool:
+        """is this ticket over, or none at all"""
+        try:
+            return t is None or not isinstance(t.data, dict) or self.now() >= gr.parse_time(t.data.get("expires"))
+        except (ValueError, TypeError):
+            return True
 
     def _live_tickets(self, cid: str) -> dict:
         """{digest: ticket record} of the item's tickets not yet expired (at most TICKETS_PER_ITEM reads). A digest whose record
         is gone or expired leaves the item's index here, so the index never grows stale (the sweep drops the global entry)."""
         out = {}
-        for digest in self._index(item_tickets_path(cid), "tickets"):
+        for digest in self._listed(item_tickets_path(cid), "tickets"):
             t = self.b.store.get(ticket_path(digest))
-            try:
-                live = t is not None and isinstance(t.data, dict) and self.now() < gr.parse_time(t.data.get("expires"))
-            except (ValueError, TypeError):
-                live = False
-            if live:
-                out[digest] = t.data
+            if self._past(t):
+                self._list(item_tickets_path(cid), "tickets", digest, there=False)
             else:
-                self._cas_drop(item_tickets_path(cid), "tickets", digest)
+                out[digest] = t.data  # type: ignore[union-attr]  # _past: there is one
         return out
 
     def _ticket_of(self, s: dict):
@@ -556,11 +490,7 @@ class HeldDoor:
         if t is None or not isinstance(t.data, dict):
             raise gr.Refused("ticket_unknown")
         d = t.data
-        try:
-            expired = self.now() >= gr.parse_time(d.get("expires"))
-        except (ValueError, TypeError):
-            expired = True
-        if expired:
+        if self._past(t):
             raise gr.Refused("ticket_expired")
         if d.get("launch") != s["launch"]:
             raise gr.Refused("ticket_launch")
@@ -617,22 +547,16 @@ class HeldDoor:
 
     def sweep_tickets(self) -> int:
         """Drop every ticket past its expiry (record, then index entry). Returns how many."""
-        rec = self.b.store.get(TICKETS)
-        have = rec.data.get("tickets") if rec is not None and isinstance(rec.data, dict) else None
         n = 0
-        for digest in [d for d in have if isinstance(d, str)] if isinstance(have, list) else []:
+        for digest in self._listed(TICKETS, "tickets"):
             t = self.b.store.get(ticket_path(digest))
-            try:
-                gone = t is None or not isinstance(t.data, dict) or self.now() >= gr.parse_time(t.data.get("expires"))
-            except (ValueError, TypeError):
-                gone = True
-            if gone:
+            if self._past(t):
                 if t is not None:
                     self.b.store.delete(ticket_path(digest))
                     cid = t.data.get("connection") if isinstance(t.data, dict) else None
                     if isinstance(cid, str):
-                        self._cas_drop(item_tickets_path(cid), "tickets", digest)
-                self._cas_drop(TICKETS, "tickets", digest)
+                        self._list(item_tickets_path(cid), "tickets", digest, there=False)
+                self._list(TICKETS, "tickets", digest, there=False)
                 n += 1
         return n
 
@@ -648,13 +572,13 @@ class HeldDoor:
                     with self.item(cid):                             # a create keeps this lock from its index add to its record
                         if self.b.store.get(record_path(cid)) is None:
                             self.b.store.delete(state_path(cid))
-                            self._cas_drop(index_path(owner), "held", cid)
+                            self._list(index_path(owner), "held", cid, there=False)
                     continue
                 gid = self.side(cid).get("grant") or item.data.get("grant")
                 seen = (gid, item.version)
                 try:                                                 # the core read outside the item's lock: a call never waits on it
                     grant, states = self.grants.fetch(gid) if isinstance(gid, str) else (None, [])
-                except gr.Failed:
+                except gr.Failed:                                    # a core that does not answer ends nothing: the next pass
                     continue
                 with self.item(cid):
                     again = self.b.store.get(record_path(cid))
@@ -668,8 +592,9 @@ class HeldDoor:
                             self.b.store.put(state_path(cid), dict(side, **{"for": now_for}))
                         continue
                     self.b.store.delete(state_path(cid))             # state first: a half-done erase leaves no orphan
+                    self.b.store.delete(item_tickets_path(cid))      # its tickets open nothing now; the sweep ends each
                     self.b.store.delete(record_path(cid))
-                    self._cas_drop(index_path(owner), "held", cid)
+                    self._list(index_path(owner), "held", cid, there=False)
                 log_event("held_erased", fields={"reason": "grant_ended"})
                 n += 1
         return n
@@ -687,100 +612,45 @@ class HeldDoor:
         t.start()
         return t
 
-    def handle_redeem(self, raw: bytes):
-        try:
-            s = json.loads(raw, parse_constant=gr_no_constant)
-        except (ValueError, TypeError, RecursionError):
-            s = None
-        if redeem_shape(s):
-            return JSONResponse({"detail": "Not a held call"}, 400, headers={"Cache-Control": "no-store"})
-        verb = "redeem_" + s["op"]
-        try:
-            answer = self.redeem(s)
-        except gr.Refused as e:
-            log_event("held_answered", fields={"verb": verb, "status": "refused", "reason": e.reason})
-            return _refused(e.reason)
-        except gr.Failed as e:
-            log_event("held_answered", fields={"verb": verb, "status": "failed", "reason": e.reason})
-            return _failed(e.reason, max(1, min(int(e.retry_after), 3600)))
-        except StoreUnavailable:
-            log_event("held_answered", level="warning", fields={"verb": verb, "status": "failed", "reason": "store_unavailable"})
-            return _failed("store_unavailable", 30)
-        log_event("held_answered", fields={"verb": verb, "status": "ok"})
-        return _ok(answer)
-
-
-
     def handle(self, path: str, raw: bytes, header: str, pq: str = ""):
-        if path == PATHS["redeem"]:
-            return self.handle_redeem(raw)
+        if path == PATHS["redeem"]:                      # its ticket is its only credential
+            s: Any = signed.parsed(raw)
+            bad, run = redeem_shape(s), self.redeem
+            verb = "" if bad else "redeem_" + s["op"]
+        else:
+            try:
+                s = self.verify(raw, header, pq)
+            except PermissionError:
+                log_event("held_refused", level="warning", fields={"kind": "signature"})
+                return signed.said({"detail": "Signature refused"}, 401)
+            verb = verb_of(path, s)
+            bad, run = shape(verb, s), getattr(self, verb or "list")
+        if bad:
+            return signed.said({"detail": "Not a held call"}, 400)
         try:
-            s = self.verify(raw, header, pq)
-        except PermissionError:
-            log_event("held_refused", level="warning", fields={"kind": "signature"})
-            return JSONResponse({"detail": "Signature refused"}, 401, headers={"Cache-Control": "no-store"})
-        verb = verb_of(path, s)
-        if shape(verb, s):
-            return JSONResponse({"detail": "Not a held call"}, 400, headers={"Cache-Control": "no-store"})
-        try:
-            answer = getattr(self, verb)(s)
+            status, reason, answer = "ok", {}, signed.said(run(s))
         except gr.Refused as e:
-            log_event("held_answered", fields={"verb": verb, "status": "refused", "reason": e.reason})
-            return _refused(e.reason)
+            status, reason, answer = "refused", {"reason": e.reason}, signed.refused(e.reason)
         except gr.Failed as e:
-            log_event("held_answered", fields={"verb": verb, "status": "failed", "reason": e.reason})
-            return _failed(e.reason, max(1, min(int(e.retry_after), 3600)))
+            status, reason, answer = "failed", {"reason": e.reason}, signed.failed(e.reason, e.retry_after)
         except StoreUnavailable:
-            log_event("held_answered", level="warning", fields={"verb": verb, "status": "failed", "reason": "store_unavailable"})
-            return _failed("store_unavailable", 30)
-        log_event("held_answered", fields={"verb": verb, "status": "ok"})
-        return _ok(answer)
-
-
-def gr_no_constant(name):
-    raise ValueError("no NaN or Infinity")
+            status, reason, answer = "failed", {"reason": "store_unavailable"}, signed.failed("store_unavailable", 30)
+        log_event("held_answered", fields={"verb": verb, "status": status, **reason})
+        return answer
 
 
 def build(held: HeldDoor) -> APIRouter:
     router = APIRouter()
-
-    def route(name: str):
-        limit = MAX_BODY[name]
-
-        async def held_route(request: Request):
-            try:
-                if int(request.headers.get("content-length") or 0) > limit:
-                    return JSONResponse({"detail": "Body too large"}, 413, headers={"Cache-Control": "no-store"})
-            except ValueError:
-                return JSONResponse({"detail": "Bad length"}, 400, headers={"Cache-Control": "no-store"})
-            raw = bytearray()
-            async for chunk in request.stream():
-                raw += chunk
-                if len(raw) > limit:
-                    return JSONResponse({"detail": "Body too large"}, 413, headers={"Cache-Control": "no-store"})
-            from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
-            return await run_in_threadpool(held.handle, PATHS[name], bytes(raw), request.headers.get("brain-signature", ""),
-                                            request.headers.get("brain-signature-pq", ""))
-        held_route.__name__ = "held_" + name
-        router.post(PATHS[name])(held_route)
-
-    for name in PATHS:
-        route(name)
+    for name, path in PATHS.items():
+        router.include_router(signed.door(path, MAX_BODY[name], partial(held.handle, path)))
     return router
 
 
 def unconfigured() -> APIRouter:
-    """No callers file: the three paths exist and answer 503."""
+    """No callers file: the paths exist and answer 503."""
     router = APIRouter()
-
-    def route(name: str):
-        def held_route():
-            return JSONResponse({"detail": "No held door configured"}, 503, headers={"Cache-Control": "no-store"})
-        held_route.__name__ = "held_" + name
-        router.post(PATHS[name])(held_route)
-
-    for name in PATHS:
-        route(name)
+    for path in PATHS.values():
+        router.include_router(signed.shut(path, "No held door configured"))
     return router
 
 
@@ -790,9 +660,9 @@ def from_env(door, env) -> Optional[HeldDoor]:
     path = (env.get("VEXA_HELD_CALLERS_FILE") or "").strip()
     if not path:
         return None
-    if door is None or getattr(door, "connect", None) is None:
+    if door is None:
         raise ValueError("VEXA_HELD_CALLERS_FILE is set but the request door is not")
     callers, mode = load_callers(path), getattr(door, "pq_mode", "off")      # the request door's, read once by settings.load
     if mode == "require" and not all(c["pq"] for c in callers.values()):
         raise ValueError("VEXA_PQ_MODE=require needs a pq_key for every caller in VEXA_HELD_CALLERS_FILE")
-    return HeldDoor(door.b, callers=callers, grants=door.grants, writer=door.connect.writer, pq_mode=mode)
+    return HeldDoor(door.b, callers=callers, grants=door.grants, writer=door.writer, pq_mode=mode)

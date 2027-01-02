@@ -16,7 +16,7 @@ import re
 
 _HEADER = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _FIELD = re.compile(r"^[A-Za-z0-9_]{1,64}(\.[A-Za-z0-9_]{1,64}){0,7}$")
-TOKEN_SPEC_MAX_HEADERS = 8
+TOKEN_SPEC_MAX_HEADERS = 8              # headers kept of an event, beside those that make its id
 FORMATS = ("t-v1", "sha256-ts")
 SCHEMES = ("hmac", "token")
 

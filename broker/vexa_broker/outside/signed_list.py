@@ -39,8 +39,8 @@ DOCUMENTS = {"connections": "connection_pins.v1.json", "own_oauth_providers": "o
 #: the public key a deployment uses when it names none of its own; an image without this file has none
 IMAGE_KEY = Path(__file__).with_name("signed_list.key.pem")
 KEPT = "outside-list"
-MAX_BYTES = 1024 * 1024
-MAX_LIFE = 24 * 3600
+MAX_BYTES = 1024 * 1024                 # of a list. A longer one is not taken, and the one before goes on
+MAX_LIFE = 24 * 3600                    # seconds: a list that ends later than a day from now is not taken, so it has to be signed anew each day
 #: a whole answer comes within this, however slowly its pieces do: the thread that reads it also ends keys
 MAX_SECONDS = 20
 _NUMBER = re.compile(rb"[1-9][0-9]{0,8}")

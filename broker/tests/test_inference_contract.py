@@ -19,9 +19,9 @@ from vexa_broker.calls import model as inference
 from vexa_broker.connect import own_key as ok
 from test_own_keys import KEY, model_setup, service, world  # noqa: F401  (fixtures)
 
-CONTRACT = Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "inference.v1"
+CONTRACT = Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker"
 SCHEMA = json.loads((CONTRACT / "inference.schema.json").read_text())
-GOLDEN = {p.stem: json.loads(p.read_text()) for p in sorted((CONTRACT / "golden").glob("*.json"))}
+GOLDEN = {p.stem: json.loads(p.read_text()) for p in sorted((CONTRACT / "golden" / "model").glob("*.json"))}
 
 
 def named(verdict, part):
@@ -64,10 +64,9 @@ def answered(request):
 
 
 @pytest.fixture
-def ask(world, service, monkeypatch):  # noqa: F811
+def ask(world, service):  # noqa: F811
     """send one example, with only what is this run's own put in: the record, the times and the consent's revision"""
-    monkeypatch.setitem(inference.RATES, "example-model", (3, 15))
-    rid, made = model_setup(world, {"unit": 1000, "month": 1000}, "chat_both_tools")
+    rid, made = model_setup(world, {"unit": 1000, "month": 1000}, "chat_both_tools", for_all=True)
     revision = world.view(rid).json()["saved"]["consent_revision"]
     core = Ed25519PrivateKey.generate()
     world.door_.pub = core.public_key()
@@ -77,7 +76,8 @@ def ask(world, service, monkeypatch):  # noqa: F811
     def send(value):
         value = json.loads(json.dumps(value))
         value.update(record=rid, sent_at=datetime.now(timezone.utc).isoformat())
-        value["args"]["created"] = made["created"]
+        if value["args"]:
+            value["args"]["created"] = made["created"]
         if "consent_revision" in value["args"]:
             value["args"]["consent_revision"] = revision
         raw = json.dumps(value).encode()
@@ -104,10 +104,12 @@ def test_an_accepted_request_is_answered(ask, service, golden):  # noqa: F811
     answer = said(response)
     assert answer["status"] == "ok", answer
     assert response.headers["content-type"].startswith("application/x-ndjson") == ("stream" in args)
-    if "messages" in args:
-        assert len(service.seen) == 1 and answer["answer"]["usage"]["model"] == args["model"]
+    if golden["value"]["call"] == "spent":
+        assert not service.seen and answer["answer"] == {"provider": answer["answer"]["provider"], "today": 0, "month": 0, "full_until": None}
+    elif "messages" in args:
+        assert len(service.seen) == 1 and answer["answer"]["usage"]["model"] == args["model"]["name"]
     else:
-        assert not service.seen and answer["answer"] == {"ready": True, "model": args["model"]}
+        assert not service.seen and answer["answer"] == {"ready": True, "model": args["model"]["name"]}
 
 
 @pytest.mark.parametrize("golden", named("refuse", "request"))
@@ -128,7 +130,7 @@ def test_a_refusal_is_said_as_the_contract_says(golden):
         return                                       # an answer: made by the broker itself in the tests above
 
     def fail():
-        raise grants.Refused(body["reason"]) if body["status"] == "refused" else grants.Failed(body["reason"], body["retry_after"])
+        raise grants.Refused(body["reason"], body.get("needs")) if body["status"] == "refused" else grants.Failed(body["reason"], body["retry_after"])
     response = ok._answered(fail)
     assert (response.status_code, json.loads(response.body)) == (code, body)
 
@@ -148,7 +150,7 @@ def test_a_broken_stream_ends_with_a_reason(ask, service):  # noqa: F811
 def test_every_reason_of_a_model_call_is_in_the_contract():
     keys = ok.OwnKeys     # what a model call passes of the module that keeps the keys
     source = "".join(inspect.getsource(part) for part in (
-        inference, keys._kept, keys._take, keys._check_tool_consent, keys._tool_stream, keys.call))
+        inference, keys._kept, keys._take, keys._check_tool_consent, keys._tool_stream, keys._for_all, keys.call))
     refused, failed = (set(re.findall(name + r'\("(\w+)"', source)) for name in ("Refused", "Failed"))
     reasons = SCHEMA["$defs"]
     assert refused - {"not_found"} <= set(reasons["refused_reason"]["enum"])     # not_found has a status of its own, 404
@@ -157,8 +159,7 @@ def test_every_reason_of_a_model_call_is_in_the_contract():
 
 def test_the_contract_names_no_one_who_serves_a_model():
     text = " ".join(p.read_text() for p in CONTRACT.rglob("*") if p.is_file()).lower()
-    served = [part for name in inference.RATES for part in name.split("-") if part.isalpha()]
-    assert not [word for word in [*served, httpx.URL(inference.URL).host.split(".")[-2]] if word in text]
+    assert httpx.URL(inference.URL).host.split(".")[-2] not in text
 
 
 FIRST_ROUND = GOLDEN["accept-07-the-first-round-with-tools"]["value"]

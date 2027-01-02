@@ -20,7 +20,7 @@ from test_credential_account import Conns, refused, world  # noqa: F401  (world:
 from test_declared_connection import GRANT, PERSON
 
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = ROOT / "brain" / "shared" / "contracts" / "broker.v1" / "golden"
+GOLDEN = ROOT / "brain" / "shared" / "contracts" / "broker" / "golden"
 #: the deployment's OAuth allow-list: the file BROKER_OAUTH_CLIENTS names, else <top>/deploy/oauth-clients.v1.json beside brain/
 CLIENTS_FILE = Path(os.environ.get("BROKER_OAUTH_CLIENTS") or ROOT / "deploy" / "oauth-clients.v1.json")
 if not CLIENTS_FILE.is_file():
@@ -65,7 +65,7 @@ LIVE = json.loads(r'''{"kind": "Connection", "name": "google-calendar", "host": 
 # ---- the live node and the two Google Connections ------------------------------------------------------------------------------
 def test_the_live_google_calendar_node_runs_unchanged():
     assert cx.fits(LIVE) == "" and cx.pinned(LIVE) == "" and cx.held(LIVE, CLIENTS) == ""
-    c = cx.Connections("http://core:8000", "/nonexistent", "11111111-1111-4111-8111-111111111111")
+    c = cx.Connections("http://core:8000", "/nonexistent")
     c._by_name = {"google-calendar": LIVE}
     assert c.oauth("google_calendar", CLIENTS) == (LIVE, "")
 
@@ -75,7 +75,7 @@ def test_google_calendar_and_gmail_run_on_one_google_client_each_with_its_own_sc
         assert cx.fits(body) == "" and cx.pinned(body) == "" and cx.held(body, CLIENTS) == "", body["name"]
     assert CALENDAR["credential"]["oauth2"]["client"] == GMAIL["credential"]["oauth2"]["client"] == "google"
     assert not set(CALENDAR["credential"]["oauth2"]["scopes"]) & set(GMAIL["credential"]["oauth2"]["scopes"])
-    c = cx.Connections("http://core:8000", "/nonexistent", "11111111-1111-4111-8111-111111111111")
+    c = cx.Connections("http://core:8000", "/nonexistent")
     c._by_name = {"google-calendar": CALENDAR, "gmail": GMAIL}
     assert c.oauth("gmail", CLIENTS) == (GMAIL, "") and c.oauth("google_calendar", CLIENTS) == (CALENDAR, "")
 

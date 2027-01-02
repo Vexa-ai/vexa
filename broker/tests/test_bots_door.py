@@ -61,7 +61,7 @@ def test_the_bots_key_opens_no_other_route(open_door, keys, method, path):
 
 
 #: routes whose only credential is a signature or ticket in the call itself: with no core configured they answer 503, a hook 404
-OWN_SIGNATURE = {"/request", "/bytes", "/stream", "/own", "/recap", "/held/list", "/held/secret", "/held/ticket", "/held/redeem", "/held/state",
+OWN_SIGNATURE = {"/request", "/bytes", "/stream", "/own", "/held/list", "/held/secret", "/held/ticket", "/held/redeem", "/held/state",
                  "/hooks/{hook_id}"}
 
 

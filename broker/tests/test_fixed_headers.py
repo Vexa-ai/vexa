@@ -1,4 +1,4 @@
-"""Fixed version headers: one shape for a declared service Connection and a person's own KeyConnection,
+"""Fixed version headers: one shape for a Package's Connection and a person's own,
 at most two, values fixed in the declaration, never the key's header, a credential, a cookie or a reroute; the call sends them
 beside the key, and the key always wins its own header."""
 from __future__ import annotations
@@ -42,9 +42,9 @@ def test_never_the_name_of_the_keys_own_header():
 
 
 def test_a_key_connection_reads_the_same_rule():
-    assert own_keys._versions_bad({"cal-api-version": "2024-08-13"}, None) is False
-    assert own_keys._versions_bad({"Authorization": "x"}, None) is True
-    assert own_keys._versions_bad({"proxy-version": "1"}, None) is True and own_keys._versions_bad({"x-proxy-version": "1"}, None) is True
+    assert own_keys.fixed_headers_bad({"cal-api-version": "2024-08-13"}, None) is False
+    assert own_keys.fixed_headers_bad({"Authorization": "x"}, None) is True
+    assert own_keys.fixed_headers_bad({"proxy-version": "1"}, None) is True and own_keys.fixed_headers_bad({"x-proxy-version": "1"}, None) is True
 
 
 def test_the_call_sends_them_and_the_key_keeps_its_header():

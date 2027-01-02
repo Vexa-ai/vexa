@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from vexa_broker.connections import catalog as cx
-from vexa_broker.calls import service as sk
 
 ROOT = Path(__file__).resolve().parents[2]
 #: where the declarations live: PKG_PACKAGES and PKG_SEED, else app/packages and app/stand-seed beside brain/ (the repo split's layout)
@@ -65,7 +64,7 @@ PERSON_CALLS = sorted((n, c) for n, p in cx.load_pins().items() if "calls" in p 
 def test_each_service_call_pin_is_the_hash_of_its_declaration(name, call):
     want = cx.load_pins()[name]["service"]["calls"][call]
     for decl in declarations(name):
-        assert sk.digest(decl["calls"][call]) == want
+        assert cx.digest(decl["calls"][call]) == want
 
 
 @pytest.mark.parametrize("name,call", PERSON_CALLS)
@@ -73,7 +72,7 @@ def test_each_person_call_pin_is_the_hash_of_its_declaration(name, call):
     """every declaration of a person-key Connection (the package's and the stand seed's) is the one the image pins (call_unpinned)"""
     want = cx.load_pins()[name]["calls"][call]
     for decl in declarations(name):
-        assert sk.digest(decl["calls"][call]) == want
+        assert cx.digest(decl["calls"][call]) == want
 
 
 @pytest.mark.parametrize("name", sorted(n for n, p in cx.load_pins().items() if "calls" in p))
@@ -87,7 +86,7 @@ def test_each_person_pin_pins_every_call_its_declarations_make(name):
 def test_each_hook_pin_is_the_hash_of_its_connections_hook_block(name):
     want = cx.load_pins()[name]["hook"]
     for decl in declarations(name):
-        assert sk.digest(decl["hook"]) == want
+        assert cx.digest(decl["hook"]) == want
 
 
 def test_every_pinned_declaration_is_accounted_for():

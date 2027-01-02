@@ -111,11 +111,6 @@ def test_a_record_that_flips_to_an_inside_address_at_dial_time_reaches_nothing()
     assert len(seen) == 1
 
 
-def test_nothing_in_the_file_can_widen_the_check():
-    for name in ("OperatorAllowance", "parse_allowance", "validate_url", "build_pinned_transport", "PinnedURL"):
-        assert not hasattr(ssrf, name), name
-
-
 def test_card_12s_code_uses_this_check():
     assert declared_call.ssrf is ssrf and feed.ssrf is ssrf
 

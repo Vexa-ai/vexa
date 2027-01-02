@@ -64,7 +64,7 @@ def test_the_application_comes_from_configuration_only(signed, connection, broke
 def test_callback_stores_tokens_and_returns_status_only(signed, connection, store):
     cid = connection(ACME_PROVIDER)
     q = authorize(signed, cid)
-    path = "/api/auth/callback/google?" + urlencode({"state": q["state"][0], "code": "fixture-code"})
+    path = "/api/auth/callback?" + urlencode({"state": q["state"][0], "code": "fixture-code"})
     token = {"access_token": "fixture-user-secret", "refresh_token": "fixture-refresh-secret",
              "expires_at": 99999999999, "scope": " ".join(ACME_OAUTH2["scopes"])}
     with patch.object(providers, "tokens", return_value=token) as exchange:
@@ -80,7 +80,7 @@ def test_callback_stores_tokens_and_returns_status_only(signed, connection, stor
 def test_denied_consent_never_connects(signed, connection, store):
     cid = connection(ACME_PROVIDER)
     q = authorize(signed, cid)
-    r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": q["state"][0], "error": "access_denied"}))
+    r = signed("human", "GET", "/api/auth/callback?" + urlencode({"state": q["state"][0], "error": "access_denied"}))
     assert r.json() == {"connection_id": cid, "status": "refused"}
     assert not store.puts(cid)
     assert signed("human", "GET", "/api/connections").json()["connections"][0]["status"] == "awaiting_user"
@@ -90,7 +90,7 @@ def test_failed_exchange_is_refused_not_raised(signed, connection, capsys):
     cid = connection(ACME_PROVIDER)
     q = authorize(signed, cid)
     with patch.object(providers, "tokens", side_effect=providers.ProviderError("Authorization failed; reconnect this account")):
-        r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": q["state"][0], "code": "c"}))
+        r = signed("human", "GET", "/api/auth/callback?" + urlencode({"state": q["state"][0], "code": "c"}))
     assert r.json()["status"] == "refused"
     assert '"kind":"exchange_refused"' in capsys.readouterr().out
 
@@ -140,9 +140,7 @@ def test_disconnect_blocks_use(signed, connection, ready):
 
 @pytest.mark.parametrize("provider", ["custom_secret", "google_email", "nobody_runs_this"])
 def test_only_a_running_connections_store_name_can_be_set_up(signed, provider):
-    """Custom services and the terminal's readonly+compose Gmail are deleted; the brain's Gmail
-    is a Grant's own exact-scope consent (brain_gmail.py). A store name no running Connection carries
-    is refused."""
+    """a store name that no running Connection carries is refused"""
     r = signed("human", "POST", "/api/setup", {"provider": provider, "label": "x"})
     assert r.status_code == 409
 

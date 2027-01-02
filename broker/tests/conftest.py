@@ -205,8 +205,8 @@ def settings(tmp_path, keys) -> Settings:
 
 def nodes(*bodies) -> cx.Connections:
     """the running Connections, as the follower would have read them from the core"""
-    c = cx.Connections("http://core:8000", "/nonexistent", "11111111-1111-4111-8111-111111111111")
-    c._by_name = {b["name"]: b for b in bodies}
+    c = cx.Connections("http://core:8000", "/nonexistent")
+    c._by_name, c._ok_at = {b["name"]: b for b in bodies}, float("inf")
     return c
 
 

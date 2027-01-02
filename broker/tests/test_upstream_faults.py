@@ -58,7 +58,7 @@ def test_a_consent_exchange_fault_is_logged_by_kind(signed, connection, capsys):
     q = parse_qs(urlsplit(signed("human", "POST", f"/api/connections/{cid}/authorize").json()["authorize_url"]).query)
     capsys.readouterr()
     with patch.object(providers, "tokens", side_effect=UpstreamFault("provider", "unreachable", "Provider authorization is unavailable; try again later")):
-        r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": q["state"][0], "code": "c"}))
+        r = signed("human", "GET", "/api/auth/callback?" + urlencode({"state": q["state"][0], "code": "c"}))
     assert r.status_code == 503 and r.json()["reason"] == "provider_error"
     out = capsys.readouterr().out
     assert '"source":"provider","kind":"unreachable"' in out
@@ -73,7 +73,7 @@ def test_a_consent_whose_store_is_down_is_503_not_refused(signed, connection, st
     capsys.readouterr()
     with patch.object(providers, "tokens", return_value=token):
         store.fail = "unreachable"
-        r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": q["state"][0], "code": "c"}))
+        r = signed("human", "GET", "/api/auth/callback?" + urlencode({"state": q["state"][0], "code": "c"}))
         store.fail = None
     assert r.status_code == 503 and r.json()["reason"] == "store_unavailable"
     out = capsys.readouterr().out

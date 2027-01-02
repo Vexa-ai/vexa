@@ -15,16 +15,14 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from vexa_broker.google import brain_gmail as g
 from vexa_broker.connections import catalog as cx, grants as gr
-from vexa_broker.calls import declared_call, file as routes_bytes, request as rr, lines as routes_stream, service as sk
+from vexa_broker.calls import declared_call, file as routes_bytes, mail_form, request as rr, lines as routes_stream, service as sk
 from vexa_broker.app import create_app
 
 RUN_AS = "11111111-1111-4111-8111-111111111111"
 AUTO = "22222222-2222-4222-8222-222222222222"
 MAPPING = "33333333-3333-4333-8333-333333333333"
 BROKER_ID = "55555555-5555-4555-8555-555555555555"
-COLLECTION = "66666666-6666-4666-8666-666666666666"
 GRANT = "44444444-4444-4444-8444-444444444441"
 CONN_NODE = "77777777-7777-4777-8777-777777777777"
 KEY = "vxbu_a-made-up-service-key-0123456789"
@@ -41,8 +39,8 @@ BODIES = {AUTO: {"kind": "Automation", "name": "a", "steps": [{"action": "reques
 @pytest.fixture
 def world(broker, store, monkeypatch, tmp_path):
     monkeypatch.setattr(cx, "PINS", {**cx.PINS, "example-accounts": {"host": "api.example.test", "key_header": "X-Brain-Key", "service": {
-        "calls": {"users.list": sk.digest(CONN["calls"]["users.list"])}, "run_as": RUN_AS,
-        "callers": {AUTO: {"sha256": sk.digest(BODIES[AUTO]), "mapping": MAPPING, "mapping_sha256": sk.digest(BODIES[MAPPING])}}}}})
+        "calls": {"users.list": cx.digest(CONN["calls"]["users.list"])}, "run_as": RUN_AS,
+        "callers": {AUTO: {"sha256": cx.digest(BODIES[AUTO]), "mapping": MAPPING, "mapping_sha256": cx.digest(BODIES[MAPPING])}}}}})
     sent = []
 
     def upstream(request):
@@ -63,12 +61,12 @@ def world(broker, store, monkeypatch, tmp_path):
         n = nodes.get(request.url.path.rsplit("/", 1)[-1])
         return httpx.Response(200, json=n) if n else httpx.Response(404)
     (tmp_path / "token").write_text("t")
-    conns = cx.Connections("http://core:8000", str(tmp_path / "token"), COLLECTION, transport=httpx.MockTransport(handler))
+    conns = cx.Connections("http://core:8000", str(tmp_path / "token"), transport=httpx.MockTransport(handler))
     conns._by_name = {"example-accounts": copy.deepcopy(CONN)}
     conns._ok_at = conns.clock()                  # as if read from the brain just now
     key = Ed25519PrivateKey.generate()
     kept = rr.KeptAnswers(broker)
-    door = rr.Door(broker, core_public_key=key.public_key(), boxes={}, broker_id=BROKER_ID, grants=None, kept=kept, cap=g.DraftCap())
+    door = rr.Door(broker, core_public_key=key.public_key(), broker_id=BROKER_ID, grants=None, kept=kept, cap=mail_form.DraftCap())
     door.connections, door.keys = conns, gr.KeptKeys(broker, grants=None, kept=kept)
     keys = tmp_path / "service-keys"
     keys.mkdir()
@@ -242,7 +240,7 @@ def test_a_call_that_keeps_everything_is_refused_even_when_pinned(world):
     c = copy.deepcopy(CONN)
     c["calls"]["users.list"].pop("keep")
     send.conn["example-accounts"] = c
-    cx.PINS["example-accounts"]["service"]["calls"]["users.list"] = sk.digest(c["calls"]["users.list"])
+    cx.PINS["example-accounts"]["service"]["calls"]["users.list"] = cx.digest(c["calls"]["users.list"])
     refused(send(), "service_call")
     assert sent == []
 
@@ -307,7 +305,7 @@ def test_a_call_whose_declaration_differs_from_its_pin_is_refused_and_the_others
     send, sent = world
     more = {"method": "GET", "path": "/users/count", "money": False, "keep": ["count"]}
     pin = cx.PINS["example-accounts"]["service"]["calls"]
-    pin["users.count"] = sk.digest(more)
+    pin["users.count"] = cx.digest(more)
     c = copy.deepcopy(CONN)
     c["calls"]["users.count"] = more
     c["calls"]["users.list"]["keep"].append("users.password")        # an edit in the brain, not reviewed
@@ -331,7 +329,7 @@ def test_a_pinned_call_its_pinned_automation_does_not_request_runs_for_nobody(wo
     """a call pinned before any caller of it: no pinned automation names it, so none runs it"""
     send, sent = world
     extra = {"method": "GET", "path": "/users/extra", "money": False, "keep": ["id"]}
-    cx.PINS["example-accounts"]["service"]["calls"]["users.extra"] = sk.digest(extra)
+    cx.PINS["example-accounts"]["service"]["calls"]["users.extra"] = cx.digest(extra)
     send.conn["example-accounts"]["calls"]["users.extra"] = extra
     refused(send(call="users.extra", args={}), "service_caller")
     assert sent == []
@@ -448,6 +446,6 @@ def test_a_post_that_is_not_a_fixed_read_is_refused_even_when_pinned(world):
         c = copy.deepcopy(CONN)
         c["calls"]["users.list"].update(edit)
         send.conn["example-accounts"] = c
-        cx.PINS["example-accounts"]["service"]["calls"]["users.list"] = sk.digest(c["calls"]["users.list"])
+        cx.PINS["example-accounts"]["service"]["calls"]["users.list"] = cx.digest(c["calls"]["users.list"])
         refused(send(), "service_call")
     assert sent == []

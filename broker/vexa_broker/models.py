@@ -1,7 +1,6 @@
 """The request bodies every broker route accepts (credential-broker.v1).
 
-One pydantic model per request shape a mounted route takes (the bodies of the deleted routes
-went with them), each `extra="forbid"`: a field the contract does not
+One pydantic model per request shape a mounted route takes, each `extra="forbid"`: a field the contract does not
 name is refused before a route runs. The routes import these; `tests/test_contract_conformance.py`
 holds them to the contract's request goldens.
 """
@@ -26,6 +25,8 @@ class SetupBody(Strict):
 class AuthorizeBody(Strict):
     """Which additional permission this consent asks for. Empty: the connection's base scopes."""
     grant: Literal["", "calendar_write"] = ""
+    #: the address where they sign in, for a service where each company has one of its own (connections/own_address.py). Empty: where the Connection says
+    where: str = Field(default="", max_length=253)
 
 
 class CalendarChangesBody(Strict):

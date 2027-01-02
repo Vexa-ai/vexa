@@ -8,20 +8,21 @@ calendar changes). The broker holds no credential of the reader's and makes no o
 * `POST /api/hooks` (human, and agent in a watched, private turn) creates one: an unguessable id
   (`hk_` + 32 hex) and its signing secret, stored at `hooks/<id>` sealed with the person as owner —
   never in metadata.sqlite. A hook without a secret gets a generated one, answered once and
-  never again. At most `MAX_HOOKS` live hooks per person. The sensors role cannot create one.
+  never again. At most `connections_most` live hooks per person. The sensors role cannot create one.
 * `POST /hooks/{hook_id}` is PUBLIC: no assertion (`app.HOOK_PATH`, matched on the raw scope path
   here too). The signature is the only credential; a bad or stale one is a fixed 401, never an echo.
   A verified event is committed before the 200, deduplicated on (hook, event id), and pruned to
-  `KEEP_DAYS` days, `KEEP_EVENTS` rows per hook and `ACTOR_BYTES` per person (oldest first).
+  `hook_events_days` days, `KEEP_EVENTS` rows per hook and `ACTOR_BYTES` per person (oldest first).
 * `POST /api/hooks/{hook_id}/revoke` (the hook's person; human or agent) ends it: the secret and every
-  kept event go.
+  kept event go. The broker ends hooks itself too: all of a person at `POST /api/connections/erase`, and the one it made for a
+  Connection once the last account it served is disconnected, or the last key of its person for it has ended (connection_hooks.py).
 * `POST /api/internal/sensor/hook-events` (sensors, signed for the owner) pages the verified events of
   the owner's own hooks, bounded by count and by bytes.
 * `POST /api/internal/sensor/hook-list` (sensors, signed for the owner) lists the owner's own live hooks:
   id, label, scheme and creation time only. Never a secret, never another actor's hook; a hook id is its
   URL, not its credential, so its owner may read it back (otherwise it is answered once, at creation).
 * Schemes (hook_specs.py): `hmac` (the sender signs the body; the spec names the format and headers) and `token` (a bodyless ping
-  that echoes the hook's own token). Rows stored as `stripe` or `vexa` read as `hmac` plus a built-in spec.
+  that echoes the hook's own token; its event says besides whose hook it is, `person`, and when it came, `at`). Rows stored as `stripe` or `vexa` read as `hmac` plus a built-in spec.
 * A hook the deployment declares in `VEXA_BROKER_HOOK_FACTS`, or one made for a Connection (`hooks.connection`, connection_hooks.py),
   also has each new verified event queued, in
   the same transaction, to be written to the brain as one hook fact (broker.v1 "Events in", hooks/facts.py);
@@ -29,6 +30,8 @@ calendar changes). The broker holds no credential of the reader's and makes no o
 
 Nothing logged or audited carries a secret, a signature or a body: refusals are typed log lines,
 accepted events are audited as an outcome only, and a redelivery writes nothing.
+
+One file, longer than most: the signature, what tells one event from another and the row it becomes are all read by the one spec of the hook.
 """
 from __future__ import annotations
 
@@ -46,6 +49,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from ..connections import hook_specs
+from ..connections.limits import limit
 from ..broker import Broker
 from ..models import HOOK_ID, HookCreateBody, HookEventsBody, HookListBody
 from ..obs import log_event
@@ -55,12 +59,10 @@ from ..obs import log_event
 MAX_BODY = 256 * 1024
 #: A signature's timestamp may differ from the broker's clock by at most this, either way.
 TOLERANCE = 300
-KEEP_DAYS = 14
-KEEP_EVENTS = 10000
+KEEP_EVENTS = 10000                     # of one hook; then the oldest goes
 #: Stored event bytes across all of one person's hooks; the oldest go first above it.
 ACTOR_BYTES = 64 * 1024 * 1024
-MAX_HOOKS = 20
-PAGE = 100
+PAGE = 100                              # events in one answer
 #: A page stops growing once its events, serialized, reach this (always at least one event), so an
 #: answer stays under 1 MiB: at most this plus one event of at most `MAX_BODY`.
 PAGE_BYTES = 512 * 1024
@@ -184,7 +186,7 @@ def dotted(event, path: str):
 def make_hook(b: Broker, who: dict, scheme: str, label: str, secret, spec, connection: str = "") -> tuple:
     """One hook of ``who``'s actor: its unguessable id, its secret (given, else generated) and spec stored sealed with the person as
     owner; `connection` marks a hook made for a Connection, whose events are written to the brain as hook facts (hooks/facts.py).
-    -> (hook_id, secret, generated). ValueError for a bad spec; HTTPException 409 above MAX_HOOKS."""
+    -> (hook_id, secret, generated). ValueError for a bad spec; HTTPException 409 above `connections_most`."""
     actor = str(who["actor"])
     record_spec = hook_specs.check(scheme, spec)
     hook_id = "hk_" + secrets.token_hex(16)
@@ -192,7 +194,7 @@ def make_hook(b: Broker, who: dict, scheme: str, label: str, secret, spec, conne
     secret = secrets.token_hex(32) if generated else secret
     with b.lock:
         live = b.sql("SELECT COUNT(*) AS n FROM hooks WHERE actor=? AND revoked=0", (actor,), one=True)["n"]
-        if live >= MAX_HOOKS:
+        if live >= limit("connections_most"):
             raise HTTPException(409, "Too many hooks")
         b.audit(who, hook_id, "hooks.create", "requested")
         saved = b.put(record_path(hook_id), {"value": secret, "scheme": scheme, "spec": record_spec}, owner=actor)
@@ -200,6 +202,26 @@ def make_hook(b: Broker, who: dict, scheme: str, label: str, secret, spec, conne
               (hook_id, actor, scheme, label, time.time(), connection))
         b.audit(who, hook_id, "hooks.create", "stored", receipt_id=saved.receipt, version=saved.version)
     return hook_id, secret, generated
+
+
+def end_hook(b: Broker, who: dict, row: dict) -> None:
+    """The hook takes nothing more: its secret, every kept event and what waits for the brain go. Asked again, it goes on with what is left."""
+    hook_id = row["id"]
+    with b.lock:
+        b.audit(who, hook_id, "hooks.revoke", "requested")
+        if not row["revoked"]:
+            b.sql("UPDATE hooks SET revoked=? WHERE id=?", (time.time(), hook_id))
+        b.remove(record_path(hook_id))
+        b.sql("DELETE FROM hook_events WHERE hook=?", (hook_id,))
+        b.sql("DELETE FROM hook_facts WHERE hook=?", (hook_id,))
+        b.audit(who, hook_id, "hooks.revoke", "removed")
+
+
+def end_all_hooks(b: Broker, who: dict) -> None:
+    """Every hook of this person, one ended before too: its secret may have stayed where the store did not answer."""
+    with b.lock:
+        for row in b.sql("SELECT * FROM hooks WHERE actor=?", (str(who["actor"]),), rows=True):
+            end_hook(b, who, row)
 
 
 def prune(c, where: str, args: tuple) -> None:
@@ -229,8 +251,8 @@ def keep(b: Broker, row: dict, event_id: str, text: str, size: int) -> bool:
         facts = getattr(b, "hook_facts", None)
         if facts is not None:
             facts.queue(c, hook_id, event_id)
-        prune(c, "received < ?", (now - KEEP_DAYS * 86400,))
-        c.execute("DELETE FROM audit WHERE action='hooks.receive' AND at < ?", (now - KEEP_DAYS * 86400,))
+        prune(c, "received < ?", (now - limit("hook_events_days") * 86400,))
+        c.execute("DELETE FROM audit WHERE action='hooks.receive' AND at < ?", (now - limit("hook_events_days") * 86400,))
         prune(c, "hook=? AND seq <= (SELECT e.seq FROM hook_events e WHERE e.hook=? ORDER BY e.seq DESC"
                  " LIMIT 1 OFFSET ?)", (hook_id, hook_id, KEEP_EVENTS))
         mine = "hook IN (SELECT id FROM hooks WHERE actor=?)"
@@ -245,7 +267,7 @@ def keep(b: Broker, row: dict, event_id: str, text: str, size: int) -> bool:
     # committed above, before the answer; the audit row carries the outcome, never the body
     b.audit({"actor": row["actor"], "session": "", "role": "public"}, hook_id, "hooks.receive", "stored")
     facts = getattr(b, "hook_facts", None)
-    if facts is not None and facts.declared(hook_id):
+    if facts is not None and facts.route_of(hook_id) is not None:
         facts.wake()
     return True
 
@@ -274,13 +296,7 @@ def build(b: Broker) -> APIRouter:
             row = b.sql("SELECT * FROM hooks WHERE id=? AND actor=?", (hook_id, str(who["actor"])), one=True)
             if not row:
                 raise HTTPException(404, NO_HOOK)
-            b.audit(who, hook_id, "hooks.revoke", "requested")
-            if not row["revoked"]:
-                b.sql("UPDATE hooks SET revoked=? WHERE id=?", (time.time(), hook_id))
-            b.remove(record_path(hook_id))
-            b.sql("DELETE FROM hook_events WHERE hook=?", (hook_id,))
-            b.sql("DELETE FROM hook_facts WHERE hook=?", (hook_id,))
-            b.audit(who, hook_id, "hooks.revoke", "removed")
+            end_hook(b, who, row)
         return {"hook_id": hook_id, "path": hook_path(hook_id), "scheme": row["scheme"]}
 
     def accept(hook_id: str, raw: bytes, headers) -> dict:
@@ -303,6 +319,8 @@ def build(b: Broker) -> APIRouter:
             # a bodyless ping: the token is the credential, the headers named in the hook's spec are the event
             verify_token(secret, headers, spec)
             event_id, event = token_event(headers, spec)
+            # the sender names nobody and no time: whose address this is and when it was told, the Broker knows
+            event.update(person=row["actor"], at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
             text = json.dumps(event, ensure_ascii=False, separators=(",", ":"))
             if not keep(b, row, event_id, text, len(text.encode())):
                 raise HTTPException(404, NO_HOOK)
@@ -351,7 +369,7 @@ def build(b: Broker) -> APIRouter:
             raise HTTPException(403, "A sensor reads only the person its request is signed for")
         rows = b.sql("SELECT id, label, scheme, created FROM hooks WHERE actor=? AND revoked=0 ORDER BY created DESC, id",
                      (body.owner,), rows=True)
-        b.sql("DELETE FROM audit WHERE action='hooks.list' AND at < ?", (time.time() - KEEP_DAYS * 86400,))
+        b.sql("DELETE FROM audit WHERE action='hooks.list' AND at < ?", (time.time() - limit("hook_events_days") * 86400,))
         b.audit(who, body.owner, "hooks.list", "success", operation=uuid.uuid4().hex, receipt=str(len(rows)))
         return {"hooks": [{"hook_id": r["id"], "label": r["label"], "scheme": r["scheme"], "created_at": r["created"]}
                           for r in rows]}
@@ -374,7 +392,7 @@ def build(b: Broker) -> APIRouter:
             size += len(json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode())
             if size >= PAGE_BYTES:
                 break
-        b.sql("DELETE FROM audit WHERE action='hooks.events' AND at < ?", (time.time() - KEEP_DAYS * 86400,))
+        b.sql("DELETE FROM audit WHERE action='hooks.events' AND at < ?", (time.time() - limit("hook_events_days") * 86400,))
         b.audit(who, body.hook_id, "hooks.events", "success", operation=uuid.uuid4().hex, receipt=str(len(items)))
         return {"hook_id": body.hook_id, "scheme": row["scheme"], "items": items,
                 "cursor": items[-1]["seq"] if items else cursor, "has_more": len(rows) > len(items),

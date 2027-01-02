@@ -1,7 +1,6 @@
 """An upstream the broker calls on a person's behalf failed in a way the person cannot fix.
 
-Two kinds of failure leave the adapters (`providers.py`, `calendar_sync.py` and `brain_gmail.py`,
-all for Google), and they must never be confused:
+Two kinds of failure leave the adapters (`google/providers.py` and `google/calendar_sync.py`), and they must never be confused:
 
 * a REFUSAL — authorization rejected, a permission not granted, arguments the upstream rejected —
   is `ProviderError`, answered 409 with a sentence that

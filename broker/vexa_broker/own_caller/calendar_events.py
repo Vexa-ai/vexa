@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
-from ..google.provider_base import ProviderError, _NO_ANSWER, _address, _bearer, _fault_for_status
+from ..calls.mail_form import single_address
+from ..google.provider_base import NO_ANSWER, ProviderError, bearer, fault_for_status
 from ..outside.faults import UpstreamFault
 
 CALENDAR_WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events"
@@ -67,8 +68,8 @@ def _span(start: dict, end: dict):
 
 def _cal_request(http, method, url, value, *, params=None, payload=None, unknown: str):
     try:
-        response = http.request(method, url, params=params, headers=_bearer(value), json=payload)
-    except _NO_ANSWER:
+        response = http.request(method, url, params=params, headers=bearer(value), json=payload)
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", unknown) from None
     except httpx.HTTPError:
         raise UpstreamFault("provider", "bad_answer", unknown) from None
@@ -86,7 +87,7 @@ def calendar_event(value, calendar_id: str, event_id: str, *, http) -> dict:
     if response.status_code in (400, 401, 403):
         raise ProviderError("Calendar could not be read; check account permissions")
     if response.status_code != 200:
-        raise _fault_for_status(response.status_code, "Calendar could not be read; retry later")
+        raise fault_for_status(response.status_code, "Calendar could not be read; retry later")
     try:
         data = response.json()
     except ValueError:
@@ -111,7 +112,7 @@ def _payload(fields: dict) -> dict:
         if fields.get(key) is not None:
             payload[key] = fields[key]
     if fields.get("attendees") is not None:
-        payload["attendees"] = [{"email": _address(a)} for a in fields["attendees"]]
+        payload["attendees"] = [{"email": single_address(a)} for a in fields["attendees"]]
     for key in ("start", "end"):
         if fields.get(key) is not None:
             payload[key] = _event_time(fields[key], key)
@@ -195,7 +196,7 @@ def write_calendar_event(value, action: str, calendar_id: str, *, event_id="", f
     if response.status_code in (400, 401, 403):
         raise ProviderError("Calendar change refused; check the event fields and account permissions")
     if response.status_code not in (200, 201, 204):
-        raise _fault_for_status(response.status_code, UNKNOWN)
+        raise fault_for_status(response.status_code, UNKNOWN)
     guests = _guests(current.get("attendees"))
     if status == "event_cancelled":
         result = {"status": status, "event_id": event_id, "calendar_id": calendar_id, "notified": bool(notify)}

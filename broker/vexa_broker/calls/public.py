@@ -13,7 +13,7 @@ path needs no roll. One runs only when:
 
 Sent: the method and the path, https to the pinned host through declared_call.egress (no redirect, no proxy, public hosts only),
 with no Authorization, cookie or key. No body is read: the answer is {"status": <code>}, not kept; logs carry the connection,
-the call, the outcome and the code. Caps: declared_call's (the call's `cap` per automation, GLOBAL_PER_SECOND for all).
+the call, the outcome and the code. Caps: declared_call's (the call's `cap` per automation, `service_calls_a_second` for all).
 """
 from __future__ import annotations
 

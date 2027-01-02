@@ -13,6 +13,7 @@ import base64
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -24,9 +25,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from vexa_broker.google import brain_gmail as g
 from vexa_broker.connections import catalog as cx, grants as gr
-from vexa_broker.calls import declared_call, request as rr
+from vexa_broker.calls import declared_call, mail_form, request as rr
 from vexa_broker.app import create_app
 
 #: an invented list in the form a deployment writes its own
@@ -36,7 +36,6 @@ PERSON = "11111111-1111-4111-8111-111111111111"
 AUTO = "33333333-3333-4333-8333-333333333333"
 GRANT = "44444444-4444-4444-8444-444444444441"
 BROKER_ID = "55555555-5555-4555-8555-555555555555"
-COLLECTION = "66666666-6666-4666-8666-666666666666"
 NODE = "77777777-7777-4777-8777-777777777777"
 KEY = "person-own-vexa-key-0123456789"
 MEETINGS = {
@@ -48,7 +47,7 @@ MEETINGS = {
     },
 }
 #: broker.v1's own example of a calendar Connection, with a hook
-CALENDAR = {**json.loads((Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker.v1" / "golden" / "accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json").read_text())["value"],
+CALENDAR = {**json.loads((Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker" / "golden" / "accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json").read_text())["value"],
             "hook": {"scheme": "token", "spec": {"token_header": "x-goog-channel-token", "id_headers": ["x-goog-channel-id"],
                                                  "keep_headers": ["x-goog-channel-id", "x-goog-resource-state"]}}}
 
@@ -97,7 +96,7 @@ def _core(body, vouched=True):
 def _conns(tmp_path, body, vouched=True):
     token = tmp_path / "core.token"
     token.write_text("t")
-    return cx.Connections("http://core:8000", str(token), COLLECTION, transport=_core(body, vouched))
+    return cx.Connections("http://core:8000", str(token), transport=_core(body, vouched))
 
 
 # ---- the pin file -------------------------------------------------------------------------------------------------------------
@@ -107,7 +106,7 @@ def test_the_image_pins_each_connection_to_the_host_and_header_it_uses():
         "vexa-meetings": {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key", "relay": {
             "transcript.live": "/ws", "transcript.get": "/transcripts/{platform}/{native_meeting_id}",
             "recording.media": "/recordings/{recording_id}/media/{media_file_id}/raw"},
-            "unkept": ["recap.words", "recap.still_there", "call.link", "call.join"]},
+            "unkept": ["transcript.by_id", "recap.words", "recap.still_there", "call.link", "call.join"]},
         "google-calendar": {"host": "www.googleapis.com", "key_header": None},
         "gmail": {"host": "gmail.googleapis.com", "key_header": None},
         "browser-profile": {"host": None, "key_header": None, "hand_out_to": ["browser-host"]}}
@@ -126,6 +125,20 @@ def test_a_deployment_s_own_list_is_read_instead_of_the_image_s():
     assert named.stdout.strip() == str(sorted(cx.load_pins(EXAMPLE))), named.stderr
     gone = subprocess.run(ask, env={**env, "VEXA_CONNECTIONS_PINS_FILE": str(EXAMPLE) + ".gone"}, capture_output=True, text=True)
     assert gone.returncode != 0 and "FileNotFoundError" in gone.stderr
+
+
+def test_a_sum_may_be_written_with_its_name_before_it(tmp_path):
+    """`sha256:<hex>` and the hex alone are one pin, in every place a list holds a sum; nothing else that starts so is taken"""
+    for source in (EXAMPLE, cx.PINS_FILE):
+        text = Path(source).read_text(encoding="utf-8")
+        named, n = re.subn('"([0-9a-f]{64})"', r'"sha256:\1"', text)
+        p = tmp_path / "pins.json"
+        p.write_text(named, encoding="utf-8")
+        assert n and cx.load_pins(p) == cx.load_pins(source)
+        for bad in ("sha256:", "SHA256:", "sha512:", "sha256:sha256:", "sha256: "):
+            p.write_text(re.sub('"([0-9a-f]{64})"', lambda m: f'"{bad}{m[1][bad == "sha256:":]}"', text, count=1), encoding="utf-8")
+            with pytest.raises(ValueError):
+                cx.load_pins(p)
 
 
 def test_each_service_key_goes_to_one_host_for_the_reads_listed():
@@ -222,10 +235,10 @@ def door(broker, monkeypatch, tmp_path, made_up):
     key = Ed25519PrivateKey.generate()
     grants = FakeGrants()
     kept = rr.KeptAnswers(broker)
-    d = rr.Door(broker, core_public_key=key.public_key(), boxes={}, broker_id=BROKER_ID, grants=grants, kept=kept,
-                cap=g.DraftCap())
+    d = rr.Door(broker, core_public_key=key.public_key(), broker_id=BROKER_ID, grants=grants, kept=kept,
+                cap=mail_form.DraftCap())
     d.keys = gr.KeptKeys(broker, grants=grants, kept=kept)
-    d.keys.keep(GRANT, "vexa-meetings", KEY)
+    d.keys.keep(GRANT, "vexa-meetings", KEY, PERSON)
     client = TestClient(create_app(broker, routes="brain", door=d))
 
     def send(body, call="account"):
@@ -369,3 +382,51 @@ def test_a_body_pin_needs_calls_and_a_sha256(tmp_path, pin):
     p.write_text(json.dumps({"contract": "connection_pins.v1", "connections": {"google-calendar": {k: v for k, v in {**base, **pin}.items() if v is not None}}}))
     with pytest.raises(ValueError):
         cx.load_pins(p)
+
+
+def from_packages(*args):
+    """the command, run as a person runs it"""
+    return subprocess.run([sys.executable, "-B", "-m", "vexa_broker.connections.from_packages", *map(str, args)], cwd=Path(__file__).resolve().parents[1],
+                          capture_output=True, text=True, timeout=60)
+
+
+def asked_by(folder, connection):
+    """a Package with this Connection, as an install sends it"""
+    path = folder / "asked.json"
+    path.write_text(json.dumps({"packages": [{"name": "Feeds", "nodes": [{"name": "connection:" + connection["name"], "body": connection}]}]}))
+    return path
+
+
+def test_the_list_made_from_the_packages_lets_out_all_they_ask_and_says_what_it_would_not(tmp_path):
+    """else a calendar falls silent and nobody is told"""
+    listed = tmp_path / "pins.json"
+    assert from_packages("write", listed, asked_by(tmp_path, CALENDAR)).returncode == 0 and from_packages(listed, asked_by(tmp_path, CALENDAR)).returncode == 0
+    pins = cx.load_pins(listed)
+    assert [cx.call_pinned(CALENDAR, call, pins) for call in CALENDAR["calls"]] == [""] * len(CALENDAR["calls"])
+    assert cx.pinned(CALENDAR, pins) == "" and cx.hook_pin(CALENDAR["name"], pins) == cx.digest(CALENDAR["hook"])
+    call = next(iter(CALENDAR["calls"]))
+    wrong = from_packages(listed, asked_by(tmp_path, {**CALENDAR, "calls": {**CALENDAR["calls"], call: {**CALENDAR["calls"][call], "keep": ["one.more"]}}}))
+    assert wrong.returncode == 1 and call in wrong.stdout
+
+
+def test_the_list_takes_a_path_with_a_place_in_it(tmp_path):
+    """as the Broker does. The Broker itself loads what was written: with a client it does not understand it would not start"""
+    listed, clients = tmp_path / "pins.json", tmp_path / "clients.json"
+    first, one = next(iter(CALENDAR["calls"].items()))
+    asked = {**CALENDAR, "calls": {**CALENDAR["calls"], "one.get": {**one, "path": one["path"].rstrip("/") + "/{id}/words", "args": ["id"], "keep": ["id", "title"]}}}
+    came = from_packages("write", listed, asked_by(tmp_path, asked), clients)
+    assert came.returncode == 0, came.stderr
+    assert cx.call_pinned(asked, "one.get", cx.load_pins(listed)) == ""
+    assert cx.held(asked, cx.load_oauth_clients(clients)) == ""
+
+
+def test_a_long_answer_is_cut_to_what_is_kept_before_it_is_measured(made_up, monkeypatch):
+    """the words of three hours are more than 1 MiB at the service, and half of that when they are cut to the kept fields"""
+    def answers(kept, other):
+        monkeypatch.setattr(declared_call, "egress", lambda: httpx.MockTransport(lambda r: httpx.Response(200, json={"items": [{"id": "x" * kept, "other": "y" * other}]})))
+        return declared_call.call(MEETINGS, "items.list", {}, KEY, person=PERSON)
+    assert len(answers(500_000, 1_500_000)["items"][0]["id"]) == 500_000
+    for kept, other in ((declared_call.MAX_ANSWER, 0), (1, declared_call.MAX_READ)):
+        with pytest.raises(gr.Refused) as no:
+            answers(kept, other)
+        assert no.value.reason == "answer_too_large"

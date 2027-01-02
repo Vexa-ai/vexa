@@ -1,6 +1,6 @@
-"""grants.py · broker.v1 Grants for any Connection the broker reads (steps 7 and 8).
+"""grants.py · broker.v1 Grants for any Connection the broker reads.
 
-The two refusal classes every broker.v1 answer is made from, the Grant check, and the following of a kept key's Grant. Nothing
+The refusal every broker.v1 answer is made from (`failed` is core.py's), the Grant check, and the following of a kept key's Grant. Nothing
 here is written for one Connection: a Connection is the body of a vouched Connection node (connections/catalog.py).
 
 The check (broker.v1 "the broker checks the same before it uses a credential"): the Grant exists, was written by the person in
@@ -10,38 +10,32 @@ newest grant_state is `active`, written by the broker. Two may act under a Grant
 
 Kept keys: a person's key for a Connection is kept in the store under the Grant's id (`grant-<id>`), never in a log, an answer or
 a node. The follower (every 60 s) ends a kept key whose Grant is gone, revoked, expired, or past `expires`: the key is deleted and
-the Grant's kept answers go. The follower writes no `expired` fact on a general Grant in this image.
+the Grant's kept answers go. With a person's last key for a Connection ends the hook their calls of it made (`{hook.url}`): nobody is
+left who asked for its events. A Grant that stands on the person's own account ends by the Fact `expired` when the service ends that
+sign-in (calls/request.py); at `expires` no Fact is written, for whoever reads the Grant sees its time.
 """
 from __future__ import annotations
 
-import re
 import threading
-import time
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
-import httpx
+from ..door.signed import UUID as _UUID
+from .core import Core, Failed
 
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 GRANT_FIELDS = frozenset({"kind", "connection", "person", "automation", "expires", "calls"})
-MAX_DAYS = 365                      # broker.v1: a Grant lives at most 365 days
-INDEX = "grant-keys-index"          # {grant id: connection name}: the Grants whose key is kept
+MAX_DAYS = 365                      # a Grant lives at most so long, as in shared/contracts/broker/broker.schema.json#grant_days/maximum
+INDEX = "grant-keys-index"          # {grant id: [connection name, person]}: the Grants whose key is kept
 
 
 class Refused(Exception):
-    """broker.v1 `refused`: it will never succeed as asked. `reason` is a fixed word, never input."""
+    """broker.v1 `refused`: it will never succeed as asked. `reason` is a fixed word, never input. `needs`: with `budget_exceeded`, which limit stands in
+    the way and to what it is to be raised for this one question, {limit: "unit" | "month", cents}."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, needs: Optional[dict] = None):
         super().__init__(reason)
         self.reason = reason
-
-
-class Failed(Exception):
-    """broker.v1 `failed`: it might succeed later (network, timeout, 5xx, 429). Never kept."""
-
-    def __init__(self, reason: str, retry_after: int = 60):
-        super().__init__(reason)
-        self.reason, self.retry_after = reason, retry_after
+        self.said = {"reason": reason, **({"needs": needs} if needs else {})}
 
 
 def key_path(grant_id: str) -> str:
@@ -142,34 +136,18 @@ def check(*, request: dict, grant: dict, states: list, connection: dict, broker_
     return body
 
 
-class CoreWriter:
-    """Appends one fact on a node as the broker's identity (api.v1 POST /v1/fact). No redirect,
-    no proxy; the token file is read per use and never logged."""
-
-    def __init__(self, base: str, token_file: str, transport: Optional[httpx.BaseTransport] = None):
-        self.base, self.token_file, self._transport = base.rstrip("/"), token_file, transport
+class CoreWriter(Core):
+    """Writes one Fact on a Node as the Broker itself."""
 
     def add_fact(self, node: str, body: dict, source: str, *, once: bool = False) -> None:
         """once: the fact is one per (node, event id, writer) in the core; its 409 "already exists" counts as written."""
-        try:
-            token = open(self.token_file, encoding="ascii").read().strip()
-        except OSError:
-            raise Failed("core_unavailable", 30) from None
-        with httpx.Client(transport=self._transport or httpx.HTTPTransport(), timeout=10, follow_redirects=False,
-                          trust_env=False) as http:
-            try:
-                r = http.post(self.base + "/v1/fact", json={"node": node, "body": body, "source": source},
-                              headers={"Authorization": "Bearer " + token})
-            except httpx.HTTPError:
-                raise Failed("core_unavailable", 30) from None
-        if once and r.status_code == 409:
-            return
-        if r.status_code not in (200, 201):
+        r = self.ask("POST", "/v1/fact", json={"node": node, "body": body, "source": source})
+        if r.status_code not in (200, 201) and not (once and r.status_code == 409):
             raise Failed("core_refused", 30)
 
 
 class KeptKeys:
-    """The persons' keys kept under their Grants' ids, and the follower that ends them (step 8)."""
+    """The persons' keys kept under their Grants' ids, and the pass that ends them."""
 
     def __init__(self, broker, *, grants, kept=None, now: Optional[Callable[[], datetime]] = None, pending=None):
         from datetime import timezone  # noqa: PLC0415
@@ -177,17 +155,26 @@ class KeptKeys:
         self.now = now or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
         self.pending = pending           # a callable run first on every pass (sign_in.SignIn.retry: connect events not yet taken)
+        self.end_hook: Optional[Callable[[str, str], None]] = None      # connection_hooks.ConnectionHooks.end(person, connection); None: no hooks here
 
     def _index(self) -> dict:
         rec = self.b.store.get(INDEX)
         data = rec.data.get("grants") if rec else None
         return data if isinstance(data, dict) else {}
 
-    def keep(self, gid: str, connection: str, value: str) -> None:
+    def _of_person(self, gid: str, grant: Optional[dict]) -> None:
+        """A key kept before the index named its person has the name of its Connection alone: whose it is, its Grant says."""
+        with self._lock:
+            idx = self._index()
+            if grant is not None and isinstance(idx.get(gid), str) and isinstance(grant.get("by"), str):
+                idx[gid] = [idx[gid], grant["by"]]
+                self.b.store.put(INDEX, {"grants": idx})
+
+    def keep(self, gid: str, connection: str, value: str, person: str) -> None:
         with self._lock:
             self.b.store.put(key_path(gid), {"value": value, "connection": connection})
             idx = self._index()
-            idx[gid] = connection
+            idx[gid] = [connection, person]
             self.b.store.put(INDEX, {"grants": idx})
 
     def get(self, gid: str, connection: str) -> str:
@@ -203,10 +190,15 @@ class KeptKeys:
         return self.b.store.get(key_path(gid)) is not None
 
     def end(self, gid: str, *, why: str) -> None:
+        """The key goes first. The Grant leaves the index last: broken off before, the next pass ends what is left."""
         from ..obs import log_event  # noqa: PLC0415
         with self._lock:
             self.b.store.delete(key_path(gid))
             idx = self._index()
+            whose, others = idx.get(gid), [idx[g] for g in idx if g != gid]
+            # an index entry that is a name alone may be this person's too: its hook stays, and ends with that key
+            if self.end_hook is not None and isinstance(whose, list) and whose not in others and whose[0] not in others:
+                self.end_hook(whose[1], whose[0])
             if idx.pop(gid, None) is not None:
                 self.b.store.put(INDEX, {"grants": idx})
         if self.kept is not None:
@@ -224,6 +216,7 @@ class KeptKeys:
                 grant, states = self.grants.fetch(gid)
             except Failed:
                 continue
+            self._of_person(gid, grant)
             if grant is None or ended(states):
                 self.end(gid, why="revoked" if grant is not None else "grant_gone")
                 n += 1
@@ -236,17 +229,3 @@ class KeptKeys:
                 self.end(gid, why="expired")
                 n += 1
         return n
-
-    def start(self, every: int = 60) -> threading.Thread:
-        from ..obs import log_event  # noqa: PLC0415
-
-        def loop():
-            while True:
-                try:
-                    self.tick()
-                except Exception:  # noqa: BLE001 — the follower never dies; the next pass tries again
-                    log_event("grant_follow_fault", level="warning", fields={})
-                time.sleep(every)
-        t = threading.Thread(target=loop, name="grant-key-follower", daemon=True)
-        t.start()
-        return t

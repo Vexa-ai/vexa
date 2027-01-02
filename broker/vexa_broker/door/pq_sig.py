@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import mldsa
 
 DOMAIN = b"brain/request/v2"
 PREFIX = "mldsa65="
-SIGNATURE_BYTES = 3309
+SIGNATURE_BYTES = 3309                  # of ML-DSA-65, by FIPS 204: always exactly so long
 MODES = ("off", "accept", "require")
 
 
