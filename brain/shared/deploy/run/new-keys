@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Which keys does a new Brain need?   They are made here, on the machine, and shown to nobody.
+
+    docker run --rm -i --entrypoint /app/shared/deploy/run/new-keys <image> < owner.dsn | kubectl create -n <namespace> -f -
+    ... new-keys --into <folder>        the same as files, for one machine: compose/brain does this
+
+On the standard input stands one line, how the owner reaches the database, so that it is on no command line. All else is new and random.
+    brain         what the API runs with
+    brain-admin   what it never gets: the line above, and the private half of the machine's key
+Nothing is replaced: `kubectl create` refuses a Secret that is there, and --into a file that is. And a database that holds a Brain has its keys
+already: new ones would open nothing of what the old ones closed. So this looks, if it can reach the database, and refuses.
+"""
+import base64
+import json
+import os
+import secrets
+import sys
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+from shared import postgres  # noqa: E402
+
+
+def main(arguments):
+    if arguments and (len(arguments) != 2 or arguments[0] != "--into"):
+        sys.exit("new-keys: nothing, or --into <folder>")
+    if not arguments and sys.stdout.isatty():
+        sys.exit("new-keys: this is a screen. Send it on: | kubectl create -n <namespace> -f -")
+    owner = sys.stdin.readline().strip()
+    refuse_a_brain_that_has_its_keys(owner)
+    made = new_keys(owner)
+    if arguments:
+        write(made, arguments[1])
+    else:
+        json.dump({"apiVersion": "v1", "kind": "List", "items": [
+            {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": name}, "type": "Opaque", "stringData": holds}
+            for name, holds in made.items()]}, sys.stdout)
+
+
+def refuse_a_brain_that_has_its_keys(owner):
+    try:
+        with postgres.connect(owner, connect_timeout=5) as base:
+            [there] = base.execute("SELECT to_regprocedure('public.core_form()') IS NOT NULL").fetchone()
+    except postgres.Error:
+        print("new-keys: the database does not answer from here, so nobody looked whether a Brain is in it", file=sys.stderr)
+        return
+    if there:
+        sys.exit("new-keys: there is a Brain in this database. Bring back the keys it was made with: README.md, «The way back»")
+
+
+def new_keys(owner):
+    """{the name of a Secret: {what is in it: its text}}"""
+    parts = postgres.parts_of(owner)
+    missing = [k for k in ("host", "dbname", "user", "password") if not parts.get(k)]
+    if missing:
+        sys.exit("new-keys: the line does not say %s" % ", ".join(missing))
+
+    def as_user(name):
+        return postgres.address_of(dict(parts, user=name, password=secrets.token_hex(32)))
+
+    signing, machine = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    return {"brain": {"app.dsn": as_user("core_app"), "verify.dsn": as_user("core_reader"),
+                      "encrypting.key": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+                      "signing.key": private(signing), "signing.pub": public(signing), "machine.pub": public(machine)},
+            "brain-admin": {"owner.dsn": owner, "machine.key": private(machine)}}
+
+
+def private(key):
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+
+
+def public(key):
+    return key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+def write(made, folder):
+    """A folder for each Secret, a file for each thing in it, for its owner alone."""
+    os.umask(0o077)
+    for name, holds in made.items():
+        os.makedirs(os.path.join(folder, name), exist_ok=True)
+        for what, text in holds.items():
+            with open(os.path.join(folder, name, what), "x") as file:      # x: refused if it is there
+                file.write(text)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

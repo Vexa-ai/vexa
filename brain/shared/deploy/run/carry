@@ -1,0 +1,22 @@
+#!/bin/bash
+# The way from a Brain of version 1.6: its Nodes go into a new, empty database.   brain/core/move/README.md says what is done before and after
+#
+#   carry            moves them, and leaves the new database as `start database` leaves one
+#   carry --count    only lists what would not fit, by class. It changes nothing, and the older Brain works on
+#
+#   OLDER_DSN      the older database. It is only read, and nobody writes into it any more: its API is stopped and CONNECT is taken from core_app.
+#                  It names its own `sslmode` and `sslrootcert`: PGSSLROOTCERT is of the new one, and with it psql takes `sslmode=require` for `verify-ca`
+#   MIGRATE_DSN    the new one. The user of each may become core_owner
+#   RULES          another file of rules than core/move/rules
+#   OLDER_PEOPLE, OLDER_DOMAINS, OLDER_OPEN    who may sign in, as the settings of the older program said it: its addresses and its domains, with commas, and whether it is open to
+#                  others, 0, invited or 1. Without them it does not begin, and it stops where nobody who kept the Brain would come in as before
+#   OLDER_STEP_UP  the ids of the guests who could act as Keepers there, if there are any. It stops at any other guest among the Keepers, and says what to do
+#   BROKER_ID      the Broker of the older Brain, if its settings do not name one
+#   BRAIN_DSN, VERIFY_DSN, CORE_APP_CONNECTIONS    as for `start database`
+#
+# Its last line but those of `start` is BRAIN_IDS_FROM=<id>: the API of the new Brain is started with it, and whoever signs in finds the Account they had.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+if [ "${1:-}" = --count ]; then exec core/move/count; fi
+core/move/move
+exec shared/deploy/run/start database

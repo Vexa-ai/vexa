@@ -1,0 +1,44 @@
+{{- if .Values.packages.folders }}
+{{- /* The Packages a new Brain begins with, by a key of the machine in the name of the first Keeper. That person signs in first, and no release can wait
+       for a person: so it never runs by itself, and is started by hand (README.md). Later ones, and other versions of these, come from whoever keeps the
+       Brain: python3 -m installer.pkg install (installer/README.md). */ -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "brain.fullname" . }}-packages
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"      # a CronJob must have one; suspended, it never comes to it
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}packages}}
+        spec:
+          restartPolicy: Never
+          {{- include "brain.podCommon" . | nindent 10 }}
+          containers:
+          - name: packages
+            image: {{ required "packages.image: an image made from the Brain's, with the folders of packages.folders in it" .Values.packages.image }}
+            imagePullPolicy: {{ .Values.image.pullPolicy }}
+            command: {{ concat (list "/app/shared/deploy/run/first-packages") .Values.packages.folders | toJson }}
+            {{- include "brain.secCtx" . | nindent 12 }}
+            env:
+            - {name: BRAIN_API, value: "http://{{ include "brain.fullname" . }}-api:{{ include "brain.port" . }}"}
+            - {name: BRAIN_MACHINE_KEY, value: /run/brain-admin/machine.key}
+            - {name: FIRST_KEEPER_EMAIL, value: {{ .Values.database.firstKeeperEmail | quote }}}
+            {{- include "brain.fromSecret" (list "BRAIN_DSN" .Values.secrets.name "app.dsn") | nindent 12 }}
+            {{- include "brain.dbcaEnv" . | nindent 12 }}
+            resources: {{- toYaml .Values.packages.resources | nindent 14 }}
+            volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: machine, mountPath: /run/brain-admin, readOnly: true}
+            {{- include "brain.dbcaMount" . | nindent 12 }}
+          volumes:
+          - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+          - {name: machine, secret: {secretName: {{ .Values.secrets.admin | quote }}, items: [{key: machine.key, path: machine.key}]}}
+          {{- include "brain.dbcaVolume" . | nindent 10 }}
+{{- end }}

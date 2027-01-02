@@ -1,0 +1,16 @@
+{
+ "id": "google",
+ "name": "Google",
+ "client_id": "",
+ "issuers": [
+  "https://accounts.google.com",
+  "accounts.google.com"
+ ],
+ "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+ "token_url": "https://oauth2.googleapis.com/token",
+ "scope": "openid email profile",
+ "trusted": true,
+ "domain_claim": "hd",
+ "domain_hint": "hd",
+ "picture_host": "googleusercontent.com"
+}

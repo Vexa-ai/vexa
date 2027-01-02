@@ -1,144 +1,104 @@
 #!/bin/bash
-# shared/deploy/proofs/chart.sh · the local proof, one command, on a build host from the repository root:
-#   shared/deploy/proofs/chart.sh          create kind cluster core-state-1120-k8s (node capped 4 CPUs / 6 GB), build+load image v1,
-#                            throwaway Postgres (I4 rules), helm install (migrate hook), seeds via the API, API tests,
-#                            verify job, upgrade to v2 under load, forward-only refusal, rollback to v1 under load, data intact.
-#   shared/deploy/proofs/chart.sh down     delete the cluster and this proof's images (only ours, by name)
-#   PQ_MODE=accept           brain-api runs BRAIN_PQ_MODE=accept; the API tests mint v2 (Ed25519 + ML-DSA-65) bearers (on a fresh cluster:
-#                            a release already installed keeps its mode until the upgrade step)
-# Results: results/deploy/*.log, results/deploy/chart.json. Local ports 18740/18741 (the stand's 18640/18641 stay untouched).
-set -uo pipefail
+# Does the chart install a Brain, and bring it to a newer version and back while people use it?   Needs Docker, kind, kubectl, helm.
+#
+#   shared/deploy/proofs/chart.sh [<older tree of brain/>]     from the older tree to this one. Without it both are this tree under two labels
+#   shared/deploy/proofs/chart.sh down <name>                  takes the cluster of that run and its images away. The run says its name first: brain-trial-chart-<mark>
+#
+#   1. install: new keys, the database, the API, `verify`
+#   2. upgrade while somebody asks all the time: not one question is lost
+#   3. a database that is newer than the image is refused
+#   4. back to the version before, the same way
+#
+# The cluster is one container on this machine, held to 4 processors and 6 GB, with a PostgreSQL that is thrown away. It asks nothing of any other.
+set -euo pipefail
 cd "$(dirname "$0")/../../.."
-export KUBECONFIG=${KUBECONFIG:-$HOME/.kube/config}   # the build host: the default kubectl reads k3s config otherwise
-CL=core-state-1120-k8s; K="kubectl --context kind-$CL"; H="helm --kube-context kind-$CL"; IMG=brain-core-state-1120
-OUT=results/deploy; mkdir -p $OUT; PY=.venv/bin/python; KEYS=$OUT/keys
-STEPS=(); step() { echo "== $(date -u +%H:%M:%SZ) $*"; }
-rec() { STEPS+=("{\"step\":\"$1\",\"ok\":$2,\"note\":\"$3\"}"); echo "   -> $1: $([ $2 = true ] && echo OK || echo FAIL) $3"; }
-if [ "${1:-}" = down ]; then kind delete cluster --name $CL; docker rmi $IMG:v1 $IMG:v2 $IMG:ops-a $IMG:ops-b 2>/dev/null; exit 0; fi
-
-step "schema steps"
-G=$(shared/checks/gates/schema_steps.sh 2>&1); rc=$?; rec schema-steps $([ $rc = 0 ] && echo true || echo false) "$(echo $G | tr -d '"')"
-
-step "cluster"
-kind get clusters | grep -qx $CL || kind create cluster --name $CL --wait 120s >$OUT/kind.log 2>&1 || { echo "kind create failed"; exit 1; }
-docker update --cpus 4 --memory 6g --memory-swap 6g $CL-control-plane >/dev/null && rec cluster true "node capped 4 CPU / 6 GB"
-
-step "images v1, v2"
-# V1_SQL=<dir>: v1 is built with that core/sql, its steps and ledger included, so upgrade v1 -> v2 applies the real steps in between.
-for v in v1 v2; do
-  ctx=.
-  if [ $v = v1 ] && [ -n "${V1_SQL:-}" ]; then
-    ctx=$(mktemp -d); tar -c --exclude=./results --exclude=./.venv --exclude=./spikes . | tar -x -C $ctx
-    rm -rf $ctx/core/sql && cp -r "$V1_SQL" $ctx/core/sql
-  fi
-  docker build -q --memory 2g -f $ctx/core/Dockerfile --build-arg BRAIN_BUILD=$v -t $IMG:$v $ctx >$OUT/build-$v.log 2>&1 || { cat $OUT/build-$v.log; exit 1; }
-  [ "$ctx" != . ] && rm -rf "$ctx"
-  kind load docker-image $IMG:$v --name $CL >/dev/null
-done
-rec images true "$(docker image ls $IMG:v1 --format '{{.Size}}')"
-
-step "secrets + throwaway Postgres"
-mkdir -p $KEYS; [ -f $KEYS/signer.mldsa65.key ] || $PY -m core.api.request.caller_tokens keygen $KEYS >/dev/null   # both pairs, Ed25519 and ML-DSA-65
-pw() { $PY -c 'import secrets;print(secrets.token_hex(16))'; }
-$K get secret brain-pg >/dev/null 2>&1 || $K create secret generic brain-pg --from-literal=postgres=$(pw) --from-literal=identity=$(pw) \
-  --from-literal=meetings=$(pw) --from-literal=state=$(pw) >/dev/null
-g() { $K get secret brain-pg -o jsonpath="{.data.$1}" | base64 -d; }
-$K create secret generic brain-app --from-literal=dsn="host=brain-pg dbname=state user=core_app password=$(g state)" --dry-run=client -o yaml | $K apply -f - >/dev/null
-$K create secret generic brain-migrate --from-literal=dsn="host=brain-pg dbname=state user=postgres password=$(g postgres)" --dry-run=client -o yaml | $K apply -f - >/dev/null
-$K create secret generic brain-cursor --from-literal=cursor.key=$($PY -c 'from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())') --dry-run=client -o yaml | $K apply -f - >/dev/null
-$K create secret generic brain-signer --from-file=signer.pub=$KEYS/signer.pub --from-file=signer.mldsa65.pub=$KEYS/signer.mldsa65.pub --dry-run=client -o yaml | $K apply -f - >/dev/null
-$K create secret generic brain-dev --from-file=signer.key=$KEYS/signer.key --from-file=signer.mldsa65.key=$KEYS/signer.mldsa65.key --dry-run=client -o yaml | $K apply -f - >/dev/null
-$K apply -f shared/deploy/proofs/postgres-local.yaml >/dev/null
-$K rollout status deploy/brain-pg --timeout=180s >/dev/null && sleep 3
-PGP=$($K get pod -l app=brain-pg -o name | head -1)
-i4=$($K exec $PGP -- psql -U postgres -Atc "SELECT string_agg(datname||':'||has_database_privilege('public',datname,'CONNECT')::text, ' ' ORDER BY datname) FROM pg_database WHERE datname IN ('identity','meetings','state','postgres','template1'); SELECT string_agg(rolname||'='||rolconnlimit, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE '%_app'" | tr '\n' ' ')
-echo "$i4" | grep -q true && rec i4 false "$i4" || rec i4 true "$i4"
-
-VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer --set secrets.cursorKey.name=brain-cursor \
- --set devMockSignin.enabled=true --set devMockSignin.signerKey.name=brain-dev --set migrate.bootstrapFixture=true \
- --set api.panelOrigin=http://localhost:18740 --set devMockSignin.webappOrigin=http://localhost:18741"
-case "${PQ_MODE:-off}" in off) ;; accept) VALS="$VALS --set api.pqMode=$PQ_MODE --set secrets.signerPubPq.name=brain-signer --set devMockSignin.signerKey.pqKey=signer.mldsa65.key"
-  export BRAIN_SIGNER_KEY_PQ=$KEYS/signer.mldsa65.key;; *) echo "PQ_MODE: off or accept (require cannot run the dev sign-in cookie)"; exit 1;; esac
-
-step "install v1"
-if $H status brain >/dev/null 2>&1; then rec install true "already installed (re-run)"; else
-  $H install brain shared/deploy/helm/charts/brain $VALS --set image.tag=v1 --wait --timeout 5m >$OUT/install.log 2>&1; rc=$?
-  $K logs job/brain-migrate >$OUT/migrate-v1.log 2>&1
-  rec install $([ $rc = 0 ] && echo true || echo false) "$(tail -1 $OUT/migrate-v1.log)"
+boxes=shared/deploy/proofs/boxes
+k() { kubectl --context "kind-$cluster" "$@"; }
+h() { helm --kube-context "kind-$cluster" "$@"; }
+say() { echo "chart: $*"; }
+fail() { say "FAIL $*"; k get pods; exit 1; }
+if [ "${1:-}" = down ]; then
+  cluster=${2:?which one: the name it said first, brain-trial-chart-<mark>}
+  "$boxes" left "$cluster"             # and no further with a name that is not of a run
+  kind delete cluster --name "$cluster"
+  "$boxes" clear "$cluster"
+  exit
 fi
-$K get pods -o wide >$OUT/pods-v1.txt
+older=${1:-.}
+cluster=$("$boxes" new chart) image=$cluster
+export KIND_EXPERIMENTAL_DOCKER_NETWORK=$cluster       # without it kind puts the cluster into the network `kind`, where everybody's clusters are
+say "all of it is called $cluster, and stays until: chart.sh down $cluster"
 
-pf() { [ -f $OUT/pf.pid ] && kill "$(cat $OUT/pf.pid)" 2>/dev/null; rm -f $OUT/pf.pid; true; }   # only our own port-forward, by pid
-startpf() { pf; $K port-forward svc/brain-api 18740:8080 18741:8081 >$OUT/pf.log 2>&1 & echo $! >$OUT/pf.pid; sleep 3; }
-startpf
-export BRAIN_API=http://127.0.0.1:18740 WEBAPP=http://127.0.0.1:18741 BRAIN_SIGNER_KEY=$KEYS/signer.key BRAIN_SEED=$OUT/seed.json
+say "a cluster, two images"
+kind create cluster --name "$cluster" --wait 120s
+docker update --cpus 4 --memory 6g --memory-swap 6g "$cluster-control-plane" >/dev/null
+docker build -q --memory 2g -f "$older/shared/deploy/images/Dockerfile" --build-arg BRAIN_BUILD=older -t "$image:older" "$older"
+docker build -q --memory 2g -f shared/deploy/images/Dockerfile --build-arg BRAIN_BUILD=newer -t "$image:newer" .
+kind load docker-image "$image:older" "$image:newer" --name "$cluster"
 
-step "seeds (through the API, as the operator)"
-$PY "${PKG_SEED:?set PKG_SEED}/load.py" --out $OUT/seed.json >$OUT/seed.log 2>&1 && $PY shared/stand/fixtures/dev-stand/seed.py $OUT/seed.json >>$OUT/seed.log 2>&1; rec seeds $([ $? = 0 ] && echo true || echo false) "$(grep -i changed $OUT/seed.log | tail -1)"
+say "PostgreSQL, and new keys. The password is made here and is on no command line"
+password=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+k create secret generic brain-pg --from-file=password=<(printf %s "$password") >/dev/null
+printf 'host=brain-pg dbname=brain user=postgres password=%s\n' "$password" \
+  | docker run --rm -i --name "$cluster-keys" --network none --entrypoint /app/shared/deploy/run/new-keys "$image:newer" | k create -f - >/dev/null
+k apply -f shared/deploy/proofs/postgres-local.yaml >/dev/null
+k rollout status deploy/brain-pg --timeout=180s
 
-T() { $PY "$@" >$OUT/t-$(basename $1 .py).log 2>&1; local rc=$?; rec "test:$(basename $1 .py)" $([ $rc = 0 ] && echo true || echo false) "$(tail -1 $OUT/t-$(basename $1 .py).log | tr -d '"' | cut -c1-120)"; }
-step "API tests"
-for t in core/tests/api/smoke.py core/tests/api/records/test_flow.py core/tests/api/mcp/test_endpoint.py core/tests/api/tools/test_tool_ops.py core/tests/api/server/test_account.py core/tests/api/server/test_landing.py; do T $t; done
-CH=$(command -v google-chrome chromium-browser chromium 2>/dev/null | head -1); [ -n "$CH" ] && CHROMIUM=$CH T core/tests/api/server/test_render.py
-
-step "verify (CronJob run now)"
-$K create job verify-now --from=cronjob/brain-verify >/dev/null; $K wait --for=condition=complete job/verify-now --timeout=120s >/dev/null; rc=$?
-$K logs job/verify-now >$OUT/verify.log; rec verify $([ $rc = 0 ] && echo true || echo false) "$(tr '\n' ' ' <$OUT/verify.log)"
-
-SEEDNODE=$($PY -c "import json;print(json.load(open('$OUT/seed.json'))['frame'])")
-datasig() { $PY - <<PYX
-from core.tests.client import call, token; from core.api.records.keys import fid
-st,b = call("GET","/v1/node/$SEEDNODE", tok=token(fid(1)))
-print(st, b.get("rev"), len(b.get("body","")) if isinstance(b,dict) else b)
-PYX
+# release <install|upgrade> <label>
+release() {
+  h "$1" brain shared/deploy/helm/charts/brain --set image.repository="$image" --set image.tag="$2" --set edge.enabled=false \
+    --set api.origin=https://brain.example.test --set database.firstKeeperEmail=keeper@example.test --wait --timeout 5m >/dev/null
 }
-D0=$(datasig 2>&1 | tail -1); echo "   data before: $D0"
+# all_well <label>: this version answers, and `verify` finds nothing wrong
+all_well() {
+  k exec deploy/brain-api -- python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8080/v1/health', timeout=5).read().decode())" | grep -q "$1" \
+    || fail "the API is not the $1 one"
+  k create job "verify-$1-$2" --from=cronjob/brain-verify >/dev/null
+  k wait --for=condition=complete "job/verify-$1-$2" --timeout=120s >/dev/null || { k logs "job/verify-$1-$2"; fail "verify"; }
+}
+# somebody asks through the Service until told to stop, and counts what was lost
+somebody_asks() {
+  k run asking --image="$image:newer" --image-pull-policy=Never --restart=Never --command -- python -c '
+import os, time, urllib.request
+asked = lost = 0
+while not os.path.exists("/tmp/stop"):
+    asked += 1
+    try: urllib.request.urlopen("http://brain-api:8080/v1/health", timeout=5).read()
+    except OSError as why: lost += 1; print(why, flush=True)
+    time.sleep(0.05)
+print("asked %d, lost %d" % (asked, lost))
+raise SystemExit(1 if lost or asked < 20 else 0)' >/dev/null
+  k wait --for=condition=Ready pod/asking --timeout=60s >/dev/null
+}
+nothing_lost() {
+  k exec asking -- touch /tmp/stop
+  k wait --for=jsonpath='{.status.phase}'=Succeeded pod/asking --timeout=60s >/dev/null || { k logs asking; fail "questions were lost in $1"; }
+  say "$1: $(k logs asking | tail -1)"
+  k delete pod asking >/dev/null
+}
 
-loader() {   # in-cluster load through the Service; prints ok/fail counts at the end
-  $K delete pod loader --ignore-not-found >/dev/null 2>&1
-  $K run loader --image=$IMG:v1 --image-pull-policy=Never --restart=Never --command -- python -c "
-import time, urllib.request
-ok=fail=0; end=time.time()+$1; errs={}
-while time.time()<end:
-  for p in ('/healthz','/readyz','/v1/health'):
-    try: urllib.request.urlopen('http://brain-api:8080'+p, timeout=2).read(); ok+=1
-    except Exception as e: fail+=1; errs[type(e).__name__]=errs.get(type(e).__name__,0)+1
-  time.sleep(0.05)
-print('LOAD ok=%d fail=%d %s'%(ok,fail,errs))" >/dev/null; sleep 4; }
-loadres() { $K wait --for=jsonpath='{.status.phase}'=Succeeded pod/loader --timeout=300s >/dev/null; $K logs loader | tail -1; }
+say "1. install"
+release install older || { k logs job/brain-database; fail "install"; }
+all_well older 1
 
-step "upgrade v1 -> v2 under load"
-loader 150
-$H upgrade brain shared/deploy/helm/charts/brain $VALS --set image.tag=v2 --wait --timeout 5m >$OUT/upgrade.log 2>&1; rc=$?
-$K logs job/brain-migrate >$OUT/migrate-v2.log 2>&1
-L=$(loadres); pf; startpf
-B=$(curl -s $BRAIN_API/healthz)
-rec upgrade $([ $rc = 0 ] && echo "$B" | grep -q '"v2"' && echo true || echo false) "migrate: $(tail -1 $OUT/migrate-v2.log) | $L | $B"
-T core/tests/api/smoke.py
-for t in core/tests/api/records/test_flow.py core/tests/api/server/test_account.py core/tests/api/server/test_landing.py; do T $t; done
-$K delete job verify-v2 --ignore-not-found >/dev/null; $K create job verify-v2 --from=cronjob/brain-verify >/dev/null
-$K wait --for=condition=complete job/verify-v2 --timeout=120s >/dev/null; rc=$?
-$K logs job/verify-v2 >$OUT/verify-v2.log; rec verify-v2 $([ $rc = 0 ] && echo true || echo false) "$(tr '\n' ' ' <$OUT/verify-v2.log)"
-SQ=$($K exec $PGP -- psql -U postgres -d state -Atc "SELECT seq||' '||sql_sha FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1")
-rec schema-steps $([ "$SQ" = "$(tail -1 core/sql/steps/ledger)" ] && echo true || echo false) "recorded: $SQ, the ledger's last step: $(tail -1 core/sql/steps/ledger)"
+say "2. upgrade while somebody asks"
+somebody_asks
+release upgrade newer || { k logs job/brain-database; fail "upgrade"; }
+nothing_lost "the upgrade"
+all_well newer 1
 
-step "forward-only: a database ahead of the image is refused"
-AHEAD=$(( $(tail -1 core/sql/steps/ledger | cut -d' ' -f1) + 1 ))   # one step past the image's last: the database is ahead of it
-$K exec $PGP -- psql -U postgres -d state -qc "INSERT INTO brain_deploy.schema_version(seq,sql_sha,build) VALUES ($AHEAD,'x','test-ahead')"
-$K delete pod fwd --ignore-not-found >/dev/null 2>&1
-$K run fwd --image=$IMG:v1 --image-pull-policy=Never --restart=Never --overrides='{"spec":{"containers":[{"name":"fwd","image":"'$IMG':v1","imagePullPolicy":"Never","args":["migrate"],"env":[{"name":"MIGRATE_DSN","valueFrom":{"secretKeyRef":{"name":"brain-migrate","key":"dsn"}}}]}]}}' >/dev/null
-sleep 2; $K wait --for=jsonpath='{.status.phase}'=Failed pod/fwd --timeout=90s >/dev/null; FW=$($K logs fwd | tail -1)
-$K exec $PGP -- psql -U postgres -d state -qc "DELETE FROM brain_deploy.schema_version WHERE seq=$AHEAD AND build='test-ahead'"; $K delete pod fwd >/dev/null
-echo "$FW" | grep -q "no downgrade" && rec forward-only true "$FW" || rec forward-only false "$FW"
+say "3. a database newer than the image is refused"
+in_database() { k exec -i deploy/brain-pg -- psql -U postgres -d brain -v ON_ERROR_STOP=1 -At "$@"; }
+form() { in_database -q -v form=groups -v step="$1" -v files="$2" -v oldest_api="$3" < core/sql/create/upgrades/form.sql; }
+IFS='|' read -r _ step files oldest < <(echo 'SELECT * FROM core_form()' | in_database)
+form $((step + 1)) of-tomorrow "$oldest"
+said=$(release upgrade newer 2>&1) && fail "it was taken"
+k logs job/brain-database | grep "REFUSED" || fail "refused for another reason: $said"
+form "$step" "$files" "$oldest"
 
-step "rollback v2 -> v1 under load"
-loader 120
-$H rollback brain 1 --wait --timeout 5m >$OUT/rollback.log 2>&1; rc=$?
-L=$(loadres); pf; startpf
-B=$(curl -s $BRAIN_API/healthz); D1=$(datasig 2>&1 | tail -1)
-rec rollback $([ $rc = 0 ] && echo "$B" | grep -q '"v1"' && [ "$D0" = "$D1" ] && echo true || echo false) "$L | $B | data before=[$D0] after=[$D1]"
-T core/tests/api/smoke.py
-pf
-
-echo "{\"at\":\"$(date -u +%FT%TZ)\",\"steps\":[$(IFS=,; echo "${STEPS[*]}")]}" >$OUT/chart.json
-echo "== done: $(grep -o '"ok":true' $OUT/chart.json | wc -l) ok, $(grep -o '"ok":false' $OUT/chart.json | wc -l) failed -> $OUT/chart.json"
+say "4. back, while somebody asks"
+somebody_asks
+h rollback brain 1 --wait --timeout 5m >/dev/null || fail "rollback"
+nothing_lost "the way back"
+if [ "$older" = . ]; then all_well older 2; else say "the older verify is not asked: the database stays at the newer step"; fi
+say "PASS. The cluster stays to be looked at: chart.sh down $cluster takes it away"

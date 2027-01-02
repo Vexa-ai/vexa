@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""The same thing is not said by hand in two files.
+
+  shared/checks/twice
+
+  a list      three words or more that stand together in two files of code, in whatever order: one of them asks the other, or both ask a third. Who may not read the other says «as in <file>#<name>» beside it, and `made copies` holds it
+  a number    a page that tells how much a Setting is tells what core/sql/nodes/settings.sql says: `| name | 2 |`, «500 at the most, the Setting `name`», «`name`, usually 14»
+What a contract lists, the code says too; `examples` and `made` hold the two together, so contracts are not read here.
+What it cannot see: lists that are nearly the same, a number of no Setting, and the same thing in other words. For that somebody reads."""
+import ast
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+SAYS_WHERE = re.compile(r"\bas in ([\w./-]+)#")
+SETTINGS = "core/sql/nodes/settings.sql"
+IN_SQL = re.compile(r"\bIN \(((?:\s*'[\w.-]+'\s*,?){3,})\)|'\{((?:\s*[\w.-]+\s*,?){3,})\}'|\bARRAY\[((?:\s*'[\w.-]+'\s*,?){3,})\]")
+USUAL = re.compile(r"^\s*\(\s*'([a-z_]+)',\s*'[a-z-]+',\s*'(\d+)'", re.M)
+TOLD = (re.compile(r"^\| *`(?P<name>\w+)` *\| *(?P<much>\d+) *\|", re.M), re.compile(r"\b(?P<much>\d+)\b[^.|;`\n]{0,40}\*\*Setting\*\* `(?P<name>\w+)`"),
+        re.compile(r"`(?P<name>\w+)`[^.|;`\n]{0,30}\busually (?P<much>\d+)\b"))
+
+
+def lists(path, text):
+    """-> (line, the words) of each list of words alone"""
+    if path.endswith(".sql"):
+        code = tree.without_comments(text)
+        for m in IN_SQL.finditer(code): yield tree.line_of(code, m.start()), frozenset(re.findall(r"[\w.-]+", m[1] or m[2] or m[3]))
+        return
+    for node in ast.walk(ast.parse(text, path)):
+        words = [part.value for part in getattr(node, "elts", []) if isinstance(part, ast.Constant) and isinstance(part.value, str)]
+        if words and len(words) == len(node.elts): yield node.lineno, frozenset(words)
+
+
+def said_twice():
+    where, sources = {}, {}
+    for path in tree.files():
+        if path.startswith("shared/contracts/") or "/upgrades/" in path: continue
+        text = tree.read(path)
+        for line, words in lists(path, text):
+            if len(words) < 3: continue
+            source = SAYS_WHERE.search(text.split("\n")[line - 1])
+            if source: sources.setdefault(words, set()).update((source[1], path))
+            else: where.setdefault(words, {}).setdefault(path, line)
+    for words, files in where.items():
+        its = sources.get(words, set())                                  # the copies that say where it stands, and that place
+        for path in sorted(set(files) - its) if its or len(files) > 1 else (): yield "%s:%d lists %s, and so does another file: say it once" % (path, files[path], ", ".join(sorted(words)))
+
+
+def other_numbers():
+    usual = dict(USUAL.findall(tree.read(SETTINGS)))
+    for path in tree.files(ends=(".md",)):
+        text = tree.read(path)
+        for m in (m for form in TOLD for m in form.finditer(text)):
+            if usual.get(m["name"], m["much"]) != m["much"]: yield "%s:%d says %s of %s, and %s says %s" % (path, tree.line_of(text, m.start()), m["much"], m["name"], SETTINGS, usual[m["name"]])
+
+
+if __name__ == "__main__": tree.tell([*said_twice(), *other_numbers()], "no list of words stands in two files, and the pages tell the numbers of the Settings as they are")

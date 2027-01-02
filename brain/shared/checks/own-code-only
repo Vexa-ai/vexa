@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""The core, the installer and the road to the database run only their own code, and each power stands in one place.
+
+  shared/checks/own-code-only
+
+Read from the code as Python reads it, not by words. A mistake is:
+  loads     a module that is not on the list below, or code made while running: exec, eval, compile, __import__, importlib, pickle. Which of our own parts one may lean on, places says
+  runs      another program: os.system, os.popen, os.fork, os.exec…, os.spawn…, os.kill
+  powers    one of POWERS anywhere but where it belongs
+It is a tripwire on the known ways, not a wall: a way it does not name is for whoever reads the change."""
+import ast
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+# of Python itself: they load no code. Of others: the database, encrypting and signing
+MODULES = {"__future__", "base64", "bisect", "collections", "concurrent", "contextlib", "copy", "dataclasses", "datetime", "decimal", "difflib", "enum", "functools", "gzip", "hashlib", "heapq", "hmac",
+           "html", "http", "io", "ipaddress", "itertools", "json", "logging", "math", "os", "pathlib", "queue", "random", "re", "secrets", "select", "selectors", "socket",
+           "ssl", "string", "sys", "threading", "time", "traceback", "types", "typing", "unicodedata", "urllib", "uuid", "zoneinfo", "argparse", "signal",
+           "cryptography"}
+# what one part alone needs, and where. The installer stands on somebody's own machine, and reads a Package without running it. ctypes calls a library
+# that is no Python: a wrong call ends the process
+ONLY_IN = {"ctypes": "shared/postgres/connection.py", "ast": "installer/", "keyword": "installer/read/", "fnmatch": "installer/to_nodes/", "jsonschema": "installer/to_nodes/", "zlib": "installer/send/",
+                "stat": "installer/send/sign_in.py", "webbrowser": "installer/send/sign_in.py"}
+# {file: {what it does that no other may: why it may}}. Each is said whole, as the fault begins
+ALLOWED = {
+    "core/api/nodes/form.py": {"getattr with": "the pieces of a Node, facts, links and rights, asked for by a name that stands in the same function"},
+    "core/api/nodes/operations.py": {"imports inspect": "reads which words each of its own functions takes, so that they stand once"},
+    "core/api/server/start.py": {"os._exit runs": "the end of the process: a thread that hangs must not keep it"}}
+MAKES_CODE = {"exec", "eval", "compile", "__import__", "breakpoint", "globals", "locals", "vars", "__builtins__", "exec_module", "load_module",
+              "__subclasses__", "__globals__", "__code__", "__bases__", "__mro__"}
+RUNS = re.compile(r"(system|popen|fork|forkpty|exec\w*|spawn\w*|posix_spawn\w*|kill|killpg|startfile|_exit)$")
+# what is read as a word of the code -> where alone it may stand, and why there
+POWERS = [
+    (r"urlopen|build_opener|create_connection|create_server|getaddrinfo|HTTPS?Connection|socket\.(socket|socketpair|fromfd)|connect_ex"
+     r"|socket\(\)\.connect|postgres\.(connection\.)?connect", ("core/api/server/wire.py", "installer/send/http.py", "core/api/server/command.py", "shared/postgres/__init__.py"),
+     "opens a connection: what is outside comes through core/api/request/outside.py, and only a command of whoever runs the Brain comes as the owner of the database"),
+    (r"\w*HTTPServer|\w*TCPServer", ("core/api/server/connection.py", "installer/send/sign_in.py"), "listens for others: only the server does, and the sign-in of the installer, on its own machine"),
+    (r"os\.environb?|os\.getenvb?", ("core/api/server/start.py", "core/api/server/command.py", "installer/pkg.py", "installer/send/sign_in.py"), "reads the environment: settings come through outside().settings"),
+    (r"take_connection", ("core/api/request/pool.py", "core/api/request/transaction.py"), "goes to the database past core/api/request/transaction.py"),
+    (r"own_connection", ("core/api/request/outside.py", "core/api/server/wire.py", "core/api/changes/leader.py", "core/api/changes/listener.py"),
+     "takes a connection of its own: only who leads and who listens for news hold one"),
+    (r"signal\.\w+", ("core/api/server/start.py", "core/api/server/command.py", "installer/pkg.py"), "hears the signals of the machine: only the start does"),
+]
+TOLD = [(r"\bcore_act_as\(", ("core/api/request/transaction.py",), "tells the database who acts: only core/api/request/transaction.py does"),
+        (r"set_config\(\s*'core\.", (), "sets by hand what core_act_as sets")]
+
+
+def words(code):
+    """-> (line, the whole name with its points) of every name that is read. After `import socket as s`, s.socket() is read as socket.socket"""
+    real = {a.asname or a.name: a.name for n in ast.walk(code) if isinstance(n, ast.Import) for a in n.names}
+    real |= {a.asname or a.name: "%s.%s" % (n.module, a.name) for n in ast.walk(code) if isinstance(n, ast.ImportFrom) for a in n.names}
+    for n in ast.walk(code):
+        if isinstance(n, (ast.Name, ast.Attribute)):
+            first, point, rest = whole(n).partition(".")
+            yield n.lineno, real.get(first, first) + point + rest
+        if isinstance(n, ast.ImportFrom): yield from ((n.lineno, "%s.%s" % (n.module, a.name)) for a in n.names)
+
+
+def whole(n):
+    """a name with all its points, and with what is called on the way: socket.socket().connect. What was worked out in another way has no name: `.connect`"""
+    if isinstance(n, ast.Name): return n.id
+    if isinstance(n, ast.Attribute): return "%s.%s" % (whole(n.value), n.attr)
+    if isinstance(n, ast.Call): return whole(n.func) + "()"
+    return ""
+
+
+def faults():
+    for top in ("core/api", "installer", "shared/postgres"):
+        for path in tree.files(top, ends=(".py",)):
+            text = tree.read(path)
+            code = ast.parse(text, path)
+            for n in ast.walk(code):
+                asked = [a.name for a in n.names] if isinstance(n, ast.Import) else ["%s.%s" % (n.module, a.name) for a in n.names] if isinstance(n, ast.ImportFrom) else []
+                if isinstance(n, ast.ImportFrom) and n.level: yield "%s:%d imports by a point: write the whole name" % (path, n.lineno)
+                for name in asked:
+                    if name.split(".")[0] not in (*MODULES, *tree.OURS) and not path.startswith(ONLY_IN.get(name.split(".")[0], "nowhere")):
+                        yield "%s:%d imports %s, which is not on the list" % (path, n.lineno, name)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                    for told, where, why in TOLD:
+                        if path not in where and re.search(told, n.value): yield "%s:%d %s" % (path, n.lineno, why)
+                if isinstance(n, ast.Call) and getattr(n.func, "id", None) in ("getattr", "setattr", "delattr") and len(n.args) > 1 \
+                        and not isinstance(n.args[1], ast.Constant):
+                    yield "%s:%d %s with a name made while running" % (path, n.lineno, n.func.id)
+            for line, name in sorted(set(words(code))):
+                last = name.rsplit(".", 1)[-1]
+                if last in MAKES_CODE and not name.startswith("re."): yield "%s:%d %s makes code while running" % (path, line, name)
+                if name.startswith("os.") and RUNS.match(last): yield "%s:%d %s runs or ends a program" % (path, line, name)
+                for power, where, why in POWERS:
+                    if path not in where and re.search(r"(^|\.)(%s)$" % power, name): yield "%s:%d %s: %s" % (path, line, name, why)
+
+
+def not_allowed():
+    """the faults without what ALLOWED lets one file do; and what stands there and is done no more"""
+    done = set()
+    for fault in faults():
+        place, _, what = fault.partition(" ")
+        path = place.split(":")[0]
+        known = next((begins for begins in ALLOWED.get(path, ()) if what.startswith(begins)), None)
+        if known: done.add((path, known))
+        else: yield fault
+    for path in ALLOWED:
+        for begins in ALLOWED[path]:
+            if (path, begins) not in done: yield "shared/checks/own-code-only:1 allows %s «%s», which it does no more: take the line out" % (path, begins)
+
+
+if __name__ == "__main__": tree.tell(not_allowed(), "the core and the installer run only their own code, and each power stands in one place")

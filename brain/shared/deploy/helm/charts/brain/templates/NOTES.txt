@@ -1,0 +1,16 @@
+The Brain opens at {{ include "brain.origin" . }}
+{{- if .Values.edge.enabled }}
+
+Point the DNS of {{ .Values.edge.host }} at the address of its load balancer; the certificate comes with the first visit:
+  kubectl get service -n {{ .Release.Namespace }} {{ include "brain.fullname" . }}-edge
+{{- end }}
+{{- if not .Values.signin.secretName }}
+
+A link to sign in with, good once and for a few minutes:
+  kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "brain.fullname" . }}-api -- python -B -m core.api.server.command link {{ .Values.database.firstKeeperEmail | default "<address>" }}
+{{- end }}
+{{- if and .Release.IsInstall .Values.packages.folders }}
+
+After you signed in for the first time, the first Packages:
+  kubectl create job -n {{ .Release.Namespace }} first-packages --from=cronjob/{{ include "brain.fullname" . }}-packages
+{{- end }}

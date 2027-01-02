@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Types and dangerous code: no more than there were.
+
+  shared/checks/mistakes
+
+known.json has how many of each a file had. More is a fault, and fewer is written down: tree.py.
+
+  wrong        ruff: what is surely a fault, no matter of taste
+  types        mypy, as the Python of the image, installed packages not read: so it counts the same on every machine
+  dangerous    bandit, medium and worse, tests left out
+  silenced     a comment that silences one of these is counted like what it hides"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools.txt"), encoding="utf-8") as f: TOOLS = dict(line.strip().split("==") for line in f if "==" in line)
+SEEN = set()
+SURE = "F,B,E9,E711,E712,E713,E714,E721,E722"
+SILENCED = re.compile(r"#\s*(?:nosec\b|type:\s*ignore\b|noqa\b)")
+CODE = ("core/api", "installer")
+
+
+def run(tool, *more):
+    done = subprocess.run([sys.executable, "-m", tool, *more], cwd=tree.BRAIN, capture_output=True, text=True, timeout=600, env=dict(os.environ, MYPYPATH="."))
+    if "No module named %s" % tool in done.stderr:             # a tool that is not here finds nothing, and that proves nothing
+        print("%s is not here: python3 -m pip install %s" % (tool, " ".join("%s==%s" % t for t in TOOLS.items())))
+        sys.exit(3)
+    if tool not in SEEN:                                       # another version counts otherwise: the numbers would say something of the machine
+        said = subprocess.run([sys.executable, "-m", tool, "--version"], capture_output=True, text=True, timeout=60).stdout
+        if not re.search(r"(?<![\d.])%s(?![\d.])" % re.escape(TOOLS[tool]), said):
+            print("%s is here as %s, and the counts are of %s: python3 -m pip install %s==%s" % (tool, " ".join(said.split())[:40], TOOLS[tool], tool, TOOLS[tool]))
+            sys.exit(3)
+        SEEN.add(tool)
+    if done.returncode not in (0, 1) or "Traceback (most recent" in done.stderr: sys.exit("%s failed: %s" % (tool, done.stderr[-400:]))
+    return done.stdout
+
+
+def by_file(text, form):
+    out = {}
+    for m in re.finditer(form, text, re.M): out[m[1]] = out.get(m[1], 0) + 1
+    return out
+
+
+def count():
+    code, tests = tree.files(*CODE, ends=(".py",)), tree.files(*CODE, "core/tests", "shared/stand", ends=(".py",), tests=True)
+    dangerous = json.loads(run("bandit", "-q", "-ll", "-f", "json", *code) or "{}").get("results", [])
+    now = {"wrong": by_file(run("ruff", "check", "--isolated", "--select", SURE, "--output-format", "concise", "--exit-zero", *tests), r"^([^\s:]+):\d+:\d+: [A-Z]+\d+"),
+           "types": by_file(run("mypy", "--python-version", "3.12", "--no-site-packages", "--ignore-missing-imports", "--follow-imports=silent", "--no-error-summary",
+                                "--namespace-packages", "--explicit-package-bases", "--cache-dir", os.path.join(tree.BRAIN, "results", ".mypy"), *code), r"^([^\s:]+):\d+: error:"),
+           "dangerous": by_file("\n".join(d["filename"] for d in dangerous), r"^(.+)$"),
+           "silenced": {p: n for p in tests if (n := len(SILENCED.findall(tree.read(p))))}}
+    return {what: dict(sorted(of.items())) for what, of in now.items()}
+
+
+def faults():
+    """a line for each, so that as many as known.json knows of may stay"""
+    for what, of in count().items():
+        for where, n in of.items(): yield from ["%s:1 %s" % (where, what)] * n
+
+
+if __name__ == "__main__": tree.tell(faults(), "no more mistakes than are known")

@@ -1,0 +1,4 @@
+# The tools of `mistakes`. Another version counts otherwise, so each is pinned here and nowhere else
+ruff==0.17.7
+mypy==2.4.1
+bandit==1.9.4

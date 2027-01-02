@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""The same thing is not worked out in two functions of the database.
+
+  shared/checks/worked-out-once
+  shared/checks/worked-out-once <function>      and shows what it has in common with others
+
+Of every function in core/sql, whatever file it stands in, the text is read without its comments, and without the names that whoever wrote it chose freely: an alias, a variable, a $1.
+What is left of two functions is laid side by side. Where LONG words and signs in a row are the same, and NAMED of them or more say what it is about, such as a function that is asked,
+a column of one table alone or a value, one of the two asks the other, or both ask a third. What every question to the tables has in it, such as `id` or `kind`, says nothing of that.
+The pairs there are and nobody has mended stand in known.json.
+What it cannot see: the same thing in other words or in another order, a run that is shorter, and what a program works out too. For that somebody reads: the table of every function in
+flows/principles/code.md. Who may ask the few that decide is held by one-place-for-rights."""
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+LONG, NAMED = 22, 3
+FUNCTION = re.compile(r"CREATE FUNCTION (core_\w+)\(.*?\bAS\s*\$\$(.*?)\$\$", re.S)
+WORD = re.compile(r"'(?:[^']|'')*'|\"[^\"]+\"|\$\d+|[A-Za-z_]\w*|\d+|[<>=!|:&@?#~-]+|[^\s\w]")
+OF_SQL = set("""all and any array array_agg as asc begin between bool_and bool_or by case coalesce constant continue count cross declare default delete desc distinct do else elsif end except exception
+    execute exists exit false filter for found from full greatest group having if in insert intersect into is join lateral least left like limit loop materialized max min not now null nullif offset on or
+    order over partition perform query raise record recursive return returning returns select set strict string_agg then true union unnest update using values when where while with""".split())
+EVERYWHERE = set('id node nodes kind ended src dst body by at stands closed until rev seq link fact jsonb jsonb_typeof array_remove any uuid text int boolean "group" "right"'.split())
+
+
+def words(code):
+    """-> the words of a function, with «·» for each name that was chosen freely"""
+    said, before, out = WORD.findall(code), "", []
+    for word, after in zip(said, said[1:] + [""]):
+        low = word.lower()
+        if low in OF_SQL: out.append(low)
+        elif not re.match(r"[A-Za-z_$]", word) or after == "(" or before in (".", "from", "join") or low.startswith("core_"): out.append(word)
+        else: out.append("·")
+        before = low
+    return out
+
+
+def functions():
+    for path in tree.files("core/sql", ends=(".sql",)):
+        if "/upgrades/" in path: continue
+        text = tree.without_comments(tree.read(path)).replace("public.", "")
+        for found in FUNCTION.finditer(text): yield path, tree.line_of(text, found.start()), found[1], tuple(words(found[2]))
+
+
+def telling(run): return sum(word not in OF_SQL and word not in EVERYWHERE and bool(re.match(r"['\"A-Za-z_]", word)) for word in set(run))
+
+
+def in_common(all_):
+    """-> {(one, another): the longest run they share}"""
+    where, pairs = {}, {}
+    for of, (*_, said) in enumerate(all_):
+        for start in range(len(said) - LONG + 1): where.setdefault(tuple(said[start:start + LONG]), []).append((of, start))
+    for places in where.values():
+        for n, (one, start) in enumerate(places):
+            for another, there in places[n + 1:]:
+                a, b = all_[one][3], all_[another][3]
+                if one == another or start and there and a[start - 1] == b[there - 1]: continue        # the run began before, and is looked at there
+                long = LONG
+                while start + long < len(a) and there + long < len(b) and a[start + long] == b[there + long]: long += 1
+                run = a[start:start + long]
+                if telling(run) >= NAMED and long > len(pairs.get((one, another), ())): pairs[one, another] = run
+    return pairs
+
+
+if __name__ == "__main__":
+    all_ = list(functions())
+    pairs = {(all_[one], all_[another]): run for (one, another), run in in_common(all_).items()}
+    for name in sys.argv[1:]: print("\n".join("%s and %s: %s" % (one[2], another[2], " ".join(run)) for (one, another), run in pairs.items() if name in (one[2], another[2])))
+    tree.tell(["%s:%d %s works out what %s in %s does: let one ask the other" % (another[0], another[1], another[2], one[2], one[0]) for one, another in pairs],
+              "no two functions of the database work out the same")

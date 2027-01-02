@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""One folder, one concern; one file, one concern. What belongs to a concern stands in its file and in no other.
+
+  shared/checks/one-concern
+
+Three things are looked at:
+  every file says at its top what it is for. That every folder and file is told of in a page, places sees to
+  what can be known by its form stands only with its owner: OWNERS below. A new sort of thing that is to have one place gets a line there
+  each table says how long its rows stay, `-- stays: <how long, or what ends it>` above it in tables.sql, and somebody in core/sql ends them: a term nobody keeps is none
+Who may do what is such a concern too, and the largest: one-place-for-rights looks at it, for it needs more than a form.
+What it cannot see: a rule that is said again in other words, or a file whose head says one thing and does two. For that somebody reads."""
+import ast
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+SQL = "core/sql/"
+TABLES = SQL + "tables/tables.sql"
+# the concern | how it is known | the file that owns it
+OWNERS = (
+    ("a table",                      r"\bCREATE\s+(?:UNLOGGED\s+|TEMP\w*\s+)?TABLE\b|\bCREATE\s+SEQUENCE\b", TABLES),
+    ("an index",                     r"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b",                                    SQL + "tables/indexes.sql"),
+    ("a user of the database",       r"\bCREATE\s+(?:ROLE|USER)\b",                                          SQL + "create/database-users.sql"),
+    ("what the API may call",        r"\bGRANT\s+(?!USAGE\s+ON\s+SCHEMA\b)[^;]*\bTO\s+core_app\b",                                     SQL + "create/api-may-call.sql"),
+    ("a wall around a table",        r"\bCREATE\s+POLICY\b",                                                 SQL + "access/walls.sql"),
+)
+# the piece of a table for one day is made on that day; what it is, tables.sql says
+BUT = {(SQL + "reading/changes.sql", "a table"): r"CREATE TABLE public\.%I PARTITION OF public\.change\b"}
+
+# a table whose rows go without DELETE, and how
+OTHERWISE = {"change": "laid in a piece for each day; core/sql/reading/changes.sql drops a whole piece, by a name it makes of the day"}
+TABLE = re.compile(r"^CREATE (?:UNLOGGED )?TABLE (?:public\.)?(\w+)", re.M)
+
+
+def says(path, text):
+    """-> whether the top of a file says what it is for"""
+    if path.endswith(".py"):
+        try: return bool(ast.get_docstring(ast.parse(text)))
+        except SyntaxError: return False
+    return text.lstrip().startswith("--")
+
+
+def faults():
+    for path in tree.files(ends=(".py", ".sql")):
+        text = tree.read(path)
+        if text.strip() and "/upgrades/" not in path and not says(path, text): yield "%s:1 does not say at its top what it is for" % path
+        if not path.endswith(".sql") or "/upgrades/" in path: continue
+        code = tree.without_comments(text)
+        for what, known, owner in OWNERS:
+            if path == owner: continue
+            but = BUT.get((path, what))
+            for found in re.finditer(known, code):
+                if but and re.match(but, code[found.start():]): continue
+                yield "%s:%d makes %s: all of them stand in %s" % (path, tree.line_of(code, found.start()), what, owner)
+
+
+def without_an_end():
+    """a table that does not say how long its rows stay, or whose rows nobody ends"""
+    text = tree.read(TABLES)
+    code = {p: tree.without_comments(tree.read(p)) for p in tree.files("core/sql", ends=(".sql",))}
+    ends = {name for path, sql in code.items() if "/upgrades/" not in path for name in re.findall(r"DELETE FROM (?:ONLY )?(?:public\.)?(\w+)", sql)}
+    for m in TABLE.finditer(text):
+        name, line = m[1], tree.line_of(text, m.start())
+        above = []
+        for before in reversed(text[:m.start()].rstrip("\n").split("\n")):       # the comment that touches the table
+            if before.startswith("CREATE SEQUENCE "): continue                   # what numbers its rows is made just before it
+            if not before.startswith("--"): break
+            above.append(before)
+        piece = re.match(r"\s+PARTITION OF ", text[m.end():])                      # a piece of a table: what is said of the whole holds for it
+        if piece: continue
+        if not any(re.match(r"-- stays: \S", a) for a in above):
+            yield "%s:%d %s does not say how long its rows stay: `-- stays: ...` above it" % (TABLES, line, name)
+        elif name not in ends and name not in OTHERWISE:
+            yield "%s:%d nothing in core/sql ever takes a row out of %s" % (TABLES, line, name)
+
+
+if __name__ == "__main__": tree.tell([*faults(), *without_an_end()], "every file says what it is for, what belongs to one stands in no other, and the rows of every table end")

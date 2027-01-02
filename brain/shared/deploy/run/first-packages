@@ -1,0 +1,35 @@
+#!/bin/bash
+# Which Packages does a new Brain begin with, and how does a later version come in?   first-packages [--seen <number>] [--decide <what>]... <folder>...
+#
+# Puts them in for everybody, by a key of the machine in the name of the first Keeper. So that person signs in first: before, nobody keeps the
+# Brain, and this stops and says so. All of them in one request: all or none. With no folder there is nothing to do: the Brain stands empty.
+# A key of the machine puts nothing in by itself: it shows what would change, what goes and what somebody gains, gives the address of a page, and waits until that person has said yes
+# there to exactly that. Whoever stops it loses nothing: with --seen and the number that was shown the same command asks again. --decide: what becomes of Nodes whose Kind goes.
+#   BRAIN_API            where the API answers, inside the network
+#   BRAIN_DSN            the API's own way to the database
+#   BRAIN_MACHINE_KEY    a file: the private half of the machine's key
+#   FIRST_KEEPER_EMAIL   the address of the first Keeper
+set -euo pipefail
+said=()
+while [[ ${1:-} = --* ]]; do
+  case $1 in --seen|--decide) said+=("$1" "${2:?}"); shift 2;; *) echo "first-packages: $1 is not known here" >&2; exit 2;; esac
+done
+[ $# -gt 0 ] || { echo "first-packages: none given; the Brain stands empty"; exit 0; }
+cd "$(dirname "$0")/../../.."
+: "${BRAIN_API:?}" "${BRAIN_DSN:?}" "${BRAIN_MACHINE_KEY:?}" "${FIRST_KEEPER_EMAIL:?}"
+
+folder=$(mktemp -d); trap 'rm -rf "$folder"' EXIT
+export HOME=$folder
+
+# The API may only be starting. After five minutes it is not.
+answers() { python -B -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1] + "/readyz", timeout=5)' "$BRAIN_API" 2>/dev/null; }
+until answers; do
+  [ $SECONDS -lt 300 ] || { echo "first-packages: the API at $BRAIN_API is not ready" >&2; exit 1; }
+  sleep 3
+done
+
+# Nobody signed in with this address yet: the command says that nobody here has it. Whether they keep the Brain no key can tell, for by a key nobody does: the database asks it when they say yes on the page
+python -B -m core.api.server.command key --for "$FIRST_KEEPER_EMAIL" --what machine --days 1 --into "$folder/key" >/dev/null || {
+  echo "first-packages: nobody signed in with $FIRST_KEEPER_EMAIL yet. Sign in with this address first, then run this again. Nothing was put in" >&2; exit 1; }
+case " ${said[*]:-} " in *" --seen "*) how=();; *) how=(--ask);; esac
+python -B -m installer.pkg install "$@" --brain "$BRAIN_API" --token-file "$folder/key" --inside ${how[@]+"${how[@]}"} ${said[@]+"${said[@]}"}

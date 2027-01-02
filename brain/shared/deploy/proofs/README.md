@@ -1,36 +1,24 @@
-# Proofs
+# proofs
 
-Scripts that show an install works, on throwaway containers or a local cluster with made data, never on a brain anyone uses. Each says at
-its top how to run it. Run them from `brain/`.
+Does an install work? Each script does what Dana would do, on containers that are thrown away, with made-up data, and never on a **Brain** anyone uses. Run them from `brain/`.
 
-| Script | What it proves | Needs |
-|---|---|---|
-| [`rendered_chart.py`](rendered_chart.py) | what the chart renders, and which values it refuses | helm |
-| [`capacity.py`](capacity.py) `<values.yaml>...` | the connections those values allow fit the database's limits, with the pooler and without | nothing |
-| [`imagecheck.sh`](imagecheck.sh) | the image installs an empty database whose schema equals the seal, a second install changes nothing, and the API is ready | Docker |
-| [`nsucheck.sh`](nsucheck.sh) | an administrator without superuser rights can install and upgrade | Docker, git |
-| [`recovery.sh`](recovery.sh) | a database comes back to a moment between two backups: what was before is there, what was after is not | Docker |
-| [`chart.sh`](chart.sh) | the chart on a cluster: install, upgrade under load, a refused downgrade, rollback | Docker, kind, helm |
-| [`ops.sh`](ops.sh) | on the cluster of `chart.sh`: backup and restore, restart, a planted fault found | the same |
-| [`workercheck.sh`](workercheck.sh) | two processes of the API run each automation once | Docker, `PKG_SEED` |
-| [`presscheck.sh`](presscheck.sh) | a press makes one record in either process and takes its target from the database | Docker, `PKG_SEED` |
-| [`connstandcheck.sh`](connstandcheck.sh) | the broker reads the connections only with its one link | Docker, `PKG_SEED` |
+- **Concern:** whether an install works.
+- **Without it:** the first to try a new image or chart would be Dana, on a **Brain** with people in it.
+- **With the others:** it takes the image, the chart and `run/` as they are. [checks/check](../../checks/README.md) runs the first every time and the second with `release`; the third a person starts.
+- **Tried alone:** each makes all it needs by itself and throws it away: a database, keys, a cluster. Nothing else has to be there but the tool its line names.
 
-Not proven by any script here: a brain under load going through many schema steps and back by one, and an upgrade repairing old
-wrong rows (`core/tests/api/records/test_old_data.py` writes and checks them, but nothing runs it across a step).
+Others may have boxes on the same machine. So each container, network, volume and image that a trial makes is called `brain-trial-<what>-<mark>`, with a mark of its own for each run, and a run takes away
+only what has its own mark. That holds for these, for [run/restore](../run/restore), [load](../../load/README.md), the [move](../../../core/move/README.md) and the [tests of the core](../../../core/tests/README.md).
 
-`PKG_SEED` is a folder of seed records with a `load.py`; it is not in this repository, so the last three do not run from a clone alone.
+## The files
 
-[`loadloop.py`](loadloop.py) is the load the others run against the API, [`postgres-local.yaml`](postgres-local.yaml) the throwaway
-database of `chart.sh`, and [`test/`](test/README.md) what the scripts run.
+- [boxes](boxes): **what the boxes of a trial are called**, and which of them it may take away. All the others ask it.
+- [rendered_chart.py](rendered_chart.py): **what the chart lays down**, and which values it refuses. It needs helm.
+- [imagecheck.sh](imagecheck.sh): **the image makes a Brain** in an empty database, a second start changes nothing, and the API is ready. Then [run/restore](../run/restore) brings it back from a copy, and says no of three
+  copies that are not whole. It needs Docker.
+- [chart.sh](chart.sh) `[<older tree>]`: **a whole life in a cluster**: an install, a newer version while somebody asks, a newer database refused, the way back. Its cluster stays to be looked at, until `chart.sh down <name>`. It needs Docker, kind and helm, and is run by hand before
+  a release, with the tree of the release before. [postgres-local.yaml](postgres-local.yaml) is its database.
 
-[`../../checks/check`](../../checks/README.md) runs `rendered_chart.py` every time and `imagecheck.sh` with `check release`;
-[`../../checks/nightly`](../../checks/nightly) runs `workercheck.sh`. The other scripts are run by hand.
+Whether *your* database comes back from its copy, only a copy of it can say: try one with [run/restore](../run/restore).
 
-`imagecheck.sh`, `loadloop.py` and `test/` are copied by path into the image, so they keep their places.
-
-## Run one alone
-
-```
-python3 shared/deploy/proofs/rendered_chart.py
-```
+**Not shown by any of them:** coming back to a moment between two copies, which belongs to whoever runs the PostgreSQL server; and the **Broker**, the pooler and **Edge** in a cluster.

@@ -1,78 +1,100 @@
 #!/bin/bash
-# shared/deploy/proofs/imagecheck.sh · the image must start. Called by `shared/checks/check release`; runs alone from the repository root.
-#   1. builds the image from this tree (core/Dockerfile),
-#   2. starts a throwaway postgres:17.12 (production's major; the schema seal is recorded on it and shared/checks/gates/seal refuses any
-#      other major) on docker's DEFAULT bridge (no custom network: the build host has no free pools),
-#   3. creates core_app WITH a password the way the chart's Postgres does (shared/deploy/proofs/postgres-local.yaml): migrate never sets it
-#      (core/sql/logins.sql creates core_app without one), so without this step the API cannot log in,
-#   4. runs `migrate` on the empty database with FIRST_OPERATOR_EMAIL (the real install path, not the stand fixture); the operator
-#      is the id migrate prints,
-#   4b. digests the fresh schema and requires it equal to schema.seal.json (shared/checks/gates/seal check-schema),
-#   4c. runs `migrate` again on that database: it must say there is nothing to do and leave every row and the schema as they were,
-#   5. starts `api` with BRAIN_DSN as core_app and requires /readyz 200 with schema == the last step of core/sql/steps/ledger and /healthz 200,
-#   6. and a read as the owner (GET /v1/node/<owner>) on that new brain answers 200 with that node: the install writes the Limits
-#      record every read needs (core/sql/first-operator.sql), so a new brain works before any package is installed.
-# Everything is capped (--cpus/--memory), uniquely named, removed on exit, and has a self-delete timer (IMAGECHECK_TTL s, 900).
-# KEEP=1 leaves the containers and prints their names (they still self-delete at the TTL). Exit 0 = PASS.
-set -uo pipefail
+# Does the image make a Brain, and does one come back from its copy?   shared/deploy/proofs/imagecheck.sh     (needs Docker; `checks/check release` runs it)
+#
+#   1. the image is made from this tree, and an empty PostgreSQL 17 is put beside it
+#   2. `start database` makes the Brain. A second time it finds nothing to do and changes nothing
+#   3. the API runs with the fewest rights, and `verify` finds nothing wrong
+#   4. `run/restore` says of a copy of it that it came back whole, and says no of three that did not: one cut short, one in which the report finds a fault,
+#      and one in which what the database makes from the rest differs. It leaves no container behind
+#
+# The containers have a network of their own without a way out. All of it is called brain-trial-imagecheck-<mark> and something behind it (`boxes`). Everything
+# is removed at the end, and after 30 minutes in any case.
+set -euo pipefail
 cd "$(dirname "$0")/../../.."
-N=imgchk-$(date -u +%H%M%S)-$$; IMG=brain-imgchk:$N; TTL=${IMAGECHECK_TTL:-900}
-PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); APW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-TMP=$(mktemp -d); SEQ=$(tail -1 core/sql/steps/ledger | cut -d' ' -f1)
+boxes=shared/deploy/proofs/boxes
+name=$("$boxes" new imagecheck)
+image=$name:tried
+postgres=$(sed -n 's/^POSTGRES_IMAGE=//p' shared/deploy/compose/images.env)
 say() { echo "imagecheck: $*"; }
-cleanup() { [ "${KEEP:-}" = 1 ] && { say "KEEP=1: $N-pg $N-api $IMG left (self-delete in ${TTL}s)"; return; }
-  docker rm -f $N-pg $N-api >/dev/null 2>&1; docker rmi $IMG >/dev/null 2>&1; rm -rf "$TMP"; }
-trap cleanup EXIT
-fail() { say "FAIL $*"; docker logs --tail 20 $N-api 2>&1 | sed 's/^/  api: /'; exit 1; }
-# self-delete even if this shell dies: a detached timer removes only our two names and our image tag
-nohup sh -c "sleep $TTL; docker rm -f $N-pg $N-api; docker rmi $IMG" >/dev/null 2>&1 &
+fail() { say "FAIL $*"; docker logs --tail 20 "$name-api" 2>/dev/null | sed 's/^/  api: /'; exit 1; }
 
-python3 shared/checks/gates/seal check || fail "seal (shared/checks/gates/seal check): the core differs from its seal"   # FIRST: the closed core, before anything is built
-docker build -q --memory 2g -f core/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >"$TMP/build.log" 2>&1 || { cat "$TMP/build.log"; fail "image build"; }
-docker run -d --name $N-pg --cpus 1 --memory 1g --memory-swap 1g -e POSTGRES_PASSWORD=$PW -e POSTGRES_DB=state \
-  ${PGIMAGE:-postgres:17.12} ${PGARGS_EXTRA:-} -c synchronous_commit=on >/dev/null || fail "postgres start"
-for i in $(seq 60); do docker exec $N-pg pg_isready -U postgres -d state -q 2>/dev/null && break; [ $i = 60 ] && fail "postgres not ready"; sleep 1; done
-sleep 2   # the image's entrypoint restarts postgres once after initdb
-for i in $(seq 30); do docker exec $N-pg psql -U postgres -d state -Atqc "select 1" >/dev/null 2>&1 && break; sleep 1; done
-python3 shared/checks/gates/seal pg-major "$(docker exec $N-pg psql -U postgres -d state -Atqc 'show server_version_num')" || fail "PostgreSQL major (PGIMAGE=${PGIMAGE:-postgres:17.12}): not the one the schema seal is pinned to"
-IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N-pg); [ -n "$IP" ] || fail "no bridge address"
-docker exec $N-pg psql -U postgres -d state -qc "CREATE ROLE core_app LOGIN CONNECTION LIMIT 40 PASSWORD '$APW'" || fail "core_app"
+folder=$(mktemp -d)
+guard=$("$boxes" clear-in 1800 "$name")
+clean() { if "$boxes" clear "$name"; then kill -- "-$guard" 2>/dev/null || true; fi; rm -rf "$folder"; }
+trap clean EXIT
 
-docker run --rm --name $N-mig --cpus 1 --memory 512m -e MIGRATE_DSN="host=$IP dbname=state user=postgres password=$PW" \
-  -e FIRST_OPERATOR_EMAIL=owner@imagecheck.example $IMG migrate >"$TMP/migrate.log" 2>&1 || { cat "$TMP/migrate.log"; fail "migrate"; }
-say "$(tail -1 "$TMP/migrate.log")"
-ADMIN=$(sed -n 's/^migrate: first operator \([0-9a-f-]\{36\}\) named by .*/\1/p' "$TMP/migrate.log"); [ -n "$ADMIN" ] || { cat "$TMP/migrate.log"; fail "migrate printed no operator id"; }
-[ "$(docker exec $N-pg psql -U postgres -d state -Atqc "SELECT value #>> '{}' FROM core_setting WHERE key = 'operator_email'")" = owner@imagecheck.example ] \
-  && [ "$(docker exec $N-pg psql -U postgres -d state -Atqc "SELECT core_operator_member('$ADMIN'::uuid) AND (SELECT id FROM core_operator_id) = '$ADMIN'::uuid")" = t ] \
-  || fail "the install did not name the operator by its address (core setting operator_email, the operator, its group's first member)"
-# the schema seal: the fresh install's tables, columns and functions equal schema.seal.json (shared/checks/gates/schema.py, shared/checks/gates/seal)
-docker run --rm --cpus 0.5 --memory 256m --entrypoint python $IMG shared/checks/gates/schema.py "host=$IP dbname=state user=postgres password=$PW" \
-  >"$TMP/schema.json" 2>"$TMP/schema.err" || { cat "$TMP/schema.err"; fail "schema digest"; }
-[ -n "${SCHEMA_DIGEST_OUT:-}" ] && cp "$TMP/schema.json" "$SCHEMA_DIGEST_OUT"
-python3 shared/checks/gates/seal check-schema "$TMP/schema.json" || fail "schema seal (schema.seal.json): the database's tables, columns or functions changed"
+# in_image <file of settings> <command>...   one at a time: they have one name
+in_image() {
+  local settings=$1; shift
+  docker run --rm -i --name "$name-run" --network "container:$name-pg" --user "$(id -u):$(id -g)" --cpus 1 --memory 512m --env-file "$settings" \
+    -v "$folder:/keys" --entrypoint "$1" "$image" "${@:2}"
+}
+everything() { docker exec "$name-pg" pg_dump -U postgres -d brain | grep -vE '^\\(un)?restrict ' | sha256sum; }
 
-# a second migrate on the same database: nothing is pending, so it changes nothing (the dump holds the schema and every row)
-dump() { docker exec $N-pg pg_dump -U postgres -d state | grep -vE '^\\(un)?restrict ' | sha256sum; }
-BEFORE=$(dump); docker run --rm --name $N-mig --cpus 1 --memory 512m -e MIGRATE_DSN="host=$IP dbname=state user=postgres password=$PW" \
-  $IMG migrate >"$TMP/migrate2.log" 2>&1 || { cat "$TMP/migrate2.log"; fail "a second migrate"; }
-grep -q "^migrate: at step $SEQ already; nothing to do$" "$TMP/migrate2.log" || { cat "$TMP/migrate2.log"; fail "a second migrate on a database at step $SEQ did not say there is nothing to do"; }
-[ "$(dump)" = "$BEFORE" ] || fail "a second migrate changed a database that was already at step $SEQ"
-say "$(tail -1 "$TMP/migrate2.log")"
+# By the last line of the ledger a Brain says at which step it is. With noughts there it names none, and no later version could go on from it
+grep -v '^#' core/sql/create/upgrades/ledger | tail -1 | grep -qF " $(core/sql/create/create --hash) " || fail "the last line of the ledger does not name these files: write the answer of core/sql/create/create --hash there"
 
-chmod 777 "$TMP"; docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG -m core.api.request.caller_tokens keygen /k >/dev/null || fail "keygen"
-docker run -d --name $N-api --cpus 1 --memory 512m -v "$TMP/signer.pub":/keys/signer.pub:ro \
-  -e BRAIN_DSN="host=$IP dbname=state user=core_app password=$APW" -e BRAIN_PUBKEY=/keys/signer.pub $IMG api >/dev/null || fail "api start"
-AIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N-api)
-for i in $(seq 60); do
-  R=$(curl -s -m 3 -w ' %{http_code}' http://$AIP:8080/readyz 2>/dev/null); [ "${R##* }" = 200 ] && break
-  docker inspect -f '{{.State.Running}}' $N-api 2>/dev/null | grep -q true || fail "api exited: $R"; sleep 1; done
-[ "${R##* }" = 200 ] || fail "/readyz never 200: $R"
-echo "$R" | grep -q "\"schema\": *$SEQ[,}]" || fail "/readyz 200 but not at step $SEQ: $R"
-H=$(curl -s -m 3 -w ' %{http_code}' http://$AIP:8080/healthz); [ "${H##* }" = 200 ] || fail "/healthz: $H"
-# a new brain (bootstrap only: the owner, "all", the operator's group and the Limits record) answers a read; without a readable
-# Limits record it would refuse it 503 (limits.py)
-TOK=$(docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG -m core.api.request.caller_tokens issue /k/signer.key $ADMIN 600) || fail "token"
-RD=$(curl -s -m 5 -w ' %{http_code}' -H "Authorization: Bearer $TOK" http://$AIP:8080/v1/node/$ADMIN)
-[ "${RD##* }" = 200 ] && echo "$RD" | grep -q "\"id\": *\"$ADMIN\"" \
-  || fail "a read on a new brain (GET /v1/node/<owner>) must answer 200 with that node: $RD"
-say "PASS image $(docker image ls $IMG --format '{{.Size}}'), core_app logs in, /readyz ${R% *}"
+docker build -q --memory 2g -f shared/deploy/images/Dockerfile --build-arg BRAIN_BUILD="$name" -t "$image" . >"$folder/build" 2>&1 || { cat "$folder/build"; fail "the image is not made"; }
+
+umask 077
+od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$folder/password"
+docker run -d --name "$name-pg" --network none --cpus 1 --memory 1g -v "$folder/password:/password:ro" -v "$name-data:/var/lib/postgresql/data" \
+  -e POSTGRES_PASSWORD_FILE=/password -e POSTGRES_DB=brain "$postgres" >/dev/null
+# over TCP: while it is being made, the server answers on its socket alone
+for try in $(seq 60); do
+  docker exec "$name-pg" pg_isready -q -h 127.0.0.1 -U postgres -d brain && break
+  [ "$try" != 60 ] || fail "PostgreSQL does not start"
+  sleep 1
+done
+
+: > "$folder/none"
+printf 'host=127.0.0.1 dbname=brain user=postgres password=%s\n' "$(cat "$folder/password")" \
+  | in_image "$folder/none" /app/shared/deploy/run/new-keys --into /keys || fail "no keys"
+brain=$folder/brain admin=$folder/brain-admin
+{ echo "MIGRATE_DSN=$(cat "$admin/owner.dsn")"; echo "BRAIN_DSN=$(cat "$brain/app.dsn")"; echo "VERIFY_DSN=$(cat "$brain/verify.dsn")"
+  echo "FIRST_KEEPER_EMAIL=keeper@example.test"; } > "$folder/owner"
+{ echo "BRAIN_DSN=$(cat "$brain/app.dsn")"; echo "PANEL_ORIGIN=https://brain.example.test"; echo "BRAIN_LISTEN_ON=127.0.0.1"; echo "BRAIN_ENCRYPTING_KEY=/keys/encrypting.key"
+  echo "BRAIN_SIGNING_KEY=/keys/signing.key"; echo "BRAIN_MACHINE_PUBKEY=/keys/machine.pub"; } > "$folder/api"
+{ echo "VERIFY_DSN=$(cat "$brain/verify.dsn")"; echo "BRAIN_API=http://127.0.0.1:8080"; } > "$folder/verify"
+
+in_image "$folder/owner" /app/shared/deploy/run/start database || fail "the database is not made"
+before=$(everything)
+in_image "$folder/owner" /app/shared/deploy/run/start database || fail "a second start is refused"
+[ "$(everything)" = "$before" ] || fail "a second start changed the database"
+
+docker run -d --name "$name-api" --network "container:$name-pg" --user "$(id -u):$(id -g)" --cpus 1 --memory 512m --env-file "$folder/api" \
+  -v "$brain:/keys:ro" "$image" api >/dev/null
+for try in $(seq 30); do
+  in_image "$folder/verify" /app/shared/deploy/run/verify > "$folder/said" 2>&1 && break
+  [ "$try" != 30 ] || { cat "$folder/said"; fail "the API is not ready, or something is wrong in a Brain just made"; }
+  sleep 2
+done
+cat "$folder/said"
+docker rm -f "$name-api" >/dev/null
+
+in_the_brain() { docker exec "$name-pg" psql -q -v ON_ERROR_STOP=1 -U postgres -d brain -c "$1" || fail "the made-up fault cannot be made"; }
+copied() { docker exec "$name-pg" pg_dump -Fc -U postgres -d brain > "$folder/copy" || fail "no copy is made"; }
+# restored <what this copy is> <how restore must end: 0 or 1> <what it must say>
+restored() {
+  local what=$1 wanted=$2 words=$3 ended=0 its left
+  BRAIN_IMAGE=$image RESTORE_SECONDS=600 shared/deploy/run/restore "$folder/copy" > "$folder/said" 2>&1 || ended=$?
+  { [ "$ended" = "$wanted" ] && grep -qF "$words" "$folder/said"; } || { cat "$folder/said"; fail "$what: restore ended with $ended and should with $wanted, saying «$words»"; }
+  its=$(sed -n 's/^restore: its boxes are called //p' "$folder/said")
+  left=$("$boxes" left "$its") || fail "$what: what restore left behind cannot be seen"
+  [ -z "$left" ] || fail "$what: restore left behind: $left"
+  say "$what: restore says so"
+}
+
+copied
+restored "a whole copy" 0 "it came back whole"
+size=$(wc -c < "$folder/copy"); head -c $((size / 2)) "$folder/copy" > "$folder/half"; mv "$folder/half" "$folder/copy"
+restored "a copy cut short" 1 "pg_restore: error"
+
+# replica: past the guards, as only a fault of ours or of the disk would write
+in_the_brain "SET session_replication_role = replica; INSERT INTO fact (node, source, by, body) SELECT core_all_group(), 'core', core_all_group(), jsonb_build_object('key', 'lost', 'within', gen_random_uuid())"
+copied
+restored "a name that leads nowhere" 1 "names_that_lead_nowhere is 1"
+in_the_brain "SET session_replication_role = replica; DELETE FROM fact WHERE source = 'core' AND body->>'key' = 'lost'; UPDATE node SET holders = holders || gen_random_uuid() WHERE id = core_all_group()"
+copied
+restored "a Node found where it does not stand" 1 "holders  1"
+say "PASS"

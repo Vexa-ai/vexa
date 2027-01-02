@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Who may do what is decided in core/sql/access/rules.sql and nowhere else. Two files beside it read the same lines and decide nothing: guard-rights.sql asks when
+one is written, rights-read.sql tells others what stands there.
+
+  shared/checks/one-place-for-rights
+  shared/checks/one-place-for-rights --packages <folder>    and where these Packages say in words alone that only a person does it
+
+In the database: what a Right rests on are a few lines, which Group a Node stands in, whether that Group is closed, and the links that are a Right, a limit, a lying in a
+Group or a Package put on. Whoever else reads them for themselves decides for themselves, and a rule that is changed in rules.sql would not hold there. So any other file that
+reads them is a mistake: it asks core_means what a link says, core_stands_in and core_places where a Node is, and rules.sql for a Right.
+What lies in a Collection, what is owned by a Node and what a Site shows give nobody a Right, so their links are read freely; and to write where a Node stands is no reading.
+
+So are ten more, for the rules are the single source of truth and there is no other way:
+  an answer of its own, «yes» or why not, and a function called core_decide_…, core_stopped… or core_never: who asks gets it from rules.sql
+  a Right compared with a number or with another Right, or the lower or higher of two: what it is enough for, and what comes of two, is a line of rules.sql, and core_has_right
+    says whether somebody has so much. Free is core_right_of('<word>'), which says what it asks for
+  whose yes to come into a Group counts: whether whoever said it keeps the Group still, or a Right ended since. core_yeses says it
+  which act a link is, who reads a Fact, who may ask for a list, when a Keeper signs in again, where one works and who keeps a new Group: core_link_acts, core_reserved_source, core_lists,
+    core_by_key, core_works_there and core_keeper_of_new say it
+  a no with words of its own given to core_refuse: the words come from rules.sql
+  a no of its own, 42501 or VX004: core_refuse alone says no, and it says what rules.sql answered
+    Free is every code that says what a thing is or how it stands, such as 23514. A code that is a variable could be any, so it is none of these
+  the way somebody came held against a word, `through = 'job'`: core_comes_by says it, core_keys what each may do. Free is nodes/caller.sql, which keeps what is said of who acts
+  two questions of the rules put together by AND, OR or CASE in one statement: what comes of both is a question of its own in rules.sql, with a name
+    Free is a function that only gathers, and says so in a line over it, `-- Decides nothing: <why>`. Their names stand here, in GATHER, so a new one is seen
+  a no of its own, by a code that is free, right behind a question of the rules, `IF NOT core_has(…) THEN RAISE`: what comes of their answer is theirs to say
+  being in a Group taken for a Right: who asks core_groups_of, core_is_in or core_who_is_in stands in PUT_TOGETHER
+  whose a Node is, held against somebody, `n.owner = me.account`, or kept in a variable for it: core_is_theirs says «only its owner». What only lists or finds what is somebody's own stands in OWN_THINGS
+  a question whether somebody is a guest: what a guest may not do follows from the Rights they do not have
+
+In rules.sql too there is one way for each question, so those out of which an answer is put together are asked by few, and these stand in PUT_TOGETHER by name. Whoever else asks
+them works out an answer of its own: it asks core_may for one act, core_access, core_recalls or core_has_all for many Nodes, core_sees for the Rights.
+
+In programs, the Broker's too, these are a mistake:
+  a list of its own of what a Right is: two names of these links side by side, or the number of one. They stand once, in core/api/language/links.py
+  a question of its own to the database about the lines above
+  a no because somebody is no Keeper: which Right an act needs is a line of rules.sql, so the database is asked for the act
+  a no of its own, Refusal(403, …): the database says it, and request/refusal.py puts it into words. Free is a no that says it is not proved who asks, NOT_PROVED, or that a key does not
+    open this address at all, WRONG_DOOR; one of a service outside or about one's own sign-in, in the very words of NO_RIGHT;
+    and one that stands right under `if not <…>.may_change`, or `trusted`, or both by `or`: it only passes on what the database answered
+  a no because of the Groups somebody is in: whether a Group gives them something, the database says
+  a no, whatever its number, because of the way somebody came, `if caller.through == …: raise`, or because they only look. What stands in BY_THE_WAY says how a key is, each with why
+  a no because of whose a Node is: the database is asked. Free is the Broker, which compares whose a login in its own store is
+  a question whether somebody is a guest that ends in a no: core_is_guest tells a page what to show
+  a no at the door by which the Broker hands out a login it keeps, but those that stand in HANDS_OUT: that door asks no Right of the Brain but a Grant and two lists of its own
+No Right is said for a single field. What two people may do differently with two parts of a Node are two Nodes, or an act of its own in rules.sql. So these are a mistake too:
+  a function of the database that is given a Right, `may_…` or `keeps`, and leaves something out by it: it is given the answer to an act
+  one and the same field of a Node held against what it was before, in the trigger of an edit. Free is `kind`, which says what the Node is
+  a field of a Node compared with who asks: what is told to one person alone stands on a Node of theirs
+  a word by which a Package would say who writes, sees or settles some of the fields, and `written_by` anywhere but in a Kind
+In a Package it only tells, and refuses nothing: where a text says that only the person does it, nothing but the text may hold it. Look whether that is a Node of theirs.
+To show what the database answered is none: may_change of a Node, or which Groups somebody keeps.
+The places that said no by themselves when this was first looked at stand in known.json, and their number only falls.
+What it cannot see: two questions asked in two statements, one after the other, or an answer kept in a variable and told by a free code later; whose a Node is, where it stands in a row or a list with more, `(id, owner) =`, `IN (by, owner)`, and in
+a program where the answer is kept first and the no comes after it, or where more is shown by it and nobody refused; a rule that is told as
+an empty list, or in a program as «not there», 404, for a reason that is none of these; a no of the Broker beside that one door, or there a second one in the same words at the same place; whether the line
+`Decides nothing` is true of those that are named here, or what stands beside a name in OWN_THINGS; or a door that gives the same few fields to everybody who comes that way, as that of a Site."""
+import ast
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+sys.path.insert(0, tree.BRAIN)
+from core.api.language import links  # noqa: E402
+
+RULES, LINKS = "core/sql/access/rules.sql", "core/api/language/links.py"
+BESIDE = ("core/sql/access/guard-rights.sql", "core/sql/access/rights-read.sql")
+# The tables are made there, and a step of an upgrade is never changed again
+MADE_IN = ("core/sql/tables/", "core/sql/create/upgrades/")
+KIND = "(?:%s)" % "|".join(str(number) for number, _ in links.OF_THE_RULES.values())       # a Right, a limit, a lying in a Group, a Package put on
+READS = re.compile(r"\.(?:stands|closed)\b(?!\s*:=)|\bpublic\.link_right\b(?!\s*\()"
+                   r"|\bkind\s*(?:=|<>|IN\s*\(|=\s*ANY\s*\(\s*(?:'\{|ARRAY\[)|BETWEEN)\s*%s\b(?!\s*::\s*text)"
+                   r"|\bkind\s+BETWEEN\s+(?!100\b)\d+|\bkind\s*[<>]=?\s*(?!100\b)\d+|\b(?!100\b)\d+\s*[<>]=?\s*(?:\w+\.)?kind\b" % KIND)      # a range takes in what lies between. From 100 on they are those of Packages
+IN_A_QUESTION = re.compile(READS.pattern + r"|\blink_right\b")         # a program may leave out the schema
+A_QUESTION = re.compile(r"\b(?:SELECT|INSERT|UPDATE|DELETE)\b")
+NAMES = set(links.OF_THE_RULES)
+NUMBERED = {name.upper() for name in NAMES}
+IN_GO = re.compile(r'"(?:%s)"(?:\s*:[^,"]*)?,\s*"(?:%s)"' % (("|".join(sorted(NAMES)),) * 2))
+DECIDES = (
+    (re.compile(r"(?:\bTHEN|\bELSE|\bRETURN|:=)\s+'yes'(?!\s*(?:THEN|AND|OR)\b)"), "gives an answer of its own"),
+    (re.compile(r"\bFUNCTION\s+core_(?:(?:decide|stopped)\w*|never\b)"), "has a function that decides"),
+    (re.compile(r'(?:\."right"|"right"\s*\)+(?:\s*,\s*\d+\s*\)+)?|\bright_of\b)\s*(?:>=|<=|<>|>|<|=)\s*[0-3]\b|\b[0-3]\s*<=?\s*(?:max\(\s*)?\w+\."right"'), "says for itself what a Right is enough for"),
+    (re.compile(r'''(?:\."right"|"right"\s*\)+)\s*(?:>=|<=|<>|>|<|=)(?!=|>|\s*(?:'yes'|[0-3]\b|(?:public\.)?core_right_of\(\s*'))|(?:>=|<=|<>|>|<|=)\s*\w+\."right"'''), "holds a Right against another by itself"),
+    (re.compile(r'\b(?:least|greatest)\([^;]*?"right"'), "works out by itself which Right comes of two"),
+    (re.compile(r"""'consent'[^;]*?\bcore_has\(\s*\w+\."?by\b|\bcore_has\(\s*\w+\."?by\b[^;]*?'consent'"""), "says by itself whose yes counts"),
+    (re.compile(r"\bcore_may\(\s*(?:CASE|coalesce)\b"), "says by itself which act it is"),
+    (re.compile(r"\bTHEN\s+(?:\w+\.)?\w+\s*=\s*(?:public\.)?core_for_myself\(\)"), "says by itself who reads a Fact"),
+    (re.compile(r"\bcore_comes_by\([^;]*\bcore_rights(?:_on)?\("), "lays a key and a Right together by itself"),
+    (re.compile(r"\bcore_for_myself\(\)\s+OR\b|\bIN\s*\([^()]*\bcore_person\(\)\s*\)"), "says by itself who may ask for a list"),
+    (re.compile(r"\bcore_setting\(\s*'keepers_sign_in_again'"), "says by itself when a Keeper signs in again"),
+    (re.compile(r"\bcore_done_for\(\)\s+ELSE\b"), "says by itself who keeps what is new"),
+    (re.compile(r"\bcore_has\([^;]*'make'[^;]*\bcore_package_holding\("), "says by itself where one works"),
+    (re.compile(r"\bcore_refuse\(\s*(?:'|CASE\b)"), "refuses with words of its own"),
+    (re.compile(r"(?<!FUNCTION )\b(?:public\.)?core_is_guest\("), "asks whether somebody is a guest"))
+CAME = re.compile(r"\bthrough\b\s*(?:=(?!>)|<>|!=|NOT\b|IN\b|IS\b|LIKE\b|~)[^;,)]*|\bCASE\s+[\w.()]*\bthrough\b|=\s*(?:\w+\.|\([\w.]*core_acting\(\)\)\.)through\b")
+WHO_ACTS = "core/sql/nodes/caller.sql"
+A_RULE = r"has|has_all|has_right|may|may_look|may_see|may_change|rights_on|in_person|themselves|word_counts|sees|sees_all|access|recalls|is_guest"
+ASKS = re.compile(r"\bcore_(?:%s|comes_by)\(" % A_RULE)
+NO_BEHIND_IT = re.compile(r"\b(?:IF|ELSIF|WHEN)\b(?=[^;]*?\bcore_(?:%s|rights|groups_of)\()(?:(?!\bTHEN\b)[^;])*\bTHEN\s+RAISE\b" % A_RULE)
+GATHERS = re.compile(r"^-- Decides nothing: \S.*\nCREATE FUNCTION (core_\w+)\(", re.M)
+GATHER = {"core_job_is_taken", "core_sent", "core_waits_for_me", "core_not_to_show", "core_seen_by_keeper", "core_whose_own", "core_owned_due", "core_tools_for", "core_works_somewhere",
+          "core_site_brings", "core_site_lacks", "core_note_opened", "core_what_stopped", "core_take_job", "core_waiting_jobs"}
+A_FORM = {"core_program_rights"}                            # that two lists of what a program is to get do not fit each other: nobody is refused anything by it
+PUT_TOGETHER = {                                            # what is asked: who may ask it
+    "core_by_key": {"core_may", "core_sees", "core_keeps_out",      # what the key is good for, laid over the Rights
+                    "core_may_say_yes"},                            # may one say yes to so much by it? That is no act on a Node
+    "core_went_since": {"core_yeses"},                              # did a Right of theirs end since they, or the Group, said yes
+    "core_needs": {"core_access", "core_recalls", "core_has_all"},  # which Right an act needs, for many Nodes
+    "core_acts": {"core_may", "core_has", "core_needs"},            # the lines themselves, for one
+    # To be in a Group is no Right to something there: what is enough, core_has and core_may say
+    "core_is_in": {"core_rights", "core_gives", "core_groups_of", "core_places_of", "core_my_groups",      # a person's Groups, and what follows in each
+                   "core_program_rights"},                                                                 # which of them a program gets, each asked of core_has
+    "core_who_is_in": {"core_recalls", "core_left_without_keeper", "core_would_keep", "core_heirs_of", "core_keepers_of", "core_left_behind", "core_report_groups_nobody_keeps",      # who keeps it, or would
+                       "core_kept_out", "core_rights_page"},                                               # who is there, told to whoever may hear it
+    "core_groups_of": {"core_end_of_mine", "core_is_quiet", "core_asked_or_noted",      # which Groups are theirs: what is told of these, and who is known there
+                       "core_find_name", "core_search_keys", "core_groups_going", "core_report_groups_the_worker_got_into",      # where is looked; what is seen of it, the rules say
+                       "core_tools_for"}}                           # each of these Groups is asked for the Right as well
+OWNER = r"(?<![\w.])(?:\w+\.)?owner\b(?:\s*::\s*\w+)?"
+ONLY_ITS_OWNER = re.compile(r"(?<!SET )%s\s*(?:=(?!>)|<>|!=|\bIN\b|\bIS\s+(?:NOT\s+)?DISTINCT\b)|(?:(?<![:<>!])=|<>|!=|\bFROM)\s*\w+\.owner\b|=\s*\(\s*SELECT\s+%s|\bSELECT\s+%s[^;]*?(?:\bINTO\b|\)\s*(?:=(?!>)|<>))" % ((OWNER,) * 3))
+OWN_THINGS = {"core_rights_given", "core_programs_of", "core_end_grants", "core_end_signin", "core_programs_come_along",      # lists one's own, and nobody is told no by it
+              "core_living_grants", "core_said_of", "core_would_be_paid",                                # finds what belongs to the person it is given: whether that one counts, others say
+              "core_grant_stands", "core_make_own_group",                                                # asks of a Node alone, whoever calls: did its own person write it, whose agent is it
+              "core_erase_piece", "core_erase_self", "core_kept_about", "core_stand_for", "core_go_with", "core_still_needed"}      # what goes with a person who is erased
+A_FUNCTION = re.compile(r"CREATE FUNCTION (core_\w+)\(.*?\$\$(.*?)\$\$", re.S)
+GIVEN = re.compile(r"\bCREATE FUNCTION (core_\w+)\((.*?)\)\s*(?:RETURNS|LANGUAGE)\b", re.S)
+A_RIGHT = re.compile(r"\b(?:may_\w+|keeps\w*)\s+boolean\b")
+LOOKS_FURTHER = {"core_links_page", "core_links_told"}       # they go through more links of a Node that one may change, and core_link_seen is asked of each all the same
+AS_IT_WAS = re.compile(r"((?:public\.)?\bcore_\w+)\(OLD\.body\)((?:\s*->>?\s*(?:'\w+'|\w+))?)")
+FIELD = r"(?:->>?|#>>?)\s*'[^']*'\)?(?:::\w+)?"
+WHO_ASKS = r"(?:(?:public\.)?\bcore_(?:for_myself|person|caller|by_hand)\(\)|\bme\b(?:\.(?:account|acts_for)\b|(?!\.))|\((?:public\.)?core_acting\(\)\)\.(?:account|acts_for))(?:::\w+)?"
+SAME = r"\s*(?:=|<>|\bIS\s+(?:NOT\s+)?DISTINCT\s+FROM\b)\s*"
+OF_ONE_PERSON = re.compile(FIELD + SAME + WHO_ASKS + "|" + WHO_ASKS + SAME + r"[\w.()]*" + FIELD)
+BESIDE_WHO = ("agent_writes", "settles", "hidden", "private", "only_for")
+A_WORD_OF_IT = re.compile(r"'(%s)'" % "|".join(BESIDE_WHO))
+IN_A_CONTRACT = re.compile(r'"(%s)"\s*:' % "|".join(BESIDE_WHO))
+OF_A_FACT = re.compile(r"'NodeFact'[^;]*'written_by'|'written_by'[^;]*'NodeFact'")
+ONLY_THEY = re.compile(r"\bonly\s+(?:the\s+person|a\s+person|they)\b|\bby\s+their\s+own\s+press\b", re.I)
+RAISES = re.compile(r"\bRAISE\b(?:'(?:[^']|'')*'|[^';])*;")
+NO = re.compile(r"'(?:42501|VX004)'|\binsufficient_privilege\b|\bERRCODE\s*=\s*(?!')\w")
+SAYS_NO = re.compile(r"CREATE FUNCTION core_refuse\(.*?\$\$;", re.S)                         # the one way to say what the rules answered
+NOT_PROVED = {"start_again", "not_pressed", "not_from_here", "not_signed", "not_ours", "not_let_in", "not_by_link", "not_by_this_service", "address_not_confirmed", "said_no"}
+WRONG_DOOR = {"not_here", "begun_by_code"}                  # which address a key opens stands in core/api/server/addresses.py, and is asked before anybody does anything
+NO_RIGHT = {"The service does not let this person do that.",       # the service said it
+            "This key asks no model.",                              # what a key to a model is for
+            "Sign in again, and then begin again from the program.",      # they came back from the service and had not proved themselves anew
+            "You can give only what you have yourself."}            # the database said «not there» of what they ticked, and here it is put into words
+BY_THE_WAY = {("core/api/tools/call.py", "_refuse_for_the_session"),       # the key of a job is for that one job, and would lose it with another
+              ("core/api/tools/session.py", "now_in"), ("core/api/tools/session.py", "job_of")}      # the job of this key is over
+OUTSIDE = ("core/api", "edge", "installer", "shared")
+HELD = "../broker/vexa_broker/held/door.py"
+HANDS_OUT = {                                               # where there, and the reasons: by a Grant and by what it keeps, and never by who somebody is in the Brain
+    "pinned": "kind_not_pinned caller_not_pinned",          # to which service a kind of login goes, as its settings say
+    "granted": "grant_missing grant_mismatch grant_caller grant_call grant_expired grant_inactive grant_requester",
+    "held": "unknown_connection", "locked": "owner_mismatch",
+    "ticket": "caller_not_pinned redeemer_not_pinned owner_mismatch connection_ ticket_launch_taken tickets_full",
+    "_ticket_of": "ticket_unknown ticket_expired ticket_launch ticket_unpinned owner_mismatch connection_", "_spend": "ticket_used", "redeem": "ticket_unknown version_conflict",
+    "_write": "connection_exists version_conflict"}
+BROKER = "../broker/vexa_broker"                            # it stands beside the Brain in the repository, and is not there where the Brain alone was taken
+
+
+def places(path):
+    text = tree.without_comments(tree.read(path))
+    return [(tree.line_of(text, found.start()), found[0]) for found in READS.finditer(text)]
+
+
+def in_the_database():
+    for path in tree.files("core", ends=(".sql",)):
+        if path == RULES or path.startswith(MADE_IN) or "/tests/" in path: continue
+        for line, what in [] if path in BESIDE else places(path): yield "%s:%d reads «%s» and so decides who may do what: ask %s" % (path, line, what, RULES)
+        text = tree.without_comments(tree.read(path))
+        for what, says in DECIDES:
+            for found in what.finditer(text): yield "%s:%d %s, «%s»: only %s decides" % (path, tree.line_of(text, found.start()), says, " ".join(found[0].split())[:90], RULES)
+        for line, says in for_a_field(text): yield "%s:%d %s" % (path, line, says)
+        for found in NO_BEHIND_IT.finditer(SAYS_NO.sub(lambda way: "\n" * way[0].count("\n"), text)):
+            if A_FORM & set(re.findall(r"FUNCTION (core_\w+)\(", text[:found.start()])[-1:]): continue
+            yield "%s:%d says a no of its own behind a question of the rules, «%s»: give their answer to core_refuse" % (path, tree.line_of(text, found.start()), " ".join(found[0].split())[:90])
+        for found in RAISES.finditer(SAYS_NO.sub(lambda way: "\n" * way[0].count("\n"), text)):
+            if not NO.search(found[0]): continue
+            words = re.search(r"'((?:[^']|'')*)'", found[0])
+            yield "%s:%d says no by itself, «%s»: ask %s and give the answer to core_refuse" % (path, tree.line_of(text, found.start()), words[1] if words else found[0], RULES)
+
+
+def asked_by_name():
+    """The way somebody came and two questions at once: each has a name in rules.sql."""
+    gathers = []
+    for path in tree.files("core", ends=(".sql",)):
+        if path in (RULES, WHO_ACTS) or path.startswith(MADE_IN) or "/tests/" in path: continue
+        whole = tree.read(path); text = tree.without_comments(whole); here = {found[1] for found in GATHERS.finditer(whole)}; gathers += sorted(here)
+        for found in CAME.finditer(text): yield "%s:%d asks for itself by which way somebody came, «%s»: ask core_comes_by" % (path, tree.line_of(text, found.start()), " ".join(found[0].split())[:90])
+        for found in A_FUNCTION.finditer(text):
+            for statement in re.finditer(r"[^;]+", found[2]):
+                asked = ASKS.findall(statement[0])
+                if found[1] not in here and len(asked) > 1 and re.search(r"\b(?:AND|OR|CASE|EXCEPT|UNION)\b", statement[0]):
+                    yield "%s:%d %s puts two answers of the rules together, %s: give the question a name in %s" % (
+                        path, tree.line_of(text, found.start(2) + statement.start() + len(statement[0]) - len(statement[0].lstrip())), found[1], " ".join(name[:-1] for name in asked), RULES)
+    for name in sorted(set(gathers) - GATHER): yield "shared/checks/one-place-for-rights:1 %s says that it decides nothing, and is not in GATHER: read it, and name it there or move it to %s" % (name, RULES)
+    for name in sorted(GATHER - set(gathers)): yield "shared/checks/one-place-for-rights:1 %s is in GATHER, and no function says so of itself" % name
+
+
+def only_its_owner():
+    """Whose a thing is, held against somebody: core_is_theirs says it."""
+    for path in tree.files("core", ends=(".sql",)):
+        if path == RULES or path.startswith(MADE_IN) or "/tests/" in path: continue
+        text = tree.without_comments(tree.read(path))
+        for found in ONLY_ITS_OWNER.finditer(text):
+            name = (re.findall(r"FUNCTION (core_\w+)\(", text[:found.start()]) or [""])[-1]
+            if name not in OWN_THINGS: yield "%s:%d %s asks by itself whose a Node is, «%s»: ask core_is_theirs" % (path, tree.line_of(text, found.start()), name, " ".join(found[0].split()))
+
+
+def put_together():
+    for path in tree.files("core", ends=(".sql",)):
+        if path.startswith(MADE_IN): continue
+        text = tree.without_comments(tree.read(path))
+        for found in A_FUNCTION.finditer(text):
+            for asked, by in PUT_TOGETHER.items():
+                if found[1] not in by and re.search(r"\b%s\(" % asked, found[2]):
+                    yield "%s:%d %s asks %s and puts an answer together by itself: ask core_may, or what answers for many" % (path, tree.line_of(text, found.start()), found[1], asked)
+
+
+def for_a_field(text):
+    """(line, what is said there of one field) in a file of SQL."""
+    for found in GIVEN.finditer(text):
+        right = A_RIGHT.search(found[2])
+        if right and found[1] not in LOOKS_FURTHER: yield tree.line_of(text, found.start()), "%s is given «%s» and leaves something out by it: make it an act of %s" % (found[1], right[0], RULES)
+    for found in AS_IT_WAS.finditer(text):
+        statement = text[text.rfind(";", 0, found.start()) + 1:(text + ";").find(";", found.start())]
+        if "%s(NEW.body)%s" % found.groups() in statement and not found[2].endswith("'kind'"):
+            yield tree.line_of(text, found.start()), "says who may change one field, «%s»: make it a Node of its own" % found[0]
+    for found in OF_ONE_PERSON.finditer(text): yield tree.line_of(text, found.start()), "tells by a field whom it is for, «%s»: let it stand on a Node of theirs" % found[0]
+    for found in A_WORD_OF_IT.finditer(text): yield tree.line_of(text, found.start()), "reads «%s», who does what with some of the fields: make them two Nodes" % found[1]
+    for found in OF_A_FACT.finditer(text): yield tree.line_of(text, found.start()), "says who alone writes one Fact: make it a Node of its own"
+
+
+def in_contracts():
+    for path in tree.files("shared/contracts", ends=(".json",)):
+        text = tree.read(path)
+        for found in IN_A_CONTRACT.finditer(text): yield "%s:%d has the word «%s», who does what with some of the fields: make them two Nodes" % (path, tree.line_of(text, found.start()), found[1])
+
+
+def in_words_alone(folder):
+    """What only tells: a Package that says it of a person, in a text that nobody holds it to."""
+    for root, inside, names in os.walk(folder):
+        inside[:] = sorted(d for d in inside if d not in ("tests", "stand") and not d.startswith((".", "_")))
+        for path in [os.path.join(root, name) for name in sorted(names) if name.endswith(".py")]:
+            with open(path, encoding="utf-8", errors="replace") as f: text = f.read()
+            for line in sorted({tree.line_of(text, found.start()) for found in ONLY_THEY.finditer(text)}): yield "look  %s:%d says that only a person does it: is it a Node of theirs?" % (os.path.relpath(path, folder), line)
+
+
+def in_programs():
+    for path in tree.files(*OUTSIDE, *([BROKER] if tree.is_there(BROKER) else []), ends=(".py", ".go")):
+        if path == LINKS: continue
+        text = tree.read(path)
+        for line, what in in_go(text) if path.endswith(".go") else in_python(ast.parse(text, path), not path.startswith("shared/load")):
+            yield "%s:%d %s" % (path, line, what)
+        if path.endswith(".py"):
+            for line, what in by_the_way(path, ast.parse(text, path)): yield "%s:%d %s" % (path, line, what)
+
+
+def by_the_way(path, code):
+    """(line, what is said there) of each no that Python says because of the way somebody came, or that they are a guest; and at the door of the Broker of each no that is not named here"""
+    def inside(node, name):
+        for part in ast.iter_child_nodes(node):
+            here = part.name if isinstance(part, (ast.FunctionDef, ast.AsyncFunctionDef)) else name
+            if isinstance(part, ast.If) and any(isinstance(inner, ast.Raise) for said in part.body for inner in ast.walk(said)):
+                asked = {getattr(inner, "attr", getattr(inner, "id", getattr(inner, "value", None))) for inner in ast.walk(part.test) if isinstance(inner, (ast.Attribute, ast.Name, ast.Constant))}
+                if not path.startswith(BROKER) and _asks_whose(part.test): yield part.lineno, "says no because of whose it is: ask the database, where core_is_theirs says it"
+                if asked & {"through", "only_look"} and (path, here) not in BY_THE_WAY: yield part.lineno, "says no because of the way somebody came: ask the database, where %s decides" % RULES
+                if _asks_for_a_guest(part.test): yield part.lineno, "says no because somebody is a guest: ask the database for the act"
+            if path == HELD and isinstance(part, ast.Call) and ast.unparse(part.func).split(".")[-1] == "Refused":
+                for why in _reasons(part) or [ast.unparse(part)]:
+                    if why not in HANDS_OUT.get(here, "").split(): yield part.lineno, "hands out a login or not by a reason that is not known here, «%s» in %s: is it a Right of the Brain? Then the Brain says it" % (why, here)
+            yield from inside(part, here)
+    yield from inside(code, "")
+
+
+def _asks_whose(test):
+    """`node["owner"] != caller.account`, or the other way round"""
+    return any(isinstance(inner, ast.Compare) and re.search(r"\bowner\b", ast.unparse(inner)) and re.search(r"\b(?:caller|account|person|me)\b", ast.unparse(inner)) for inner in ast.walk(test))
+
+
+def _asks_for_a_guest(test):
+    """`caller.guest`, `said["guest"]`, `is_guest(…)` or a question to the database. A guest that is only handed on is none"""
+    return any(isinstance(inner, ast.Attribute) and inner.attr in ("guest", "is_guest") or isinstance(inner, ast.Name) and inner.id == "is_guest"
+               or isinstance(inner, ast.Constant) and isinstance(inner.value, str) and (inner.value == "guest" or "core_is_guest" in inner.value) for inner in ast.walk(test))
+
+
+def _reasons(call):
+    """The words in Refused(…), and of a word put together its beginning. What is looked up by a word is none"""
+    looked_up = {inner for part in ast.walk(call) if isinstance(part, ast.Subscript) for inner in ast.walk(part.slice)}
+    return [inner.value for inner in ast.walk(call) if isinstance(inner, ast.Constant) and isinstance(inner.value, str) and inner not in looked_up]
+
+
+def in_go(text):
+    for found in IN_GO.finditer(text): yield tree.line_of(text, found.start()), "has a list of its own of what a Right is: %s" % found[0]
+
+
+def in_python(code, words=True):
+    passed_on = {inner for node in ast.walk(code) if isinstance(node, ast.If) and _is_an_answer(node.test) for said in node.body if isinstance(said, ast.Raise) for inner in ast.walk(said)}
+    for node in ast.walk(code):
+        if words and isinstance(node, ast.Constant) and node.value in BESIDE_WHO: yield node.lineno, "has the word «%s», who does what with some of the fields: make them two Nodes" % node.value
+        if isinstance(node, ast.ClassDef) and node.name != "Kind":
+            for line in _says_who_writes(node): yield line, "lets %s say written_by: only a whole Kind says it" % node.name
+        said = _names_in(node)
+        if len(said) > 1: yield node.lineno, "has a list of its own of what a Right is, %s: it stands in %s" % (", ".join(sorted(said)), LINKS)
+        if isinstance(node, ast.Assign) and _numbers_one(node): yield node.lineno, "has the number of a Right of its own: it stands in %s" % LINKS
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and A_QUESTION.search(node.value):
+            for found in IN_A_QUESTION.finditer(node.value):
+                if words or "<" not in found[0] and ">" not in found[0]: yield node.lineno, "reads «%s» and so decides who may do what: ask %s" % (found[0], RULES)
+        if isinstance(node, ast.Call) and _says_no(node) and node not in passed_on: yield node.lineno, "says no by itself, «%s»: ask the database, where %s decides" % (_words_of(node), RULES)
+        if isinstance(node, ast.If) and any(isinstance(inner, ast.Raise) for inner in node.body):
+            if _asks_for_a_keeper(node.test): yield node.lineno, "says no because somebody is no Keeper: ask the database for the act"
+            if _asks_for_groups(node.test): yield node.lineno, "says no because of the Groups somebody is in: ask the database"
+
+
+def _says_who_writes(stub):
+    """the lines of `written_by = …` in the class Meta of a word that Packages are written with."""
+    return [line.lineno for inner in stub.body if isinstance(inner, ast.ClassDef) and inner.name == "Meta" for line in inner.body
+            if isinstance(line, ast.Assign) and any(isinstance(name, ast.Name) and name.id in ("written_by", *BESIDE_WHO) for name in line.targets)]
+
+
+def _is_an_answer(test):
+    """`not it.may_change`, `not it["trusted"]`, or several of these by `or`. With anything else beside it, Python decides"""
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.Or): return all(map(_is_an_answer, test.values))
+    return isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and bool(re.search(r"(?:\.|\[')(?:may_change|trusted)(?:'\])?$", ast.unparse(test.operand)))
+
+
+def _says_no(call):
+    said = [part.value for part in call.args[:2] if isinstance(part, ast.Constant)]
+    return ast.unparse(call.func).split(".")[-1] == "Refusal" and said[:1] == [403] and said[-1] not in NOT_PROVED | WRONG_DOOR and _words_of(call) not in NO_RIGHT
+
+
+def _words_of(call):
+    last = call.args[-1]
+    return last.value if isinstance(last, ast.Constant) else ast.unparse(last)
+
+
+def _names_in(node):
+    parts = node.keys if isinstance(node, ast.Dict) else node.elts if isinstance(node, (ast.Tuple, ast.List, ast.Set)) else []
+    return {part.value for part in parts if isinstance(part, ast.Constant) and isinstance(part.value, str)} & NAMES
+
+
+def _numbers_one(node):
+    names = {inner.id for target in node.targets for inner in ast.walk(target) if isinstance(inner, ast.Name)}
+    values = node.value.elts if isinstance(node.value, ast.Tuple) else [node.value]
+    return bool(names & NUMBERED) and any(isinstance(value, ast.Constant) and isinstance(value.value, int) for value in values)
+
+
+def _asks_for_a_keeper(test):
+    return any(isinstance(inner, ast.Constant) and inner.value in ("keeps_all", "keeper") or isinstance(inner, ast.Name) and inner.id in ("keeps_all", "keeper") for inner in ast.walk(test))
+
+
+def _asks_for_groups(test):
+    return any(isinstance(inner, ast.Compare) and isinstance(inner.ops[0], (ast.In, ast.NotIn)) and isinstance(inner.comparators[0], (ast.Name, ast.Attribute, ast.Subscript))
+               and re.search(r"\bgroups\b", ast.unparse(inner.comparators[0])) for inner in ast.walk(test))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--packages"] and len(sys.argv) == 3: print("\n".join(in_words_alone(sys.argv[2])))
+    tree.tell([*in_the_database(), *put_together(), *only_its_owner(), *asked_by_name(), *in_contracts(), *in_programs()],
+              "who may do what is decided in %s alone%s" % (RULES, "" if tree.is_there(BROKER) else "; the Broker was not at hand"))

@@ -1,51 +1,63 @@
 # load
 
-How fast one brain is, on made data, and which statement takes the time.
+Whether a new version of the **Brain** is ready for people, tried on one full of made-up data: as quick with many of them, and with the same answers as the one before.
 
-    python run.py <tree> --size small
+- **Concern:** trying a whole **Brain** that is full of data, before people move to it.
+- **Without it:** people would be the first to meet a page that became slow, or an answer that became another.
+- **With the others:** it takes the trees it is given, makes an image of each, asks the API over HTTP and writes by [postgres](../postgres/README.md). Nobody asks it: a person starts it.
+- **Tried alone:** it brings its own PostgreSQL and API, in containers with no way out. Whether the comparison sees what it must is tried without them, by [tests/same_test.py](tests/same_test.py).
 
-A tree is the folder `brain` of a checkout. The run starts a database and an API of its own and removes them. It needs PostgreSQL 17 with
-`pg_stat_statements` (its programs on the PATH, or their folder in `PG_BIN`) and the Python packages of `core/api/requirements.txt`.
+## A thousand people at once
 
-## What it measures
+Before a new version goes out, `how-quick` starts it aside, fills it with a thousand made-up people, and lets them all work:
 
-| Part | What happens |
-|---|---|
-| `installs` | all packages, the same again, then one in a new version; first on an empty brain, then on a filled one |
-| `cases` | every place that was slow once, alone, again and again ([`cases.py`](cases.py)) |
-| `people` | everybody keeps a page open while 100 reads and 10 writes begin each second |
-| `together` | what needs more than one hand: many kinds, a long history, two installs at once, large batches at once ([`together.py`](together.py)) |
+```
+Anna opens a list     95 of 100 answers within its bound      fine
+Boris writes a note   a new version made it twice as slow     said, with the statement that took longest
+```
 
-`--filled <folder>` keeps a filled database for the next run, since a large one takes long to fill. `--packages <folder>` installs other packages than the examples. `--out` keeps the figures and the slowest statements of each part, and
-[`compare.py`](compare.py) names what became slower between two such files.
+Most of the made-up people see few records, some see very many, and one record was changed 5,000 times. That unevenness is what finds the slow places.
 
-**The machine is part of a figure.** Each line keeps the load of the machine (`busy`) and the time of one fixed calculation on it
-(`yardstick`). Two figures compare only as far as their yardsticks do. A commit does not wait for the disk; the transactions are counted.
+## Two versions, one question
 
-**A slow answer cannot hide.** In `people` a request begins when it is due, whether or not the ones before have ended, and its time
-counts from then ([`arrivals.py`](arrivals.py)).
+Before people's data moves to another version, `same-answer` makes the same small company in both, asks both the same, and shows every answer that differs: somebody sees or may do something else, the content
+is another, or only the sentence of a refusal is.
 
-## The data
+## The files
 
-[`made.py`](made.py) writes the same rows for the same size ([`sizes.json`](sizes.json)) through the brain's own rules, each person as
-themself: `small` has 100 people, `full` 1,000 and `large` 10,000.
+- [how-quick](how-quick), [same-answer](same-answer): **the two commands**.
+- [brain.py](brain.py): **a Brain for an hour**: PostgreSQL and the API of a tree, in containers with no way out, called `brain-trial-load-<mark>` and something behind it ([boxes](../deploy/proofs/boxes)).
+- [writer.py](writer.py): how made-up data comes into it. [keys.py](keys.py): the keys people ask with. [asked.py](asked.py): one question and its answer.
+- [examples/probe/](examples/probe/package.py): a small **Package** that both install, with its one page in `examples/probe/pages/`.
+- [measured/](measured/README.md): **how quick**: what is asked and written, the bounds, the data, the crowd.
+- [answers/](answers/README.md): **the same answers**: the small company, what both are asked, and what differs.
+- [tests/same_test.py](tests/same_test.py): that the comparison sees what it must. It starts nothing.
 
-## One thing closer
+## What always holds
 
-| Program | What it answers |
-|---|---|
-| [`phases.py`](phases.py) | where the time of one install goes, phase by phase: requests, database, API, the way there and back |
-| [`old_records.py`](old_records.py) | how an install goes on a brain full of records older than the table of heads, before and after a step of the schema |
-| [`step_time.py`](step_time.py) | how long one step of the schema takes on a filled brain |
-| [`trace`](trace/README.md) | every request of an install, one line each |
-| [`same_answer`](same_answer/README.md) | whether two brains answer the same |
+- **All data is made up**, and neither command takes the address of a **Brain**, so a live one cannot be loaded by mistake.
+- **Nothing gets out**: the containers have no network but each other. Everything is taken away at the end, and after six hours in any case.
+- **What was slow once is a line there for good.** A release that is quicker lowers the bound.
+- **A slow answer cannot hide.** A request begins when it is due, whether or not the ones before have ended, and its time counts from then. An answer that is no success is a failure, however quick.
+- **The machine is part of a figure.** The time of one fixed calculation stands beside the figures (`yardstick`), and how many programs wanted to run (`busy`). A write does not wait for the disk here.
+- **A Brain of version 1.6** is filled, moved as people move it, and then asked. Only what both can say is compared: no **Tools**, no installs, and of a refusal only that it is one.
+- **Not measured**: the **Edge**, the **Broker**, what **Automations** do beside the people, two APIs on one database, two installs at once.
 
-## What it does not measure yet
+## Doors
 
-The edge, the broker, hooks, automations and two APIs beside each other.
+Two commands. They need Docker, and nothing else of the machine.
 
-## Without a brain
+| Command | Takes | Gives |
+|---|---|---|
+| `how-quick <tree>` | `--people <n>`, 1000 by default, 10000 for a **Brain** as big as the live one; `--only many-people` or `one-write`; `--out <file>` | how long each kind of request took: half of them, 95 and 99 of 100, and the slowest; and for each kind of write, how many statements and which took longest |
+| `same-answer <old tree> <new tree>` | `--only database`, `api` or `installer`: that part alone from the new tree; `--meant <file>`: the differences that are wanted, each with why | every question whose answer differs |
 
-    python test_load.py
+`<tree>` is the folder `brain` of a checkout. The file of `--out` is JSON:
 
-[`same_answer/`](same_answer/README.md) is about answers, not speed: it asks two brains the same questions.
+```
+{"tree": <commit, with a + when something is not committed>, "size": {…}, "machine": {"yardstick": ms, "busy": n},
+ "times": {<kind>: {"half": ms, "p95": ms, "p99": ms, "most": ms, "count": n, "bound": ms, "failed": n, "ok": true}},
+ "statements": {<kind of write>: {"of_each": n, "slowest": [{"ms": ms, "calls": n, "statement": text}]}}}
+```
+
+Exit 0: all within the bounds. 1: something is slower, went wrong, or answers otherwise. 2: it could not start.

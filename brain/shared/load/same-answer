@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Do two trees give the same answers?   same-answer <old tree> <new tree>
+
+A tree is the folder `brain` of a checkout. A Brain is made of each, both get the same made-up company, and every person of it asks both the
+same questions. Each question whose answer differs is printed. When the old tree is of version 1.6, its records are moved into the new Brain by
+the move itself. Exit 0: every difference was meant. 1: some were not. 2: a Brain could not start."""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from answers import compare  # noqa: E402
+
+parser = argparse.ArgumentParser(description=__doc__.split("   ")[0])
+parser.add_argument("old")
+parser.add_argument("new")
+parser.add_argument("--only", choices=list(compare.PARTS), help="take this part alone from the new tree, all else from the old one")
+parser.add_argument("--meant", help='a file: {"how a question begins, * for anything": "why it differs"}')
+said = parser.parse_args()
+sys.exit(compare.compare(said.old, said.new, said.only, said.meant))
