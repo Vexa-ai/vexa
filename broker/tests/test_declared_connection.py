@@ -18,9 +18,8 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from vexa_broker.google import brain_gmail as g
 from vexa_broker.connections import catalog as cx, grants as gr
-from vexa_broker.calls import declared_call, request as rr
+from vexa_broker.calls import declared_call, mail_form, request as rr
 from vexa_broker.app import create_app
 
 PERSON = "11111111-1111-4111-8111-111111111111"
@@ -29,10 +28,9 @@ AUTO = "33333333-3333-4333-8333-333333333333"
 GRANT = "44444444-4444-4444-8444-444444444441"
 GRANT_OTHER = "44444444-4444-4444-8444-444444444442"
 BROKER_ID = "55555555-5555-4555-8555-555555555555"
-COLLECTION = "66666666-6666-4666-8666-666666666666"
 KEY = "person-own-key-0123456789"
 PUBLIC_IP = "93.184.216.34"
-GOLDEN = Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker.v1" / "golden"
+GOLDEN = Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker" / "golden"
 
 FEED = {
     "kind": "Connection", "name": "example-feed", "host": "api.example.test", "auth": "person", "key_header": "X-API-Key",
@@ -122,12 +120,12 @@ def world(broker, store, monkeypatch):
     core.add(GRANT)
     core.add(GRANT_OTHER, person=OTHER)
     kept = rr.KeptAnswers(broker)
-    door = rr.Door(broker, core_public_key=key.public_key(), boxes={}, broker_id=BROKER_ID, grants=core, kept=kept,
-                   cap=g.DraftCap())
+    door = rr.Door(broker, core_public_key=key.public_key(), broker_id=BROKER_ID, grants=core, kept=kept,
+                   cap=mail_form.DraftCap())
     door.connections = Conns(copy.deepcopy(FEED))
     door.keys = gr.KeptKeys(broker, grants=core, kept=kept)
-    door.keys.keep(GRANT, "example-feed", KEY)
-    door.keys.keep(GRANT_OTHER, "example-feed", "other-key")
+    door.keys.keep(GRANT, "example-feed", KEY, PERSON)
+    door.keys.keep(GRANT_OTHER, "example-feed", "other-key", OTHER)
     client = TestClient(create_app(broker, routes="brain", door=door))
 
     def send(call="items.list", args=None, grant=GRANT, person=PERSON, run_as=None, cause=True, connection="example-feed",
@@ -203,7 +201,7 @@ def test_a_grant_on_another_connection_and_an_inactive_grant_are_refused(world):
     assert send(grant=gid).json()["reason"] == "grant_mismatch"
     gid2 = str(uuid.uuid4())
     core.add(gid2, state=None)
-    send.door.keys.keep(gid2, "example-feed", KEY)
+    send.door.keys.keep(gid2, "example-feed", KEY, PERSON)
     assert send(grant=gid2).json()["reason"] == "grant_inactive"
     gid3 = str(uuid.uuid4())
     core.add(gid3)                                          # active, but no key was ever kept
@@ -275,7 +273,7 @@ def test_only_vouched_connections_that_fit_broker_v1_run(tmp_path, capsys):
     grant = {"kind": "Grant", "connection": "example-feed"}
     nodes = {str(uuid.uuid4()): v for v in ((FEED, True), (bad, True), (unvouched, False), (twin_a, True), (twin_b, True),
                                              (grant, True))}
-    c = cx.Connections("http://core:8000", str(token), COLLECTION, transport=_core_transport(nodes))
+    c = cx.Connections("http://core:8000", str(token), transport=_core_transport(nodes))
     assert c.refresh() == ["example-feed"]
     assert c.get("example-feed")["host"] == "api.example.test" and c.get("example-unvouched") is None
     assert capsys.readouterr().out.count("connection_not_run") == 3
@@ -285,19 +283,22 @@ def test_a_core_that_does_not_answer_keeps_the_last_read(tmp_path):
     token = tmp_path / "core.token"
     token.write_text("t")
     ok = {str(uuid.uuid4()): (FEED, True)}
-    c = cx.Connections("http://core:8000", str(token), COLLECTION, transport=_core_transport(ok))
+    c = cx.Connections("http://core:8000", str(token), transport=_core_transport(ok))
     c.refresh()
     c._transport = httpx.MockTransport(lambda r: httpx.Response(503))
     assert c.refresh() == ["example-feed"] and c.get("example-feed") is not None
 
 
-def test_the_collection_setting_is_a_uuid():
-    with pytest.raises(ValueError):
-        cx.Connections("http://core:8000", "/nonexistent", "not-a-uuid")
-
-
-@pytest.mark.parametrize("name", sorted(p.name for p in GOLDEN.glob("*.json")
+@pytest.mark.parametrize("name", sorted(p.name for p in GOLDEN.glob("*-[0-9]*.json")
                                         if json.loads(p.read_text()).get("schema", "").endswith("$defs/connection")))
 def test_fits_agrees_with_every_connection_golden_of_broker_v1(name):
     d = json.loads((GOLDEN / name).read_text())
     assert (cx.fits(d["value"]) == "") == (d["verdict"] == "accept"), cx.fits(d["value"])
+
+
+def test_a_service_that_says_the_key_back_does_not_bring_it_out(world, caplog):
+    send, core, up = world
+    up.answers["/items"] = (200, {"items": [{"id": KEY, "status": "x" + KEY}], "has_more": False})
+    got = send()
+    assert got.json()["answer"]["items"] == [{"id": "[the key]", "status": "x[the key]"}]
+    assert KEY not in got.text + caplog.text

@@ -11,7 +11,7 @@ connection metadata and its audit trail (metadata.sqlite), the credential store 
 the OAuth state that binds a consent to the browser session that started it.
 
 This module wires the assertion middleware, the error handlers and the probes, and includes
-the routes (`connect/accounts.py`, `routes_sensors.py`, `hooks/receive.py`, `calls/request.py`);
+the routes (`connect/accounts.py`, `google/routes_sensors.py`, `hooks/receive.py`, `calls/request.py`);
 the shared state and checks are `broker.py`, the request bodies `models.py`. The app it builds
 serves exactly the owned routes of `broker-routes.v1.json` (`routes.py`) or is refused. A deployment whose own
 service signs the calls has a route table of its own (`own_caller/`), never together with a brain's.
@@ -30,14 +30,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from .door import assertion, identity_token
-from . import assemble, bots, routes as route_table
+from .door import assertion, identity_token, signed
+from . import bots, routes as route_table
 from .connect import accounts as routes_connections, grant, own_key as own_keys
 from .google import providers, routes_sensors
 from .held import door as routes_held
 from .hooks import receive as routes_hooks
 from . import own_caller
-from .calls import recap as routes_recap, request as routes_request
+from .calls import file as routes_bytes, lines as routes_stream, request as routes_request
 from .broker import Broker, route_of, shared, signed_session, unwatched
 from .outside.faults import UpstreamFault
 from .obs import TraceMiddleware, log_event, set_session
@@ -56,9 +56,9 @@ HOOK_PATH = re.compile(r"^/hooks/hk_[0-9a-f]{32}$")
 
 def _signed_in_the_call(method: str, path: str) -> bool:
     """A brain's routes whose only credential is a signature in the call, checked by the route: the core's Ed25519 one over the body
-    (`calls/request.py`, `calls/lines.py`, `calls/recap.py`, `held/door.py`), or a sender's to a hook. ``path`` is the raw scope path, the one the
+    (`calls/request.py`, `calls/lines.py`, `held/door.py`), or a sender's to a hook. ``path`` is the raw scope path, the one the
     router matches (`request.url.path` is rebuilt and loses \\t\\r\\n)."""
-    return method == "POST" and (path in ("/request", "/stream", "/bytes", own_keys.PATH, routes_recap.PATH, *routes_held.PATHS.values())
+    return method == "POST" and (path in ("/request", "/stream", "/bytes", own_keys.PATH, *routes_held.PATHS.values())
                                  or HOOK_PATH.fullmatch(path) is not None)
 
 
@@ -120,7 +120,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
             person = {}
             if claims["role"] in ("agent", "git"):
                 person = b.person_signed(request.headers.get(identity_token.HEADER, "").strip(), claims["actor"])
-            # THE SESSION IS THE GATEWAY'S WORD (Vexa-ai/vexa#1783). A worker's signed identity names
+            # THE SESSION IS THE GATEWAY'S WORD. A worker's signed identity names
             # the unit its delegation was minted for; the assertion must audit under that unit and no
             # other, so `audit.session` joins to the logs of the chat or job that used the credential.
             unit = signed_session(person)
@@ -199,24 +199,17 @@ def _brain_routes(app: FastAPI, b: Broker, door) -> None:
     """What a brain calls: a person's connections, hooks, kept items and their own services."""
     for module in (routes_connections, routes_sensors, routes_hooks):
         app.include_router(module.build(b))
-    app.include_router(routes_request.build(door) if door is not None else assemble.unconfigured())
-    from .calls import lines as routes_stream  # noqa: PLC0415 — broker.v1 stream calls, signed as a request is
-    app.include_router(routes_stream.build(getattr(door, "stream", None) or routes_stream.StreamDoor(door))
-                       if door is not None else routes_stream.unconfigured())
-    from .calls import file as routes_bytes  # noqa: PLC0415 — broker.v1 bytes calls, signed as a request is
-    app.include_router(routes_bytes.build(getattr(door, "bytes", None) or routes_bytes.BytesDoor(door))
-                       if door is not None else routes_bytes.unconfigured())
+    if door is None:
+        for path in (routes_request.PATH, routes_stream.PATH, routes_bytes.PATH):
+            app.include_router(signed.shut(path, "No request door configured"))
+    else:
+        app.include_router(routes_request.build(door))
+        app.include_router(routes_stream.build(getattr(door, "stream", None) or routes_stream.StreamDoor(door)))
+        app.include_router(routes_bytes.build(getattr(door, "bytes", None) or routes_bytes.BytesDoor(door)))
     held = getattr(door, "held", None) if door is not None else None    # held/door.py, signed by its callers
     app.include_router(routes_held.build(held) if held is not None else routes_held.unconfigured())
-    connect = getattr(door, "connect", None)
-    sign_in = getattr(door, "sign_in", None)
-    if sign_in is not None:
-        from .connect.sign_in import Either  # noqa: PLC0415
-        b.gmail_connect = Either(sign_in, connect)  # type: ignore[attr-defined]  # the shared Google callback: a sign-in's state, else Gmail's
-    else:
-        b.gmail_connect = connect  # type: ignore[attr-defined]  # the shared Google callback dispatches its states here
-    app.include_router(grant.connect_router(b, connect, sign_in, getattr(door, "grants", None), door))
+    b.sign_in = getattr(door, "sign_in", None)  # type: ignore[attr-defined]  # the shared return address asks it first whose a state is
+    app.include_router(grant.connect_router(b, door))
     own = own_keys.build(b, door)                 # services a person connects themself, with their own key
     app.include_router(own)
     app.state.own_keys = own.own
-    app.include_router(routes_recap.build(b, door, own_keys._holds))

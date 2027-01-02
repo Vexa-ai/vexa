@@ -1,0 +1,160 @@
+-- Who sees what. In version 1.6 somebody had a Right on one Node, or on a Collection and all that lay in it, themselves or by a Group they were in. Now a Right stands in a Group
+-- alone. So the Groups are made here out of the older Rights (move.links), and everybody sees and may change what they could before: nobody less, and nobody more. That people who are
+-- let in to one Group now see each other is the one difference, and the founder's to allow (the class people_who_come_to_see_each_other).
+-- move runs it after by-the-rules. First it is worked out in lists, and only the last part writes. No trigger is on: each line gets its two Facts here, signed and dated as the older
+-- Right it was made from. Each answer is «<what>|<how many>».
+BEGIN;
+SELECT set_config('core.caller', (SELECT account::text FROM move.groups WHERE id = core_all_group()), true) \g /dev/null
+-- what lies in which Collection, at any depth
+SELECT core_make_inside() \g /dev/null
+
+CREATE TABLE move.made (id uuid PRIMARY KEY, name text, key text, owner uuid, around uuid, of uuid);      -- the Groups that are new. of: the one Node it was made for
+CREATE TABLE move.ties (src uuid, dst uuid, kind smallint, until timestamptz, by uuid, at timestamptz);   -- the lines that are written
+CREATE TABLE move.places (node uuid, place uuid);                                                         -- in which Group a Node is, and all that lies in it
+
+-- ---- Who can have a Right: an Account or a Group. own: the closed Group that a person, or what a person let in, has for themselves; whoever has none gets it, as core_make_own_group
+-- makes it (access/passes.sql): that of an agent stands in the one of its person, and both keep it. of: that person. And everybody in the older Brain was let in, so each sees in «all»,
+-- but for who is marked as from outside, and what nobody signs in to (by-the-rules): they have their own Group and those they were let into, and are a guest until a sign-in lets them in by more than an invitation
+CREATE TABLE move.holders AS SELECT n.id, n.kind, core_kind_of_person(n.kind) AS person, p.id AS of,
+    CASE WHEN core_kind_of_person(n.kind) OR p.id IS NOT NULL THEN coalesce(core_group_of_their_own(n.id), core_id_of_key(n.id, 'account-group:' || n.id)) END AS own
+  FROM node n LEFT JOIN node p ON n.kind = 'Program' AND p.id = n.owner AND core_kind_of_person(p.kind) WHERE n.kind = 'Group' OR core_kind_of_account(n.kind);
+INSERT INTO move.made SELECT h.own, 'Account', 'account-group:' || h.id, coalesce(h.of, h.id), coalesce(p.own, core_all_group()) FROM move.holders h LEFT JOIN move.holders p ON p.id = h.of
+ WHERE h.own IS NOT NULL AND NOT EXISTS (SELECT 1 FROM node g WHERE g.id = h.own);
+INSERT INTO move.ties SELECT w.who, h.own, 4, NULL, coalesce(h.of, h.id), now() FROM move.holders h CROSS JOIN LATERAL (VALUES (h.id), (h.of)) w(who) WHERE h.own IS NOT NULL AND w.who IS NOT NULL;
+INSERT INTO move.ties SELECT h.id, core_all_group(), 2, NULL, core_caller(), now() FROM move.holders h WHERE h.person AND NOT EXISTS (SELECT 1 FROM move.outside o WHERE o.id = h.id);
+
+-- Who is in which Group, by another one too
+CREATE TABLE move.is_in AS WITH RECURSIVE w AS (
+    SELECT l.src AS who, l.dst AS "group" FROM move.links l WHERE l.kind = 1 UNION SELECT w.who, l.dst FROM w JOIN move.links l ON l.src = w."group" AND l.kind = 1) SELECT * FROM w;
+
+-- ---- The older Groups. Whoever was in one may change what lies there, for what it may only see goes into another below. Whoever could say who is in it keeps it now
+INSERT INTO move.ties
+  SELECT m.src, m.dst, CASE WHEN (h.person OR h.kind = 'Group') AND (m.dst = a.keepers OR EXISTS (
+             SELECT 1 FROM move.links c WHERE c.dst = m.dst AND c.kind = 3 AND c.until IS NULL
+                AND (c.src IN (m.src, core_all_group()) OR EXISTS (SELECT 1 FROM move.is_in i WHERE i.who = m.src AND i."group" = c.src)))) THEN 4 ELSE 3 END, NULL, m.by, m.at
+    FROM move.links m JOIN move.holders h ON h.id = m.src JOIN move.holders g ON g.id = m.dst AND g.kind = 'Group' JOIN move.groups a ON a.id = core_all_group()
+   WHERE m.kind = 1 AND m.dst <> core_all_group() AND NOT EXISTS (SELECT 1 FROM move.holders o WHERE o.own = m.dst);
+-- who keeps the Brain, and the Broker, which goes out only through what stands in a Group it is in
+INSERT INTO move.ties SELECT x.src, core_all_group(), x.kind, NULL, core_caller(), now() FROM move.groups a CROSS JOIN LATERAL (VALUES (a.keepers, 4), (core_broker_account(), 2)) x(src, kind) WHERE a.id = core_all_group();
+
+-- ---- What a Package brought stands in the Group where it is installed, and the next install finds it there. But only if that Group saw it before: everybody there sees it now
+CREATE TABLE move.in_package AS SELECT DISTINCT ON (x.node) x.node, x.at_group, EXISTS (SELECT 1 FROM inside i WHERE i.within = x.node) AS holds FROM (
+    SELECT i.id AS node, i.at_group, i.gone FROM core_installed() i JOIN move.shown s ON s.package = i.id
+    UNION ALL SELECT n.id, i.at_group, i.gone FROM core_installed() i CROSS JOIN LATERAL jsonb_object_keys(i.body->'owns') o(id) JOIN node n ON n.id = o.id::uuid
+      WHERE n.kind = 'Group' OR EXISTS (SELECT 1 FROM move.links l WHERE l.dst = n.id AND l.kind IN (2, 3) AND l.until IS NULL AND l.src IN (i.at_group, core_all_group()))) x
+  ORDER BY x.node, x.gone, x.at_group;
+SELECT 'nodes_of_packages_in_their_group', count(*) FROM move.in_package;
+SELECT 'nodes_of_packages_that_only_some_saw', count(DISTINCT o.id) FROM core_installed() i CROSS JOIN LATERAL jsonb_object_keys(i.body->'owns') o(id) WHERE NOT EXISTS (SELECT 1 FROM move.in_package p WHERE p.node = o.id::uuid);
+
+-- ---- The Rights on all other Nodes, that still hold. One that is given to the Group of a person alone is that person's. What an Account has on itself no line says now
+CREATE TABLE move.rights AS SELECT DISTINCT ON (l.dst, h.who, l.kind) l.dst AS node, h.who, l.kind, l.until, l.by, l.at
+  FROM move.links l JOIN node n ON n.id = l.dst AND n.kind <> 'Group' AND n.id NOT IN (core_worker_account(), core_broker_account())
+  JOIN (SELECT g.id, coalesce(o.id, g.id) AS who FROM move.holders g LEFT JOIN move.holders o ON o.own = g.id) h ON h.id = l.src
+ WHERE l.kind IN (2, 3) AND (l.until IS NULL OR l.until > now()) AND h.who <> l.dst ORDER BY l.dst, h.who, l.kind, l.until DESC NULLS FIRST, l.at;
+DELETE FROM move.rights r USING move.rights more WHERE more.node = r.node AND more.who = r.who AND r.kind = 2 AND more.kind = 3 AND more.until IS NULL;
+-- everybody in the Group of its Package sees it by where it stands. Not so for what lies in it: that is people's
+DELETE FROM move.rights r USING move.in_package p WHERE p.node = r.node AND NOT p.holds AND r.who = p.at_group AND r.kind = 2 AND r.until IS NULL;
+
+-- Whose it is, where they may change it for good: they have it in the Group they have for themselves. What an Account that is no person made is in one that is made for that Account
+CREATE TABLE move.keeps AS SELECT r.node, r.who AS owner, n.at FROM move.rights r JOIN node n ON n.id = r.node AND n.owner = r.who WHERE r.kind = 3 AND r.until IS NULL;
+DELETE FROM move.rights r USING move.keeps k WHERE k.node = r.node AND k.owner = r.who;
+CREATE TABLE move.homes AS SELECT h.id AS account, coalesce(h.own, core_new_id()) AS id, h.own IS NOT NULL AS has_own FROM move.holders h
+ WHERE h.own IS NOT NULL OR EXISTS (SELECT 1 FROM move.keeps k WHERE k.owner = h.id AND NOT EXISTS (SELECT 1 FROM move.in_package p WHERE p.node = k.node));
+INSERT INTO move.made SELECT h.id, coalesce(nullif(core_json(n.body)->>'name', ''), n.kind), NULL, h.account, core_all_group() FROM move.homes h JOIN node n ON n.id = h.account WHERE NOT h.has_own;
+INSERT INTO move.ties SELECT h.account, h.id, 3, NULL, h.account, now() FROM move.homes h WHERE NOT h.has_own;
+
+-- ---- In which Group each of these Nodes is
+-- what the Broker reads of a person for good: in the Group the Brain has for that (access/grants.sql)
+WITH b AS (DELETE FROM move.rights r USING node n, move.holders h WHERE n.id = r.node AND n.kind IN ('Connection', 'Grant') AND h.id = n.owner AND h.person
+              AND r.who = core_broker_account() AND r.kind = 2 AND r.until IS NULL RETURNING r.node, n.owner)
+  INSERT INTO move.places SELECT b.node, core_id_of_key(b.owner, 'connected-group:' || b.owner) FROM b;
+INSERT INTO move.made SELECT DISTINCT p.place, 'Connected', 'connected-group:' || n.owner, n.owner, h.own FROM move.places p JOIN node n ON n.id = p.node JOIN move.holders h ON h.id = n.owner;
+INSERT INTO move.ties SELECT x.src, m.id, x.kind, NULL, m.owner, now() FROM move.made m CROSS JOIN LATERAL (VALUES (m.owner, 4), (core_broker_account(), 2)) x(src, kind) WHERE m.key LIKE 'connected-group:%';
+-- nobody but whose it is
+INSERT INTO move.places SELECT k.node, h.id FROM move.keeps k JOIN move.homes h ON h.account = k.owner
+ WHERE NOT EXISTS (SELECT 1 FROM move.rights r WHERE r.node = k.node) AND NOT EXISTS (SELECT 1 FROM move.in_package p WHERE p.node = k.node AND NOT p.holds);
+-- and one Group they are in, which may change it too: it lies there
+WITH one AS (DELETE FROM move.rights r USING move.keeps k, move.is_in i WHERE k.node = r.node AND i.who = k.owner AND i."group" = r.who AND r.who <> core_all_group() AND r.kind = 3 AND r.until IS NULL
+                AND NOT EXISTS (SELECT 1 FROM move.rights o WHERE o.node = r.node AND (o.who, o.kind) <> (r.who, r.kind)) RETURNING r.node, r.who)
+  INSERT INTO move.places SELECT one.node, one.who FROM one;
+-- and for each other one a closed Group made for it: in it the same people, each with the Right they had, until the same day. Whose it is keeps that Group
+INSERT INTO move.made SELECT core_new_id(), left(coalesce(nullif(b.body->>'name', ''), nullif(b.body->>'title', ''), n.kind), 200), NULL, coalesce(h.id, core_caller()), core_all_group(), n.id
+  FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body) b LEFT JOIN move.holders h ON h.id = n.owner WHERE EXISTS (SELECT 1 FROM move.rights r WHERE r.node = n.id);
+INSERT INTO move.places SELECT m.of, m.id FROM move.made m WHERE m.of IS NOT NULL;
+INSERT INTO move.ties SELECT r.who, m.id, r.kind, r.until, r.by, r.at FROM move.rights r JOIN move.made m ON m.of = r.node;
+INSERT INTO move.ties SELECT k.owner, m.id, CASE WHEN h.person THEN 4 ELSE 3 END, NULL, k.owner, k.at FROM move.keeps k JOIN move.made m ON m.of = k.node JOIN move.holders h ON h.id = k.owner;
+SELECT 'groups_made_for_one_node', count(*) FROM move.made m WHERE m.of IS NOT NULL;
+SELECT 'groups_made_else', count(*) FROM move.made m WHERE m.of IS NULL;
+
+-- A Right on a Collection reached all that lay in it, at any depth: so all that is in its Group too. A Group is seen by whoever is in it, and nowhere else
+CREATE TABLE move.lies AS SELECT DISTINCT x.node, p.place FROM move.places p
+  JOIN (SELECT i.node, i.within FROM inside i UNION ALL SELECT DISTINCT q.node, q.node FROM move.places q) x ON x.within = p.node
+  JOIN node n ON n.id = x.node AND n.kind <> 'Group' AND n.id NOT IN (core_worker_account(), core_broker_account());
+CREATE INDEX ON move.lies (node);
+ANALYZE move.lies, move.keeps, move.homes, move.holders, move.in_package, move.ties;
+
+-- Of these Groups some were made for what is no person, an Automation say, and nobody keeps them yet. Whoever could change for good what it was made for keeps it: that one Node, or else the
+-- Account whose it is, or an Automation that ran as it. Of what a Package brought that is whoever keeps the Group where it stands. Where nobody could, or everybody, the Keepers of the Brain do. They see what is in it now,
+-- which not each of them could before: the line of an Account of «all» says so, and same-sight counts that apart
+CREATE TABLE move.could_change AS SELECT DISTINCT w.node, t.src AS who
+  FROM (SELECT l.node, l.place, 3 AS least FROM move.lies l UNION ALL SELECT p.node, p.at_group, 4 FROM move.in_package p) w
+  JOIN move.ties t ON t.dst = w.place AND t.kind >= w.least AND t.until IS NULL JOIN move.holders h ON h.id = t.src AND h.id <> core_all_group()
+ WHERE EXISTS (SELECT 1 FROM node n JOIN move.holders p ON p.id = n.id AND p.person WHERE n.ended IS NULL AND (n.id = h.id OR EXISTS (SELECT 1 FROM move.is_in i WHERE i.who = n.id AND i."group" = h.id)));
+CREATE TABLE move.ran_as AS SELECT n.id AS node, core_json(n.body)->>'run_as' AS account FROM node n WHERE n.kind = 'Automation';
+CREATE TABLE move.kept AS WITH bare AS (SELECT m.id, m.of, m.owner FROM move.made m WHERE NOT EXISTS (SELECT 1 FROM move.ties t WHERE t.dst = m.id AND t.kind = 4)),
+    could AS (SELECT b.id, c.who FROM bare b JOIN move.could_change c ON c.node = b.of
+              UNION SELECT b.id, c.who FROM bare b JOIN move.could_change c ON c.node = b.owner OR c.node IN (SELECT r.node FROM move.ran_as r WHERE r.account = b.owner::text) WHERE NOT EXISTS (SELECT 1 FROM move.could_change o WHERE o.node = b.of))
+  SELECT c.id, c.who, false AS by_the_brain FROM could c UNION ALL SELECT b.id, a.keepers, true FROM bare b JOIN move.groups a ON a.id = core_all_group() WHERE b.id NOT IN (SELECT c.id FROM could c);
+INSERT INTO move.ties SELECT k.who, k.id, 4, NULL, core_caller(), now() FROM move.kept k;
+SELECT 'groups_kept_by_whoever_could_change_what_they_are_for', count(DISTINCT k.id) FROM move.kept k WHERE NOT k.by_the_brain;
+SELECT 'groups_kept_by_the_keepers_of_the_brain', count(DISTINCT k.id) FROM move.kept k WHERE k.by_the_brain;
+
+-- ---- It is written
+INSERT INTO node (id, body, by, owner, stands, closed) SELECT m.id, jsonb_build_object('kind', 'Group', 'name', m.name)::text, m.owner, m.owner, m.around, true FROM move.made m;
+INSERT INTO fact (node, body, source, by) SELECT m.id, x.body, x.source, m.owner FROM move.made m CROSS JOIN LATERAL (VALUES
+    (jsonb_strip_nulls(jsonb_build_object('op', 'node.create', 'rev', 1, 'key', m.key)), 'core'),
+    ('{"kind": "moved", "rev": 1}'::jsonb, 'moved')) x(body, source);                                     -- the move made it, so same-sight does not look for it in the older Brain
+
+-- Each Node stands in one Group: with its Package, with whose it is, else in one of those it was open to. Every older Group is closed and stands in «all»: an open one everybody would see
+UPDATE node n SET stands = w.stands, closed = w.closed FROM (
+  SELECT n.id, n.kind = 'Group' AS closed, CASE WHEN n.id IN (core_worker_account(), core_broker_account()) THEN core_all_group() WHEN p.node IS NOT NULL THEN p.at_group
+           WHEN n.kind = 'Group' THEN core_all_group() WHEN h.own IS NOT NULL THEN h.own WHEN k.node IS NOT NULL THEN home.id
+           ELSE (SELECT l.place FROM move.lies l WHERE l.node = n.id ORDER BY l.place LIMIT 1) END AS stands
+    FROM node n LEFT JOIN move.in_package p ON p.node = n.id LEFT JOIN move.holders h ON h.id = n.id LEFT JOIN move.keeps k ON k.node = n.id LEFT JOIN move.homes home ON home.account = k.owner
+   WHERE n.id <> core_all_group() AND NOT EXISTS (SELECT 1 FROM move.made m WHERE m.id = n.id)) w WHERE n.id = w.id;
+INSERT INTO move.ties SELECT l.node, l.place, 7, NULL, core_caller(), now() FROM move.lies l JOIN node n ON n.id = l.node WHERE n.stands <> l.place;
+
+WITH line AS (INSERT INTO link (src, dst, kind, until, by, at) SELECT DISTINCT ON (t.src, t.dst, t.kind) t.src, t.dst, t.kind, t.until, t.by, t.at FROM move.ties t
+                ORDER BY t.src, t.dst, t.kind, t.until DESC NULLS FIRST, t.at RETURNING *),
+     told AS MATERIALIZED (SELECT l.*, nextval('core_seq') AS lid FROM line l)
+  INSERT INTO fact (node, body, source, by, at) SELECT s.node, core_link_said('link.add', t.lid, t.kind, s.side, t.until, false), 'core', t.by, t.at
+    FROM told t CROSS JOIN LATERAL (VALUES (t.src, 'src'), (t.dst, 'dst')) s(node, side);
+
+-- ---- What came of it, and what the new form cannot say. In each of the last four somebody has less than before
+SELECT CASE l.kind WHEN 7 THEN 'nodes_lying_in_groups' ELSE 'rights_in_groups' END, count(*) FROM link l WHERE l.kind IN (2, 3, 4, 7) GROUP BY 1 ORDER BY 1;
+SELECT 'nodes_that_stand_nowhere', count(*) FROM node n WHERE n.stands IS NULL AND n.id <> core_all_group() AND NOT core_kind_of_account(n.kind);
+SELECT 'rights_of_what_is_no_account', count(*) FROM move.links l WHERE l.kind IN (1, 2, 3) AND NOT EXISTS (SELECT 1 FROM move.holders h WHERE h.id = l.src);
+SELECT 'could_see_or_change_a_group_and_was_not_in_it', count(DISTINCT (l.src, l.dst)) FROM move.links l JOIN move.holders h ON h.id = l.src JOIN move.holders g ON g.id = l.dst AND g.kind = 'Group'
+ WHERE l.kind IN (2, 3) AND l.src <> l.dst AND NOT EXISTS (SELECT 1 FROM move.holders o WHERE o.own = l.dst AND o.id = l.src)
+   AND NOT EXISTS (SELECT 1 FROM move.is_in i WHERE i.who = l.src AND i."group" = l.dst);
+-- The next two are nought, or move stops. A guest may have a Right in «all» only as one of those who keep it; a program was let in nowhere yet
+SELECT 'guests_with_a_right_in_all', count(*) FROM move.outside o WHERE EXISTS (SELECT 1 FROM core_is_in(o.id) i WHERE i."group" = core_all_group())
+   AND NOT EXISTS (SELECT 1 FROM move.is_in i JOIN move.groups a ON a.keepers = i."group" WHERE i.who = o.id AND a.id = core_all_group());
+SELECT 'programs_with_a_right', (SELECT count(*) FROM link l JOIN move.holders h ON h.id = l.src AND h.kind = 'Program' WHERE l.kind IN (2, 3, 4) AND l.dst IS DISTINCT FROM h.own)
+                              + (SELECT count(*) FROM pass p WHERE p.said ? 'program');
+-- What the rules of now would not let anybody do again, and what was done stays as it was: «What was given stays when the giver goes». Whoever has such a Right has it still, until the same day.
+-- And in a Group that no person keeps those who are in it see and write as before, and nobody lets another in: whoever keeps the Brain may move or delete it whole, without a look inside
+WITH given AS (SELECT l.kind - 1 AS "right", l.until, (SELECT max(r."right") FROM core_rights(l.by, ARRAY[l.dst]) r) AS has, (SELECT max(r."right") FROM core_rights(l.by, ARRAY[l.dst], lasts => coalesce(l.until, 'infinity')) r) AS lasts
+                 FROM link l WHERE l.kind IN (2, 3, 4) AND l.by <> core_caller())
+SELECT w.what, count(*) FILTER (WHERE w.so) FROM given g CROSS JOIN LATERAL (VALUES ('rights_higher_than_their_givers', g."right" > coalesce(g.has, 0)),
+       ('rights_longer_than_their_givers', g."right" <= coalesce(g.has, 0) AND g."right" > coalesce(g.lasts, 0))) w(what, so) GROUP BY 1 ORDER BY 1;
+-- Those that nobody keeps live on as they were, and it is written on each: so the report of this Brain knows them from one that lost its Keeper here.
+-- One that was deleted, or stands in one that was, and that nobody would keep, stays deleted: whoever brings it back hears why
+WITH every AS (SELECT ARRAY(SELECT n.id FROM node n WHERE n.kind = 'Group') AS ids), lives AS (SELECT core_living(e.ids) AS id FROM every e),
+     alone AS MATERIALIZED (SELECT a.id, a.id IN (SELECT l.id FROM lives l) AS lives FROM every e CROSS JOIN LATERAL core_left_without_keeper(e.ids) a(id)),
+     so AS (INSERT INTO fact (node, source, body, by) SELECT a.id, 'core', '{"op": "group.nobody_kept_it"}', core_caller() FROM alone a WHERE a.lives)
+SELECT w.what, count(a.id) FROM (VALUES ('groups_that_no_person_keeps', true), ('deleted_groups_that_no_person_keeps', false)) w(what, lives)
+  LEFT JOIN alone a ON a.lives = w.lives GROUP BY 1 ORDER BY 1 DESC;
+-- Whoever asked to be erased and is the last Keeper of a Group in which others work: until another one is named there, the erase does not begin, and the Brain tells only the person themselves
+SELECT 'erases_that_wait_for_another_keeper', count(*) FROM core_erases_open(NULL) o WHERE EXISTS (SELECT 1 FROM core_groups_to_hand_on(o.account, true));
+COMMIT;

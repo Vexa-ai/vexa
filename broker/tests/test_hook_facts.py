@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from conftest import OWNER
 from vexa_broker.connections import catalog as cx
 from vexa_broker.hooks import facts as hf
-from vexa_broker.calls import service as sk
 from vexa_broker.hooks import receive as routes_hooks
 from vexa_broker.app import create_app
 from vexa_broker.broker import Broker
@@ -87,7 +86,7 @@ class Conns:
 
 @pytest.fixture
 def conns(monkeypatch):
-    monkeypatch.setattr(cx, "PINS", {**cx.PINS, "stripe": {"host": "api.stripe.com", "key_header": None, "hook": sk.digest(block())}})
+    monkeypatch.setattr(cx, "PINS", {**cx.PINS, "stripe": {"host": "api.stripe.com", "key_header": None, "hook": cx.digest(block())}})
     return Conns()
 
 
@@ -272,6 +271,25 @@ def test_any_other_answer_is_retried_never_counted_written(client, stripe_hook, 
     assert [(r["state"], r["attempts"]) for r in queued(broker)] == [("pending", 1)]
 
 
+@pytest.mark.parametrize("never", (400, 413))
+def test_an_event_the_brain_can_never_take_is_asked_once_and_holds_up_no_other(never, client, stripe_hook, broker, token_file, clock, conns, capsys):
+    """It is not in a form the brain takes, one nested too deep for instance, or is too large, and never will be otherwise."""
+    routes, asked = hf.parse(json.dumps({stripe_hook["hook_id"]: {"connection": "stripe", "node": NODE}})), []
+    def core(r):
+        asked.append(json.loads(r.content)["body"]["event_id"])
+        return httpx.Response(never, json={"error": "invalid"}) if asked[-1] == "evt_deep" else httpx.Response(201, json={})
+    broker.hook_facts = hf.HookFacts(broker, routes, hf.CoreFacts("http://core.test", token_file, httpx.MockTransport(core)), now=lambda: clock[0])
+    broker.hook_facts.connections = conns
+    post(client, stripe_hook, grant_event("evt_deep", "credgr_1"))
+    post(client, stripe_hook, grant_event("evt_next", "credgr_2"))
+    broker.hook_facts.run_once()
+    assert asked == ["evt_deep", "evt_next"] and queued(broker) == []
+    assert "hook_fact_refused" in capsys.readouterr().out
+    broker.hook_facts.unstick()
+    broker.hook_facts.run_once()
+    assert len(asked) == 2
+
+
 def test_a_revoke_drops_what_its_hook_had_queued(client, signed, stripe_hook, wire, core, broker):
     facts = wire(stripe_hook["hook_id"])
     core.down = True
@@ -302,13 +320,13 @@ def test_a_keep_in_the_deployment_is_refused_by_name(keep):
     """the hookFacts keep list in the deployment goes away: a stale chart that still sets one cannot win"""
     with pytest.raises(ValueError) as e:
         hf.parse(json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE, "keep": keep}}))
-    assert "keep is no longer the deployment's" in str(e.value)
+    assert "keep is not the deployment's" in str(e.value)
 
 
 def test_the_boot_refuses_a_deployment_that_still_sets_keep(tmp_path, token_file):
     decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE, "keep": ["id"]}})
     env, _ = env_for(tmp_path, VEXA_BROKER_HOOK_FACTS=decl, VEXA_BROKER_CORE_URL="http://brain-api:8080",
-                     VEXA_BROKER_CORE_TOKEN_FILE=token_file, VEXA_CONNECTIONS_COLLECTION="66666666-6666-4666-8666-666666666666")
+                     VEXA_BROKER_CORE_TOKEN_FILE=token_file)
     from vexa_broker import main
     with pytest.raises(ConfigError) as e:
         main.build_app(env)
@@ -324,28 +342,18 @@ def test_the_boot_refuses_a_declaration_without_the_core(tmp_path):
     assert "VEXA_BROKER_CORE_URL" in str(e.value)
 
 
-def test_the_boot_refuses_a_declaration_without_the_connections(tmp_path, token_file):
-    decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE}})
-    env, _ = env_for(tmp_path, VEXA_BROKER_HOOK_FACTS=decl, VEXA_BROKER_CORE_URL="http://brain-api:8080",
-                     VEXA_BROKER_CORE_TOKEN_FILE=token_file)
-    from vexa_broker import main
-    with pytest.raises(ConfigError) as e:
-        main.build_app(env)
-    assert "VEXA_CONNECTIONS_COLLECTION" in str(e.value)
-
-
 def test_the_boot_wires_a_declaration_with_the_core(tmp_path, token_file, monkeypatch):
     from vexa_broker import main
     started = []
     monkeypatch.setattr(hf.HookFacts, "start", lambda self, every=hf.FIRST_WAIT: started.append(self) or self.own_connections())
     decl = json.dumps({"hk_" + "0" * 32: {"connection": "stripe", "node": NODE}})
     env, _ = env_for(tmp_path, VEXA_BROKER_HOOK_FACTS=decl, VEXA_BROKER_CORE_URL="http://brain-api:8080",
-                     VEXA_BROKER_CORE_TOKEN_FILE=token_file, VEXA_CONNECTIONS_COLLECTION="66666666-6666-4666-8666-666666666666")
+                     VEXA_BROKER_CORE_TOKEN_FILE=token_file)
     app = main.build_app(env)
     assert TestClient(app).get("/health").status_code == 200
     # with no request door, the hook facts read the Connections themselves, from the same core, when first needed
     c = started[0].connections
-    assert isinstance(c, cx.Connections) and c.base == "http://brain-api:8080" and c.collection == "66666666-6666-4666-8666-666666666666"
+    assert isinstance(c, cx.Connections) and c.base == "http://brain-api:8080"
     monkeypatch.setattr(cx.Connections, "read", lambda self: (_ for _ in ()).throw(cx.Failed("core_unavailable", 30)))
     assert c.current() is False                          # never read and the core does not answer: nothing declared is used
 
@@ -354,7 +362,7 @@ def test_the_boot_wires_a_declaration_with_the_core(tmp_path, token_file, monkey
 def test_the_fields_kept_are_the_connections_hook_keep(client, stripe_hook, wire, core, conns, monkeypatch):
     facts = wire(stripe_hook["hook_id"])
     conns.by["stripe"]["hook"] = block(["id", "type"])
-    monkeypatch.setitem(cx.PINS["stripe"], "hook", sk.digest(block(["id", "type"])))
+    monkeypatch.setitem(cx.PINS["stripe"], "hook", cx.digest(block(["id", "type"])))
     post(client, stripe_hook, grant_event())
     assert facts.run_once() == 1
     assert core.facts[0]["body"]["body"] == {"id": "evt_1Grant", "type": "billing.credit_grant.created"}
@@ -383,7 +391,7 @@ def test_a_hook_block_that_differs_from_its_pin_writes_nothing_and_the_others_ru
     other = hook("stripe", secret=STRIPE_SECRET)
     facts.routes[other["hook_id"]] = {"connection": "billing-other", "node": NODE}
     conns.by["billing-other"] = {"kind": "Connection", "name": "billing-other", "hook": block(["id"])}
-    cx.PINS["billing-other"] = {"host": "api.stripe.com", "key_header": None, "hook": sk.digest(block(["id"]))}
+    cx.PINS["billing-other"] = {"host": "api.stripe.com", "key_header": None, "hook": cx.digest(block(["id"]))}
     conns.by["stripe"]["hook"] = block(KEEP + ["data.object.metadata.admin_user_id"])   # an edit in the brain, not reviewed
     post(client, stripe_hook, grant_event("evt_a", "credgr_a"))
     post(client, other, grant_event("evt_o", "credgr_o"))

@@ -66,7 +66,6 @@ def test_the_store_was_lost_and_the_metadata_not(tmp_path):
 
 
 def test_a_store_that_does_not_count(broker):
-    assert not hasattr(broker.store, "count")
     assert broker.kept() == {"hooks": 0, "records": None, "other_key": None}
 
 

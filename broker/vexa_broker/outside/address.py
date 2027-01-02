@@ -14,10 +14,9 @@ reads that host from the core, so it must never let one reach this deployment's 
    dialled at a checked address with the original Host header and TLS SNI, on every request: a DNS record flipped
    between check and use reaches nothing inside.
 
-Cut down to the three things the code here uses: ``SSRFError``, ``revalidate_at_connect``
+Three things are used: ``SSRFError``, ``revalidate_at_connect``
 (feed.py) and ``build_pinned_sync_transport`` (declared_call.py). No allowance, no async transport, no URL
-validator: nothing here may be widened by data. The routes this file
-once served are deleted; it serves no route. Stdlib only; ``httpx`` is imported inside the transport builder.
+validator: nothing here may be widened by data. Stdlib only; ``httpx`` is imported inside the transport builder.
 """
 from __future__ import annotations
 
@@ -68,6 +67,7 @@ _IPV6_RESERVED_LOW = ipaddress.ip_network("::/8")
 _IPV4_COMPATIBLE = ipaddress.ip_network("::/96")
 _IPV4_TRANSLATED = ipaddress.ip_network("::ffff:0:0:0/96")
 _NAT64_WELL_KNOWN = ipaddress.ip_network("64:ff9b::/96")
+#: the third quarter of such an address, by RFC 5214; the last one is an IPv4 address, and that is checked
 _ISATAP_IDS = (0x00005EFE, 0x01005EFE, 0x02005EFE, 0x03005EFE)
 
 _BLOCKED_HOSTNAMES = frozenset({

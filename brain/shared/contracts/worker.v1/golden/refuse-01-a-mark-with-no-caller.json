@@ -1,6 +1,0 @@
-{
- "title": "a mark with no caller",
- "schema": "worker.schema.json#/$defs/mark_call",
- "verdict": "refuse",
- "value": {}
-}

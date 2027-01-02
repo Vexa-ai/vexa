@@ -1,0 +1,196 @@
+# Nodes alone. Everybody here may do all of it: who may not is tried in access. Ann, Ben and Cleo are invented.
+who | what they do | what must come out
+Ann | comes in | yes
+Ben | comes in | yes
+
+# ---- every change of a node leaves a fact, and with a change of the text the text before it
+Ann | writes Plan | yes
+Ben | changes Plan to two | yes
+Ann | changes Plan to three | yes
+Ann | looks at what happened to Plan | made by Ann; changed by Ben, before it: one; changed by Ann, before it: two
+Ann | hands Plan to Ben | yes
+Ann | looks at what happened to Plan | made by Ann; changed by Ben, before it: one; changed by Ann, before it: two
+
+# ---- a link leaves a fact at both its ends, and so does one that is taken back
+Ann | writes Box | yes
+Ann | puts Plan in Box | yes
+Ann | takes Plan out of Box | yes
+Ann | looks at what happened to Box | made by Ann; tied by Ann; untied by Ann
+# a Group is tied to whoever keeps it as it is made
+Ann | founds Den | yes
+Ann | lets Ben see Den until an hour ago | yes
+Ann | looks at what happened to Den | made by Ann; tied by Ann; tied by Ann, and it has run out
+Ann | asks what of Den is still to be told | nothing
+
+# ---- what lies in what, at any depth
+Ann | writes Shelf | yes
+Ann | writes Room | yes
+Ann | writes Leaf | yes
+Ann | puts Leaf in Box | yes
+Ann | puts Box in Shelf | yes
+Ann | puts Shelf in Room | yes
+Ann | looks where Leaf lies | Box, Room, Shelf
+Ann | puts Room in Leaf | no: inside itself
+Ann | puts Leaf in Shelf | yes
+Ann | takes Leaf out of Box | yes
+Ann | looks where Leaf lies | Room, Shelf
+Ann | takes Leaf out of Shelf | yes
+Ann | looks where Leaf lies | nowhere
+Ann | puts Leaf in Box | yes
+Ann | takes Box away for good | yes
+Ann | looks where Leaf lies | nowhere
+Ann | looks where Shelf lies | Room
+Ann | looks at what happened to Leaf | made by Ann; tied by Ann; tied by Ann; untied by Ann; untied by Ann; tied by Ann; untied by Ann
+Ann | counts what is wrong with the nesting | 0
+
+# ---- two at once
+Ann | writes Left | yes
+Ann | writes Right | yes
+Ann | and Ben put Left in Right and Right in Left at the same moment | one of them
+Ann | writes Hall | yes
+Ann | and Ben put Leaf in Hall and Shelf in Hall at the same moment | both
+Ann | counts what is wrong with the nesting | 0
+Ann | and Ben change Left at the same moment | one of them
+
+# ---- a name leads to one node of those one sees. What it does when there is one that they do not see: access/tests
+Ann | makes Home at the name home | yes
+Ann | makes Home at the name home | it was there already
+Ann | makes Twin at the name twin twice at the same moment | one of them
+Ann | asks what the name home leads to | Home
+Ann | also calls Plan by the name plan | yes
+Ann | asks what the name plan leads to | Plan
+Ben | asks what the name plan leads to | nothing
+Ben | makes Own at the name home | yes
+Ann | asks what the name home leads to | Home
+
+# ---- was a Node made by the write that asks: then nobody else can see it, and it needs no lock
+Ann | writes Fresh, and asks whether it was made in this write | yes
+Ann | asks whether Fresh was made in this write | it was not
+Ann | writes Part in a part of the write, and asks whether it was made in this write | yes
+
+# ---- a write that is sent again is done once, and everybody finds only their own
+Ann | keeps the answer first under request-0001 | yes
+Ann | keeps the answer second under request-0001 | done already
+Ann | asks for the answer under request-0001 | first
+Ben | asks for the answer under request-0001 | none
+Ben | keeps the answer his under request-0001 | yes
+Ann | keeps the answer one under request-0002 twice at the same moment | one of them
+Ann | takes out the answers that are past their days | 0
+Ann | waits five days | yes
+Ann | sets the setting answers_keep_days to null | not a value of it
+Ann | sets the setting answers_keep_days to 7 | yes
+Ann | takes out the answers that are past their days | 0
+Ann | sets the setting answers_keep_days to 2 | yes
+Ann | takes out the answers that are past their days | 3
+
+# ---- settings: the newest holds, and it is known who set it
+Ann | reads the setting runs_keep_days | 2
+Ann | sets the setting runs_keep_days to 5 | yes
+Ben | sets the setting runs_keep_days to 7 | yes
+Ben | sets the setting runs_keep_days to 7 | yes
+Ann | reads the setting runs_keep_days | 7
+Ann | asks who set runs_keep_days | Ann 5, Ben 7
+Ann | sets the setting runs_keep_days to "soon" | not a value of it
+Ann | sets the setting job_longest_hours to 25 | not a value of it
+Ann | sets the setting run_tries to 0 | not a value of it
+Ann | sets the setting run_tries to null | not a value of it
+Ann | reads the setting run_tries | 5
+# by the price of a model a job is held to its limit of money: one that costs nothing would have no limit
+Ann | sets the setting models to [{"id":"a-model","name":"A","says":"","window":1000,"answer":256,"effort":"low","prices":[{"in":0,"out":5}],"search":1}] | not a value of it
+Ann | sets the setting models to [{"id":"a-model","name":"A","says":"","window":1000,"answer":256,"effort":"low","prices":[{"in":1,"out":5}],"search":1},{"id":"a-model","name":"A","says":"","window":1000,"answer":256,"effort":"low","prices":[{"in":2,"out":5}],"search":1}] | not a value of it
+Ann | sets the setting models to [{"id":"a-model","name":"A","says":"","window":1000,"answer":256,"effort":"low","prices":[{"in":1,"out":5}],"search":1}] | yes
+Ann | sets the setting account_nodes to null | yes
+Ann | reads the setting worker_on | true
+Ann | reads the setting colour | there is none
+Ann | sets the setting colour to 1 | not a value of it
+
+# ---- a Group's own, when it is no limit: that of the nearest one upwards holds
+Ann | founds Firm | yes
+Ann | founds Team in Firm | yes
+Ann | founds Others | yes
+Ann | gives Ben a Right in Team | yes
+Ann | reads the setting keepers_sign_in_again for Ben | false
+Ann | sets the setting keepers_sign_in_again to true for Firm | yes
+Ann | reads the setting keepers_sign_in_again for Ben | true
+Ann | sets the setting keepers_sign_in_again to false for Team | yes
+Ann | reads the setting keepers_sign_in_again for Ben | false
+Ann | reads the setting keepers_sign_in_again for Firm | true
+Ann | takes back the setting keepers_sign_in_again for Team | yes
+Ann | reads the setting keepers_sign_in_again for Ben | true
+Ann | reads the setting keepers_sign_in_again | false
+Ann | sets the setting worker_on to false for Team | not a value of it
+Ann | sets the setting program_addresses to ["https://notes.example/back","notes://back/here"] | yes
+Ann | sets the setting program_addresses to ["https://notes.example/*"] | not a value of it
+Ann | sets the setting program_addresses to ["javascript://notes.example/%0aalert(1)"] | not a value of it
+Ann | sets the setting program_addresses to ["http://notes.example/back"] | not a value of it
+
+# ---- a limit: of several on the way out the lowest holds
+Ann | founds Works | yes
+Ann | founds Shift in Works | yes
+Ann | sets the setting ring_writes to 50 for Works | yes
+Ann | sets the setting ring_writes to 90 for Shift | yes
+Ann | reads the setting ring_writes for Shift | 50
+Ann | sets the setting ring_writes to 10 for Shift | yes
+Ann | reads the setting ring_writes for Shift | 10
+Ann | reads the setting ring_writes for Works | 50
+Ann | sets the setting ring_writes to 20 | yes
+Ann | reads the setting ring_writes for Works | 20
+# a limit for one of those in a Group stands in that Group: the lower of it and of the one's own counts, and neither writes over the other
+Ann | limits Works to 5 of ring_writes | yes
+Ann | reads the setting ring_writes for Works | 5
+Ann | reads the setting ring_writes for Shift | 5
+Ann | reads the setting ring_writes | 20
+Ann | sets the setting ring_writes to 90 for Works | yes
+Ann | reads the setting ring_writes for Works | 5
+Ann | limits Shift in Works to 3 of ring_writes | yes
+Ann | reads the setting ring_writes for Shift | 3
+Ann | reads the setting ring_writes for Works | 5
+Ann | limits Works in Shift to 3 of ring_writes | not a value of it
+Ann | limits Works to true of keepers_sign_in_again | not a value of it
+# none at «all» is above every number; what is counted for an Account is limited in «all», and in no Group they are in
+Ann | limits Ben to 100 of account_nodes | yes
+Ann | reads the setting account_nodes for Ben | 100
+Ann | reads the setting account_nodes | null
+Ann | limits Ben in Works to 100 of account_nodes | not a value of it
+Ann | sets the setting account_nodes to 100 for Works | not a value of it
+
+# ---- a setting of a package: known where the package is installed and below, and nowhere else, and gone with it
+Ann | installs Shop, with a setting run_tries of 3, at Firm | yes
+Ann | installs Shop, with a setting run_tries of 9, at Others | yes
+Ann | reads the setting run_tries for Ben | 5
+Ann | reads the setting shop.run_tries for Ben | 3
+Ann | reads the setting shop.run_tries for Others | 9
+Ann | reads the setting shop.run_tries | there is none
+Ann | sets the setting shop.run_tries to 4 for Firm | yes
+Ann | reads the setting shop.run_tries for Ben | 4
+Ann | reads the setting shop.run_tries for Others | 9
+Ann | sets the setting shop.run_tries to 4 | not a value of it
+Ann | installs Diary, with a setting ahead of 60, for everybody | yes
+Ann | sets the setting diary.ahead to 30 | yes
+Ann | sets the setting diary.ahead to 20 for Firm | not a value of it
+Ann | reads the setting diary.ahead for Ben | 30
+Ann | ends Diary | yes
+Ann | reads the setting diary.ahead for Ben | there is none
+
+# ---- at any other Node it is that of whom the Node is of
+Ann | installs Talks, with a setting early of 24, a Group may have its own, for everybody | yes
+Ann | sets the setting talks.early to 48 for Firm | yes
+Ben | writes Visit | yes
+Cleo | comes in | yes
+Cleo | writes Lunch | yes
+Ann | reads the setting talks.early for Visit | 48
+Ann | reads the setting talks.early for Lunch | 24
+
+# ---- who acts is said once; who comes to look or to try leaves nothing; who has ended can act no more
+Ann | says a second time who acts | no
+Ann | comes only to look, and writes Late | it cannot write
+Ann | comes only to try, and writes Late | it is taken back at the end
+Cleo | tries to write Early | yes
+Ann | ends Cleo | yes
+Cleo | tries to write Late | can act no more
+
+# ---- what a write notes for itself is gone with the write
+Ann | notes an erase, and asks in the same write | yes
+Ann | notes an erase, takes it back, and asks in the same write | it was not noted
+Ann | asks in another write | it was not noted
+Ann | counts the notes that are left | 0

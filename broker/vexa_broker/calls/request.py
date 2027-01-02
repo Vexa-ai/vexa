@@ -1,25 +1,27 @@
-"""broker.v1 `POST /request` for the brain's Gmail connections.
+"""broker.v1 `POST /request`: one call of a Connection that the brain core names.
 
 Mounted only in the brain route profile. No X-Vexa-Assertion: the request's own Ed25519 signature
 (`Brain-Signature: ed25519=<base64url>` over the exact body bytes, the core's key) is its only
-credential, checked here like a hook's (`app.REQUEST_PATH`). Then, in order:
+credential, checked here as a hook's is (`app._signed_in_the_call`). Then, in order:
 
 1. the body is a broker.v1 `request` (closed object, uuids, v=1) and `sent_at` is within 60 s;
-2. a kept answer for this request_id (ok or refused, 24 h) is answered again and nothing is called; a call its pin names `unkept`
-   has none and runs again;
-3. the connection is a Connection the broker read from the core (connections/catalog.py; served first, through declared_call.py),
-   or a declared Gmail mailbox, the call one of its four, `as` a person with a Grant;
+2. a kept answer for this request_id (24 h) is answered again and nothing is called; a call its pin names `unkept` has none and
+   runs again;
+3. the connection is one the broker read from the core (connections/catalog.py), the call one it lists, `as` a person with a Grant;
 4. the Grant and ALL its grant_state facts are read from the core (`GrantSource`) and checked
-   (brain_gmail.check_grant); the credential is the one kept under that Grant id;
-5. the call runs through the guarded client; ok and refused are kept (encrypted, in the store),
-   failed never is, nor any answer of an `unkept` call.
+   (connections/grants.py); the key is the one kept under that Grant id, or the person's own account that the request names;
+5. the call is made by declared_call.py; ok is kept (encrypted, in the store), and refused when the service itself said it (KEPT). What
+   was refused before the service was asked may be mended a minute later, by connecting for instance, so it is looked at anew;
+   failed is never kept, nor any answer of an `unkept` call.
 
 Answers carry fixed reason words, never a credential, an address or mail text; logs carry the call
 name and the reason only.
+
+One file, longer than most: the order of the checks is the protection, and here it can be read from the first to the last.
 """
 from __future__ import annotations
 
-import base64
+import contextlib
 import hashlib
 import json
 import re
@@ -28,27 +30,24 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional, Protocol
 
-import httpx
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter
 
-from ..google import brain_gmail as g, providers
-from ..connections import catalog as cx, grants as gr
+from ..google import providers
+from ..connections import catalog as cx, grants as gr, own_address
+from ..connections.core import Core, body_of
+from ..connections.grants import Failed, Refused
 from . import declared_call, mail_form, public as public_call, service as service_key
-from ..door import pq_sig
+from ..door import pq_sig, signed
 from ..outside.faults import UpstreamFault
 from ..obs import log_event
 from ..store import StoreUnavailable
 
 PATH = "/request"
-MAX_BODY = 128 * 1024
-SKEW = 60
-KEEP_SECONDS = 24 * 3600
-MAX_KEPT = 5000
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
-_ARG = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
-_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})")
+MAX_BODY = 128 * 1024                   # bytes of one question, a text to be sent with it
+KEEP_SECONDS = 24 * 3600                # within a day the same number gets the same answer, and nothing is done twice
+MAX_KEPT = 5000                         # answers kept for that, of everybody together. Past it the oldest goes
+#: the refusals that a service gave to the question itself: asked again it would say the same
+KEPT = {"provider_refused", "provider_not_allowed", "not_found", "gone", "answer_too_large", mail_form.UNCONFIRMED}
 REQUEST_KEYS = {"v", "request_id", "connection", "call", "args", "as", "grant", "run_as", "cause", "relay", "sent_at"}
 CAUSE_KEYS = {"automation", "rev", "item", "event", "depth"}
 
@@ -56,6 +55,9 @@ CAUSE_KEYS = {"automation", "rev", "item", "event", "depth"}
 class GrantSource(Protocol):
     def fetch(self, grant_id: str) -> tuple[Optional[dict], list]:
         """(the Grant node {id, by, at, body}, ALL its grant_state facts newest first) or (None, [])."""
+
+    def may_use(self, connection: str, person: str) -> bool:
+        """may this person use the key of this Connection, which its owner shared: the core says it"""
 
 
 def _core_not_found(r, node_id: str) -> bool:
@@ -67,67 +69,39 @@ def _core_not_found(r, node_id: str) -> bool:
     return isinstance(a, dict) and a.get("error") == "not found" and a.get("id") == node_id
 
 
-class CoreGrantSource:
-    """Reads a Grant from the brain core as the broker's own identity (api.v1 GET /v1/node/<id>),
-    every page of its facts, filtered to grant_state facts. The token is read per use from a file,
-    never logged; the core's address takes no redirect and no proxy."""
-
-    def __init__(self, base: str, token_file: str, transport: Optional[httpx.BaseTransport] = None):
-        self.base, self.token_file = base.rstrip("/"), token_file
-        self._transport = transport
+class CoreGrantSource(Core):
+    """Reads a Grant from the brain core as the broker's own identity (api.v1 GET /v1/node/<id>), every page of its facts, filtered to
+    grant_state facts."""
 
     def fetch(self, grant_id: str, strict: bool = False):
         """strict (connect/own_key.py): "gone" only on the core's own not-found for this id ({error: not found, id}); any other 404,
         such as an ingress during a roll, is Failed, so a follower destroys nothing on it"""
-        if not _UUID.fullmatch(grant_id or ""):
+        if not signed.each(signed.UUID, grant_id):
             return None, []
-        try:
-            token = open(self.token_file, encoding="ascii").read().strip()
-        except OSError:
-            raise g.Failed("core_unavailable", 30) from None
         node, states, before = None, [], None
-        with httpx.Client(transport=self._transport or httpx.HTTPTransport(), timeout=10, follow_redirects=False,
-                          trust_env=False) as http:
-            for _ in range(20):
-                one = self._one(http, grant_id, token, before, strict)
-                if one is None:
-                    return None, []
-                data, body = one
-                if node is None:
-                    if data.get("id") != grant_id:
-                        raise g.Failed("core_bad_answer", 30)
-                    node = {"id": data.get("id"), "by": data.get("by"), "at": data.get("at"), "body": body}
-                facts = data.get("facts") or []
-                if not isinstance(facts, list):
-                    raise g.Failed("core_bad_answer", 30)
-                states += [f for f in facts if isinstance(f, dict) and isinstance(f.get("body"), dict)
-                           and f["body"].get("kind") == "grant"]
-                before = data.get("facts_next")
-                if not before:
-                    return node, states
-        raise g.Failed("core_bad_answer", 30)          # more than 20 pages of facts: never a partial read
+        for _ in range(20):
+            data = self.object_at("/v1/node/" + grant_id, {"facts_limit": 200, **({"facts_before": before} if before else {})},
+                                  (lambda r: _core_not_found(r, grant_id)) if strict else None)
+            if data is None or data.get("ended"):       # the owner reads on what ended, and so does the Broker; but nobody acts by it
+                return None, []
+            if node is None:
+                node = {"id": data.get("id"), "by": data.get("by"), "at": data.get("at"), "body": body_of(data)}
+            facts = data.get("facts") or []
+            if node["id"] != grant_id or node["body"] is None or not isinstance(facts, list):
+                raise Failed("core_bad_answer", 30)
+            states += [f for f in facts if isinstance(f, dict) and isinstance(f.get("body"), dict)
+                       and f["body"].get("kind") == "grant"]
+            before = data.get("facts_next")
+            if not before:
+                return node, states
+        raise Failed("core_bad_answer", 30)          # more than 20 pages of facts: never a partial read
 
-
-    def _one(self, http, grant_id: str, bearer: str, before, strict: bool):
-        """(data, body) of one read of the node, or None on the core's own not-found"""
-        params = {"facts_limit": 200, **({"facts_before": before} if before else {})}
-        try:
-            r = http.get(f"{self.base}/v1/node/{grant_id}", params=params,
-                         headers={"Authorization": "Bearer " + bearer})
-        except httpx.HTTPError:
-            raise g.Failed("core_unavailable", 30) from None
-        if r.status_code == 404:
-            if strict and not _core_not_found(r, grant_id):
-                raise g.Failed("core_unavailable", 30)
-            return None
-        if r.status_code != 200:
-            raise g.Failed("core_unavailable", 30)
-        try:
-            data = r.json()
-            body = json.loads(data["body"]) if isinstance(data.get("body"), str) else data.get("body")
-        except (ValueError, KeyError, TypeError, AttributeError):
-            raise g.Failed("core_bad_answer", 30) from None
-        return data, body
+    def may_use(self, connection: str, person: str) -> bool:
+        """the core's own word for this one person and this one Connection. Without a yes or a no of the core: Failed, and nothing is sent"""
+        said = self.object_at("/v1/may-use/" + connection, {"as": person}, lambda r: _core_not_found(r, connection))
+        if said is not None and type(said.get("may")) is not bool:
+            raise Failed("core_unavailable", 30)
+        return said is not None and said["may"]
 
 
 class KeptAnswers:
@@ -146,8 +120,8 @@ class KeptAnswers:
         data = rec.data.get("kept") if rec else None
         return data if isinstance(data, dict) else {}
 
-    def get(self, rid: str, fingerprint: str) -> Optional[dict]:
-        """The kept answer, or None. A kept id whose request differs (another grant, connection,
+    def get(self, rid: str, fingerprint: str, account: Optional[str] = None) -> Optional[dict]:
+        """The kept answer, or None: also when it was had with another account than the person has there now. A kept id whose request differs (another grant, connection,
         call, person, automation or args) is refused request_id_reused: never another's answer."""
         with self._lock:
             entry = self._index().get(rid)
@@ -157,19 +131,19 @@ class KeptAnswers:
             if not rec:
                 return None
             if rec.data.get("fingerprint") != fingerprint:
-                raise g.Refused("request_id_reused")
-            return rec.data.get("answer")
+                raise Refused("request_id_reused")
+            return rec.data.get("answer") if rec.data.get("account", account) == account else None
 
-    def keep(self, rid: str, grant: str, answer: dict, fingerprint: str = "") -> None:
+    def keep(self, rid: str, grant: str, answer: dict, fingerprint: str = "", account: Optional[str] = None) -> None:
         with self._lock:
             index = self._sweep(self._index())
             if len(index) >= MAX_KEPT:
                 oldest = min(index, key=lambda k: index[k][0])
                 self.b.store.delete("brain-answer-" + oldest)
                 index.pop(oldest)
-            index[rid] = [self.clock(), grant]
+            index[rid] = [self.clock(), grant, account]
             self.b.store.put(self.INDEX, {"kept": index})
-            self.b.store.put("brain-answer-" + rid, {"answer": answer, "fingerprint": fingerprint})
+            self.b.store.put("brain-answer-" + rid, {"answer": answer, "fingerprint": fingerprint, "account": account})
 
     def _sweep(self, index: dict) -> dict:
         now = self.clock()
@@ -193,16 +167,18 @@ class KeptAnswers:
                 self.b.store.put(self.INDEX, {"kept": index})
 
     def drop_grant(self, grant: str) -> None:
+        self._drop(lambda entry: entry[1] == grant)
+
+    def drop_account(self, account: str) -> None:
+        self._drop(lambda entry: entry[2:] == [account])
+
+    def _drop(self, ends: Callable[[list], bool]) -> None:
         with self._lock:
             index = self._index()
-            for rid in [k for k, v in index.items() if v[1] == grant]:
+            for rid in [k for k, v in index.items() if ends(v)]:
                 self.b.store.delete("brain-answer-" + rid)
                 index.pop(rid)
             self.b.store.put(self.INDEX, {"kept": index})
-
-
-def credential_path(grant_id: str) -> str:
-    return "gmail-grant-" + grant_id
 
 
 def fingerprint(req: dict) -> str:
@@ -210,10 +186,6 @@ def fingerprint(req: dict) -> str:
     canon = json.dumps([req.get("grant"), req["connection"], req["call"], req["as"], req.get("run_as"), req["args"]],
                        sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canon.encode()).hexdigest()
-
-
-def _no_constant(name):
-    raise ValueError("no NaN or Infinity")
 
 
 def _head_bad(req) -> bool:
@@ -226,29 +198,16 @@ def _head_bad(req) -> bool:
 
 
 def _ids_bad(req: dict) -> bool:
-    if req["v"] != 1 or not all(isinstance(req.get(k), str) and _UUID.fullmatch(req[k])
-                                for k in ("request_id",) + (("run_as",) if "run_as" in req else ())):
-        return True
-    if not isinstance(req["connection"], str) or not _NAME.fullmatch(req["connection"]) \
-            or not isinstance(req["call"], str) or not _NAME.fullmatch(req["call"]):
-        return True
-    if req["as"] is not None and not (isinstance(req["as"], str) and _UUID.fullmatch(req["as"])):
-        return True
-    return req["as"] is not None and not (isinstance(req.get("grant"), str) and _UUID.fullmatch(req["grant"]))
+    people = () if req["as"] is None else (req["as"], req.get("grant"))
+    return req["v"] != 1 or not signed.each(signed.UUID, req["request_id"], *people, *((req["run_as"],) if "run_as" in req else ())) \
+        or not signed.each(signed.NAME, req["connection"], req["call"])
 
 
 def _args_bad(args) -> bool:
-    if not isinstance(args, dict) or len(args) > 32 or not all(isinstance(k, str) and _ARG.fullmatch(k)
-                                                               and not re.search(r"(?i)cookie|session", k) for k in args):
+    if not isinstance(args, dict) or len(args) > 32 or not signed.each(cx.ARG, *args) or any(cx.NOCOOKIE.search(k) for k in args):
         return True
-    scalar = (str, int, float, bool, type(None))
-    for v in args.values():
-        if isinstance(v, list):
-            if len(v) > 64 or not all(isinstance(x, scalar) for x in v):
-                return True
-        elif not isinstance(v, scalar):
-            return True
-    return False
+    one = (str, int, float, bool, type(None))
+    return not all(isinstance(v, one) or isinstance(v, list) and len(v) <= 64 and all(isinstance(x, one) for x in v) for v in args.values())
 
 
 def _cause_bad(c) -> bool:
@@ -258,31 +217,41 @@ def _cause_bad(c) -> bool:
 
 def _shape(req) -> str:
     """'' when req is a broker.v1 request (the shape the core's own check_request enforces). `run_as` and `cause` come together;
-    both are left out only by the core's connections door, for the person in `as` under their grant."""
+    both are left out only by the core's connections door, for the person in `as` under their grant. `sent_at` was read with the signature."""
     if _head_bad(req) or _ids_bad(req) or _args_bad(req["args"]):
         return "bad_request"
     if _cause_bad(req.get("cause", {"automation": "", "rev": 1, "item": "", "depth": 1})):
         return "bad_request"
-    if not isinstance(req["sent_at"], str) or not _TIME.fullmatch(req["sent_at"]):
-        return "bad_request"
     return ""
 
 
+def open_shape(s, own_id: str, more: str) -> bool:
+    """is it a broker.v1 call whose answer stays open (lines.py, file.py): its own id and the one field it may have beside a person's call"""
+    need = {"v", own_id, "connection", "call", "args", "as", "grant", "sent_at"}
+    return isinstance(s, dict) and need <= set(s) <= need | {more} and s["v"] == 1 and signed.each(signed.UUID, s[own_id], s["as"], s["grant"]) \
+        and signed.each(signed.NAME, s["connection"], s["call"]) and not cx.CALL_SENDS.search(s["call"]) and not _args_bad(s["args"])
+
+
+class SignInOver(Refused):
+    """The service ended the sign-in itself, or gave nothing to renew it by: only the person can mend that, by signing in anew."""
+
+    def __init__(self):
+        super().__init__("account_reconnect")
+
+
 class Door:
-    def __init__(self, broker, *, core_public_key, boxes: dict, broker_id: str, grants: GrantSource,
-                 kept: KeptAnswers, cap: mail_form.DraftCap, gmail_transport=None, token_transport=None,
+    def __init__(self, broker, *, core_public_key, broker_id: str, grants: GrantSource,
+                 kept: KeptAnswers, cap: mail_form.DraftCap,
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  pq_mode: str = "off", pq_keys=()):
-        self.b, self.pub, self.boxes, self.broker_id = broker, core_public_key, boxes, broker_id
+        self.b, self.pub, self.broker_id = broker, core_public_key, broker_id
         self.pq_mode, self.pq_keys = pq_mode, list(pq_keys)
         self.grants, self.kept, self.cap, self.now = grants, kept, cap, now
-        self.gmail_transport, self.token_transport = gmail_transport, token_transport
-        self._refresh_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._in_flight: set[str] = set()
-        self._seen_sigs: dict[str, float] = {}
+        self.heard = signed.Heard()
         self._swept = 0.0
-        self.connect: Any = None          # gmail_connect.GrantConnect, when connect is configured
+        self.writer: Any = None           # grants.CoreWriter: writes a Grant's state into the core, as the broker itself
         self.connections: Any = None      # connections.Connections: the vouched Connections read from the core
         self.keys: Any = None             # grants.KeptKeys: persons' keys kept under their Grants' ids
         self.service_keys = ""       # the directory holding service Connections' own keys (calls/service.py); "": none, so each is refused
@@ -290,116 +259,41 @@ class Door:
         self.hooks: Any = None            # connection_hooks.ConnectionHooks: the person's hook of a Connection, for a call's {hook.*} places
         self.e2e: Any = None              # e2e_account.E2EAccounts: the operator's end-to-end test accounts; None: off
 
-    def verify(self, raw: bytes, header: str, pq: str = "", *, most: int = MAX_BODY) -> dict:
+    def verify(self, raw: bytes, header: str, pq: str = "") -> dict:
         from cryptography.exceptions import InvalidSignature
 
-        if not header.startswith("ed25519=") or len(raw) > most:
-            raise PermissionError
-        sig = header[8:]
+        decoded = signed.signature(header)
         try:
-            decoded = base64.b64decode(sig + "=" * (-len(sig) % 4), altchars=b"-_", validate=True)
             self.pub.verify(decoded, raw)
-            pq_sig.check(self.pq_mode, raw, pq, self.pq_keys)
-            req = json.loads(raw, parse_constant=_no_constant)
-        except (InvalidSignature, ValueError, TypeError, RecursionError, PermissionError):
+        except InvalidSignature:
             raise PermissionError from None
-        if not isinstance(req, dict) or not isinstance(req.get("sent_at"), str) or not _TIME.fullmatch(req["sent_at"]):
-            raise PermissionError
-        try:
-            t = datetime.fromisoformat(req["sent_at"].replace("Z", "+00:00"))
-        except ValueError:
-            raise PermissionError from None
-        if abs((self.now() - t).total_seconds()) > SKEW:
-            raise PermissionError
-        # the core signs every try afresh (a new sent_at): the same signature twice is a replay
-        key = hashlib.sha256(decoded).hexdigest()
-        now = time.monotonic()
-        with self._state_lock:
-            for k in [k for k, v in self._seen_sigs.items() if now - v > 2 * SKEW]:
-                del self._seen_sigs[k]
-            if key in self._seen_sigs:
-                raise PermissionError
-            self._seen_sigs[key] = now
-        return req
-
-    def credential(self, gid: str, calls) -> dict:  # type: ignore[return]  # `expire` is True when the lock block falls through
-        rec = self.b.store.get(credential_path(gid))
-        value = rec.data.get("value") if rec else None
-        if not isinstance(value, dict):
-            raise g.Refused("grant_inactive")
-        if value.get("expires_at", 0) - time.time() > 30:
-            return value
-        with self._refresh_lock:
-            rec = self.b.store.get(credential_path(gid))
-            value = rec.data.get("value") if rec else None
-            if not isinstance(value, dict):
-                raise g.Refused("grant_inactive")
-            if value.get("expires_at", 0) - time.time() > 30:
-                return value
-            try:
-                with g.token_client(self.token_transport) as t:
-                    fresh = g.refresh_checked(value=value, client=self.b.google(), calls=calls, token_http=t)
-            except g.Refused as e:
-                if e.reason == "grant_expired" and self.connect is not None:
-                    expire = True
-                else:
-                    raise
-            else:
-                expire = False
-                if self.b.store.get(credential_path(gid)) is None:     # ended meanwhile: never write it back
-                    raise g.Refused("grant_inactive")
-                self.b.store.put(credential_path(gid), {**rec.data, "value": fresh})
-                return fresh
-        if expire:
-            self.connect.expire_now(gid, "refresh refused")   # outside the lock: end() takes it
-            raise g.Refused("grant_expired")
+        pq_sig.check(self.pq_mode, raw, pq, self.pq_keys)
+        return self.heard.call(raw, decoded, self.now())
 
     def run(self, req: dict) -> dict:
-        conn = self.connections.get(req["connection"]) if self.connections is not None else None
-        if conn is not None:                                 # a vouched Connection read from the core (connections/catalog.py)
-            return self.run_listed(req, conn)
-        box = self.boxes.get(req["connection"])
-        if box is None:
-            raise g.Refused("undeclared_connection")
-        if req["call"] not in g.SCOPE_OF:
-            raise g.Refused("undeclared_call")
-        if req["as"] is None:
-            raise g.Refused("grant_required")
-        grant, states = self.grants.fetch(req["grant"])
-        if grant is None:
-            raise g.Refused("grant_missing")
-        try:
-            g.check_grant(request=req, grant=grant, states=states, boxes=self.boxes, broker_id=self.broker_id,
-                          now=self.now())
-        except g.Refused as e:
-            if e.reason in ("grant_inactive", "grant_expired", "grant_void"):
-                self.kept.drop_grant(req["grant"])          # an ended Grant's kept answers go at once
-            raise
-        calls = grant["body"]["calls"]
-        value = self.credential(req["grant"], calls)
-        if value.get("scope") != g.scope_for(calls):
-            raise g.Refused("grant_scope")
-        try:
-            return self._call(req, box, value)
-        except g.Failed as e:
-            if e.reason == "token_expired":                  # Gmail said 401: refresh on the next try
-                self.b.store.put(credential_path(req["grant"]), {"value": {**value, "expires_at": 0}})
-            raise
+        return self.run_listed(req, self._listed(req["connection"]))
+
+    def _listed(self, name: str) -> dict:
+        """The Connection of this name. That there is none is said only when the Brain was read lately: after a start it was not yet."""
+        conn = self.connections.get(name) if self.connections is not None else None
+        if conn is None and self.connections is not None and not self.connections.current():
+            raise Failed("core_unavailable", 10)
+        if conn is None:
+            raise Refused("undeclared_connection")
+        return conn
 
     def _relay(self, req, rid, failed):
-        """the owner's relay door (8 Dec 2026): a call the pin lists as a relay call, answered and never kept (no kept answer is
+        """the owner's relay door: a call the pin lists as a relay call, answered and never kept (no kept answer is
         read or written for it); its words are in no log line"""
-        conn = self.connections.get(req["connection"]) if self.connections is not None else None
         try:
-            if conn is None:
-                raise g.Refused("undeclared_connection")
+            conn = self._listed(req["connection"])
             why = cx.relay_pinned(conn, req["call"])
             if why:
-                raise g.Refused(why)
+                raise Refused(why)
             answer = {"v": 1, "request_id": rid, "status": "ok", "answer": self.run_listed(req, conn)}
-        except g.Refused as e:
+        except Refused as e:
             answer = {"v": 1, "request_id": rid, "status": "refused", "reason": e.reason}
-        except g.Failed as e:
+        except Failed as e:
             answer = failed(e.reason, max(1, min(int(e.retry_after), 3600)))
         except StoreUnavailable:
             answer = failed("store_unavailable", 30)
@@ -412,62 +306,101 @@ class Door:
         the key is the one kept under the Grant's id; none kept: grant_inactive; the call is made by declared_call.call;
         the key is in no answer, log line or error."""
         if cx.service_pin(conn.get("name")) is not None:
-            raise g.Refused("service_connection")           # it runs on its own key, through calls/service.py alone
+            raise Refused("service_connection")           # it runs on its own key, through calls/service.py alone
         if cx.public_pin(conn.get("name")) is not None:
-            raise g.Refused("public_connection")            # it runs with no key, through calls/public.py alone
+            raise Refused("public_connection")            # it runs with no key, through calls/public.py alone
         c = (conn.get("calls") or {}).get(req["call"])
         if not isinstance(c, dict):
-            raise g.Refused("undeclared_call")
+            raise Refused("undeclared_call")
         if c.get("stream"):
-            raise g.Refused("stream_call")
+            raise Refused("stream_call")
         why = cx.call_pinned(conn, req["call"])           # before any Grant read or key fetch (an OAuth token is not refreshed for it)
         if why:
-            raise g.Refused(why)
+            raise Refused(why)
         if getattr(self, "e2e", None) is not None:
             self.e2e.guard(req)                           # an e2e Grant's bot.start: the test person's own session only (e2e/account.py)
         if set(req["args"]) - set(c.get("args") or []) - ({"account"} if "credential" in conn else set()):
-            raise g.Refused("undeclared_argument")
+            raise Refused("undeclared_argument")
         if conn.get("auth") != "person":
-            raise g.Refused("person_connection_only")        # this image serves persons' Grants only
+            raise Refused("person_connection_only")        # this image serves persons' Grants only
         if req["as"] is None:
-            raise g.Refused("grant_required")
-        grant, states = self.grants.fetch(req["grant"])
-        if grant is None:
-            raise g.Refused("grant_missing")
-        try:
-            gr.check(request=req, grant=grant, states=states, connection=conn, broker_id=self.broker_id, now=self.now())
-        except g.Refused as e:
-            if e.reason in ("grant_inactive", "grant_expired", "grant_void"):
-                self.kept.drop_grant(req["grant"])
-            raise
+            raise Refused("grant_required")
+        self.granted(req, conn)
         args = dict(req["args"])
-        if "credential" in conn:                             # the key is the person's own account of that provider, named per request
-            key = self.account_key(req["as"], conn["credential"]["provider"], args.pop("account", None))
+        if "credential" in conn:                             # the key is the person's own account of that provider
+            provider = conn["credential"]["provider"]
+            account = self._account(req, conn)
+            args.pop("account", None)
+            try:
+                if c.get("form") != "compose":
+                    return self._by_account(req, conn, c, args, provider, account)
+                key = self.account_key(req["as"], provider, account)
+            except SignInOver:
+                self._ended_there(req["grant"], conn["name"])
+                raise
         else:
             if self.keys is None:
-                raise g.Refused("grant_inactive")
+                raise Refused("grant_inactive")
             key = self.keys.get(req["grant"], conn["name"])
         if c.get("form") == "compose":
             return self._compose(req, conn, args, key)
         return declared_call.call(conn, req["call"], args, key, person=req["as"], hooks=self.hooks)
 
+    def granted(self, req: dict, conn: dict) -> None:
+        """the Grant this call names, read from the core with all its states, opens it; Refused otherwise, and where it has ended nothing answered under it stays"""
+        grant, states = self.grants.fetch(req["grant"])
+        if grant is None:
+            raise Refused("grant_missing")
+        try:
+            gr.check(request=req, grant=grant, states=states, connection=conn, broker_id=self.broker_id, now=self.now())
+        except Refused as e:
+            if e.reason in ("grant_inactive", "grant_expired", "grant_void"):
+                self.kept.drop_grant(req["grant"])
+            raise
+
+    def listed_open(self, s: dict, is_one: Callable[[dict], bool], is_none: str) -> tuple:
+        """(connection, call) of a call whose answer stays open (lines.py, file.py), once everything checks; Refused(is_none) for a call
+        that is not of that sort. A call it is bound to is held to the same pins and the same allow-list, before any key is read."""
+        conn = self._listed(s["connection"])
+        why = cx.person_pinned(conn)                      # a person's kept key goes only to a person's pinned Connection
+        if why:
+            raise Refused(why)
+        c = (conn.get("calls") or {}).get(s["call"])
+        if not isinstance(c, dict):
+            raise Refused("undeclared_call")
+        if not is_one(c):
+            raise Refused(is_none)
+        binds = list((c.get("bind") or {}).values())
+        names = [s["call"], *(b.get("call") for b in binds)]
+        why = cx.relay_pinned(conn, s["call"]) or next((w for w in (cx.call_pinned(conn, n) for n in names) if w), "")
+        if why:
+            raise Refused(why)
+        if self.e2e is not None:
+            for n in names:
+                self.e2e.guard(dict(s, call=n))
+        if set(s["args"]) - (set(c.get("args") or []) - {a for b in binds for a in (b.get("take") or {})}):
+            raise Refused("undeclared_argument")          # a taken value is never the caller's
+        self.granted(s, conn)
+        return conn, c
+
     def _compose(self, req, conn, args, key):
-        """a call that makes a draft: at most DRAFTS_PER_HOUR an hour for each Grant, and at most once for each request. The request is
+        """a call that makes a draft: at most `drafts_an_hour` for each Grant, and at most once for each request. The request is
         kept as `check_drafts` before anything leaves, so a stop in between is never followed by a second draft; the mark goes when
         the draft was certainly not made, and the answer takes its place when it was"""
         if req.get("relay"):
-            raise g.Refused("compose_call")
+            raise Refused("compose_call")
         rid, gid = req["request_id"], req["grant"]
         self.cap.take(gid, rid)
         try:
             self.kept.keep(rid, gid, {"v": 1, "request_id": rid, "status": "refused", "reason": mail_form.UNCONFIRMED}, fingerprint(req))
             log_event("mail_draft", fields={"grant": gid, "item": (req.get("cause") or {}).get("item", "")})
             return declared_call.call(conn, req["call"], args, key, person=req["as"], once=rid)
-        except g.Refused as e:
+        except Refused as e:
             if e.reason != mail_form.UNCONFIRMED:
+                self.kept.drop(rid)
                 self.cap.give_back(gid, rid)
             raise
-        except g.Failed:
+        except Failed:
             self.kept.drop(rid)
             self.cap.give_back(gid, rid)
             raise
@@ -475,106 +408,153 @@ class Door:
             self.cap.give_back(gid, rid)
             raise
 
+    def _ended_there(self, grant: str, connection: str) -> None:
+        """The Grant ends with the sign-in that it stood on, so that the Brain says so on its pages, and nothing answered under it is given again. While
+        the core does not take it, the next call says it again."""
+        try:
+            self.kept.drop_grant(grant)
+            self.writer.add_fact(grant, {"kind": "grant", "state": "expired", "at": self.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                         "reason": "the service ended the sign-in"}, "broker:" + connection)
+        except (Failed, StoreUnavailable) as e:
+            log_event("grant_end_not_written", level="warning", fields={"connection": connection, "reason": getattr(e, "reason", "store_unavailable")})
+
+    def _by_account(self, req, conn, c, args, provider, account):
+        """A call with the token of the person's account, at the address of their own company where the service has one for each. A token may be over before
+        its time, and some do not say how long they are good: when it is not taken, it is renewed and the same is asked once more. Never a POST, for that may make a second one of what it makes; it is asked again under a number of its own"""
+        kept = self.account_value(req["as"], provider, account)
+        try:
+            return declared_call.call(own_address.goes_to(conn, kept), req["call"], args, kept["access_token"], person=req["as"], hooks=self.hooks)
+        except declared_call.KeyRefused:
+            kept = self.account_value(req["as"], provider, account, not_taken=kept["access_token"])
+            if c["method"] == "POST":
+                raise
+        try:
+            return declared_call.call(own_address.goes_to(conn, kept), req["call"], args, kept["access_token"], person=req["as"], hooks=self.hooks)
+        except declared_call.KeyRefused:                     # a new one is not taken either: only the person can mend that
+            raise Refused("account_reconnect") from None
+
+    def _account(self, req: dict, conn: dict):
+        """The person's account this call goes out with: the one it names, or their only one there. None: none is needed, or there is none"""
+        return (req["args"].get("account") or self._only_account(req["as"], conn["credential"]["provider"], conn["name"])) if "credential" in conn else None
+
+    def _only_account(self, person: str, provider: str, connection: str):
+        """The account they signed in with for this Connection: the brain sets it up under the Connection's name, and a new sign-in ends the one
+        before it (activate_account_grant). None when there is none, or a second one: nobody chooses here."""
+        found = self.b.sql("SELECT id FROM connections WHERE actor=? AND provider=? AND status='ready' AND label=?",
+                           (person, provider, connection), rows=True)
+        return found[0]["id"] if len(found) == 1 else None
+
     def account_key(self, person: str, provider: str, account) -> str:
-        """The access token of one of the person's accounts (a broker connection id; a person may have several of one provider):
-        theirs, ready, of the Connection's provider, refreshed when near expiry. Anything else is `account_unavailable`, and
-        nothing says whether the id exists for someone else. The token is in no answer, log line or error."""
+        return self.account_value(person, provider, account)["access_token"]
+
+    def _is_there(self, person: str, provider: str, account):
+        """the row of this account, where it is theirs, ready, and of this provider"""
+        return self.b.sql("SELECT * FROM connections WHERE id=? AND actor=? AND status='ready' AND provider=?", (account, person, provider), one=True)
+
+    def _there(self, person: str, provider: str, account):
         if not isinstance(account, str) or not re.fullmatch(r"[a-f0-9]{32}", account):
-            raise g.Refused("account_required")
+            raise Refused("account_required")
+        row = self._is_there(person, provider, account)
+        if not row:
+            raise Refused("account_unavailable")
+        return row
+
+    def account_value(self, person: str, provider: str, account, not_taken: str = "") -> dict:
+        """What is kept of one of the person's accounts (a broker connection id; a person may have several of one provider):
+        theirs, ready, of the Connection's provider, refreshed when near expiry, and when its token is the one that was `not_taken`: had
+        another call renewed it meanwhile, that one is good, and is not renewed again. Anything else is `account_unavailable`, and
+        nothing says whether the id exists for someone else. The token is in no answer, log line or error."""
+        self._there(person, provider, account)             # before its lock is taken
         who = {"actor": person, "session": "", "role": "broker"}
         with self.b.connection_lock(account):
-            row = self.b.sql("SELECT * FROM connections WHERE id=? AND actor=? AND status='ready' AND provider=?",
-                             (account, person, provider), one=True)
-            if not row:
-                raise g.Refused("account_unavailable")
+            row = self._there(person, provider, account)
             record = self.b.get(account, owner=person)
             value = (record.data.get("value") if record else None) or {}
             if not value.get("access_token"):
-                raise g.Refused("account_unavailable")
+                raise Refused("account_unavailable")
+            if not_taken and value["access_token"] == not_taken:
+                value = {**value, "expires_at": 0}
             try:
                 value = self.b.refreshed(who, account, dict(row), value, "declared_call")
-            except providers.ProviderError:
-                raise g.Refused("account_reconnect") from None
+            except providers.ProviderError as e:
+                if getattr(e, "error", "") == "invalid_grant":
+                    raise SignInOver from None
+                # what we set up is wrong, or the Connections are not read yet: to sign in anew would mend nothing
+                log_event("account_not_renewed", level="warning", fields={"connection": provider, "reason": getattr(e, "error", "") or "provider_error"})
+                raise Failed("provider_unavailable", 30) from None
             except UpstreamFault:
-                raise g.Failed("provider_unavailable", 30) from None
-        return value["access_token"]
+                raise Failed("provider_unavailable", 30) from None
+        return value
 
     def _own_body(self, gid: str, actor: str) -> tuple:
         grant, states = self.grants.fetch(gid)
         body = (grant or {}).get("body")
         if not grant or grant.get("id") != gid or not isinstance(body, dict) or body.get("kind") != "Grant":
-            raise g.Refused("grant_missing")
+            raise Refused("grant_missing")
         if grant.get("by") != actor or body.get("person") != actor:
-            raise g.Refused("grant_void")
+            raise Refused("grant_void")
         return body, states
 
     def _live_states(self, body: dict, states) -> list:
         try:
-            expires = g._time(body.get("expires"))
+            expires = gr.parse_time(body.get("expires"))
         except (ValueError, TypeError):
-            raise g.Refused("grant_expired") from None
+            raise Refused("grant_expired") from None
         if self.now() >= expires:
-            raise g.Refused("grant_expired")
+            raise Refused("grant_expired")
         sts = [s.get("body") or {} for s in states or [] if isinstance(s, dict)]
         if any(s.get("kind") == "grant" and s.get("state") in ("revoked", "expired") for s in sts):
-            raise g.Refused("grant_inactive")
+            raise Refused("grant_inactive")
         return sts
 
     def activate_account_grant(self, gid: str, account: str, who: dict) -> dict:
         """A person's Grant on a Connection whose key is their own account of a provider (`credential`), made active by the broker once
         they hold a ready account of that provider: the core asks right after the account's consent, as that person (role human). The
         Grant must be theirs (written by them, naming them), on such a Connection, unexpired, not ended; the account theirs, ready and
-        of that provider. Already active: nothing written. Refused with a fixed word otherwise."""
+        of that provider. Whatever they signed in with for this Connection before ends here: one that the service had ended, or whose time
+        was past, is still among the ready ones. Already active: nothing written. Refused with a fixed word otherwise."""
         if who.get("role") != "human":
-            raise g.Refused("person_only")
+            raise Refused("person_only")
         actor = str(who["actor"])
-        if not (isinstance(gid, str) and _UUID.fullmatch(gid)) or not (isinstance(account, str) and re.fullmatch(r"[a-f0-9]{32}", account)):
-            raise g.Refused("grant_missing")
+        if not signed.each(signed.UUID, gid) or not (isinstance(account, str) and re.fullmatch(r"[a-f0-9]{32}", account)):
+            raise Refused("grant_missing")
         body, states = self._own_body(gid, actor)
         conn = self.connections.get(body.get("connection")) if self.connections is not None else None
         provider = ((conn or {}).get("credential") or {}).get("provider")
         if not provider:
-            raise g.Refused("undeclared_connection")
+            raise Refused("undeclared_connection")
         sts = self._live_states(body, states)
         if not self.b.sql("SELECT 1 FROM connections WHERE id=? AND actor=? AND status='ready' AND provider=?",
                           (account, actor, provider), one=True):
-            raise g.Refused("account_unavailable")
+            raise Refused("account_unavailable")
+        for before in self.b.sql("SELECT id FROM connections WHERE actor=? AND provider=? AND status='ready' AND label=? AND id<>?",
+                                 (actor, provider, conn["name"], account), rows=True):  # type: ignore[index]  # conn is set: provider was read from it
+            self.b.end_account(who, before["id"])
         if not any(s.get("kind") == "grant" and s.get("state") == "active" for s in sts):
-            self.connect.writer.add_fact(gid, {"kind": "grant", "state": "active", "at": self.now().strftime("%Y-%m-%dT%H:%M:%SZ")},
-                                         "broker:" + conn["name"])  # type: ignore[index]  # conn is set: provider was read from it
+            self.writer.add_fact(gid, {"kind": "grant", "state": "active", "at": self.now().strftime("%Y-%m-%dT%H:%M:%SZ")},
+                                 "broker:" + conn["name"])  # type: ignore[index]  # conn is set: provider was read from it
         if self.hooks is not None:                    # now the brain may call as the person: it starts what this account feeds
             self.hooks.account(actor, provider, account, "connected")
+        if self.sign_in is not None:                  # broker.v1 says it of everybody who connects. Said again it is one Fact, by the id of the Grant
+            self.sign_in.connect_event(gid, conn["name"], {"event_type": "grant.connected", "person": actor, "grant": gid, "account": account})  # type: ignore[index]
         return {"grant": gid, "state": "active"}
-
-    def _call(self, req, box, value):
-        with g.gmail_client(self.gmail_transport) as http:
-            call = req["call"]
-            if call == "gmail.history.list":
-                return g.history_list(http, value, req["args"])
-            if call == "gmail.messages.list":
-                return g.messages_list(http, value, req["args"])
-            if call == "gmail.messages.get":
-                return g.messages_get(http, value, req["args"], mailbox=box)
-            log_event("gmail_draft", fields={"grant": req["grant"], "item": req["cause"].get("item")})
-            return g.drafts_create(http, value, req["args"], request_id=req["request_id"], grant_id=req["grant"],
-                                   cap=self.cap)
 
     def handle(self, raw: bytes, header: str, pq: str = ""):
         try:
             req = self.verify(raw, header, pq)
         except PermissionError:
             log_event("request_refused", level="warning", fields={"kind": "signature"})
-            return 401, {"detail": "Signature refused"}
+            return {"detail": "Signature refused"}, 401
         why = _shape(req)
         if why:
-            return 400, {"detail": "Not a broker.v1 request"}
+            return {"detail": "Not a broker.v1 request"}, 400
         rid, fp = req["request_id"], fingerprint(req)
         with self._state_lock:
             if rid in self._in_flight:
-                return 200, {"v": 1, "request_id": rid, "status": "failed", "reason": "in_progress", "retry_after": 5}
+                return {"v": 1, "request_id": rid, "status": "failed", "reason": "in_progress", "retry_after": 5}, 200
             self._in_flight.add(rid)
         try:
-            return 200, self._answer(req, rid, fp)
+            return self._answer(req, rid, fp), 200
         finally:
             with self._state_lock:
                 self._in_flight.discard(rid)
@@ -593,51 +573,41 @@ class Door:
             if time.monotonic() - self._swept > 600:       # the 10-minute sweep of kept answers
                 self._swept = time.monotonic()
                 self.kept.sweep()
-            kept = None if unkept else self.kept.get(rid, fp)
+            conn = self._listed(req["connection"])
+            account = self._account(req, conn)
+            kept = None if unkept else self.kept.get(rid, fp, account)
             if kept is not None:
+                self.granted(req, conn)                    # it is given again only so long as the same might be asked anew
+                if account is not None:
+                    self._there(req["as"], conn["credential"]["provider"], account)
                 return kept
-        except g.Refused as e:                               # request_id_reused: never kept, never served
+        except Refused as e:                               # request_id_reused, or no Grant any more: never kept, never served
             return {"v": 1, "request_id": rid, "status": "refused", "reason": e.reason}
+        except Failed as e:
+            return failed(e.reason, max(1, min(int(e.retry_after), 3600)))
         except StoreUnavailable:
             return failed("store_unavailable", 30)
+        keep = not unkept
         try:
-            answer = {"v": 1, "request_id": rid, "status": "ok", "answer": self.run(req)}
-        except g.Refused as e:
+            answer = {"v": 1, "request_id": rid, "status": "ok", "answer": self.run_listed(req, conn)}
+        except Refused as e:
+            keep = keep and e.reason in KEPT and not isinstance(e, declared_call.KeyRefused)      # a key is renewed, and then it is taken
             answer = {"v": 1, "request_id": rid, "status": "refused", "reason": e.reason}
-        except g.Failed as e:
+        except Failed as e:
             answer = failed(e.reason, max(1, min(int(e.retry_after), 3600)))
         except StoreUnavailable:
             answer = failed("store_unavailable", 30)
         log_event("request_answered", fields={"call": req["call"], "status": answer["status"],
                                               "reason": answer.get("reason", "")})
-        # already_drafted means an earlier try's answer was not kept: never keep a refusal for it
-        if not unkept and answer["status"] != "failed" and answer.get("reason") != "already_drafted":
+        if keep and answer["status"] != "failed":
             try:
-                self.kept.keep(rid, req.get("grant") or "", answer, fp)
+                with self.b.connection_lock(account) if account is not None else contextlib.nullcontext():      # not one that came while the account was ended
+                    if account is None or self._is_there(req["as"], conn["credential"]["provider"], account):
+                        self.kept.keep(rid, req.get("grant") or "", answer, fp, account)
             except StoreUnavailable:
                 log_event("request_keep_failed", level="warning", fields={"call": req["call"]})
         return answer
 
 
 def build(door: Door) -> APIRouter:
-    router = APIRouter()
-
-    @router.post(PATH)
-    async def request_door(request: Request):
-        try:
-            if int(request.headers.get("content-length") or 0) > MAX_BODY:
-                return JSONResponse({"detail": "Body too large"}, 413, headers={"Cache-Control": "no-store"})
-        except ValueError:
-            return JSONResponse({"detail": "Bad length"}, 400, headers={"Cache-Control": "no-store"})
-        raw: bytes | bytearray = bytearray()
-        async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > MAX_BODY:
-                return JSONResponse({"detail": "Body too large"}, 413, headers={"Cache-Control": "no-store"})
-        raw = bytes(raw)
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
-        status, body = await run_in_threadpool(door.handle, raw, request.headers.get("brain-signature", ""),
-                                              request.headers.get("brain-signature-pq", ""))
-        return JSONResponse(body, status, headers={"Cache-Control": "no-store"})
-
-    return router
+    return signed.door(PATH, MAX_BODY, lambda *call: signed.said(*door.handle(*call)))

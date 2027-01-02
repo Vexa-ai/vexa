@@ -1,0 +1,15 @@
+# Which libraries are in the image of the Brain? Locked with their hashes in uv.lock beside this file.
+# After a change here: uv lock --project shared/deploy/images. The image takes what uv.lock says, and is not made when the two differ.
+[project]
+name = "brain-image"
+version = "0"
+description = "What the image of the Brain has beside the standard library."
+requires-python = "==3.12.*"
+dependencies = [
+    "cryptography==51.0.1",
+    # the installer checks a Connection of a Package with it, and run/first-packages runs the installer in this image
+    "jsonschema==4.26.0",
+]
+
+[tool.uv]
+package = false

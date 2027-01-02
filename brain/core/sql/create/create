@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Makes the database of a new Brain: loads the files of core/sql in the order of `order`, then its first Nodes.
+#
+#   FIRST_KEEPER_EMAIL=<address> create <empty database>
+#   create --to <folder> <empty database>    down to the end of this folder of `order`; of the first Nodes only «all», the Worker and the Broker
+#   create --check                           every file is listed once, and each line names a file; needs no database
+#   create --hash                            the hash of `order` and the files it names. first-account.sql is not in it: a Brain that is there never runs that again
+#   create --oldest-api                      the oldest step whose API still works with the database that these files make
+#
+# <empty database> is a name or a connection string. What the user who connects must be allowed: database-users.sql.
+# PSQL is the psql to use, with its own arguments, when it is not the one on the PATH. It is given everything on its standard input, so it may
+# run on another machine.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+folder=          # empty: all of them
+address=         # empty: nobody waits to keep this Brain
+
+main() {
+    case "${1:?an empty database, --to, --check, --hash or --oldest-api}" in
+        --check) every_file_is_listed; exit ;;
+        --hash)  every_file_is_listed; hash_of_the_files; exit ;;
+        --oldest-api) oldest_api; exit ;;
+        --to)    folder=${2:?the name of a folder}; shift 2
+                 grep -Eq "^# == (.* )?$folder( |\$)" create/order || stop "order has no folder $folder" ;;
+        *)       address=${FIRST_KEEPER_EMAIL:-}
+                 [ -n "$address" ] || stop "FIRST_KEEPER_EMAIL: the address of whoever keeps this Brain first" ;;
+    esac
+    database=${1:?an empty database}
+    every_file_is_listed
+    is_empty || stop "$database holds a Brain already: it goes on by the steps in create/upgrades"
+    make
+}
+
+# One transaction: a file that fails, or an address that is none, leaves the database as empty as it was.
+make() {
+    local step form oldest said
+    read -r step _ form < <(last_step)
+    oldest=$(oldest_api)
+    said=$({ echo 'BEGIN;'; echo 'SET LOCAL check_function_bodies = off;'; what_to_load; echo "$LOOK_AT_THE_FUNCTIONS"; echo 'COMMIT;'; } |
+           run -v form="$form" -v step="$step" -v files="$(hash_of_the_files)" -v oldest_api="$oldest" -v address="$address") ||
+        stop "failed in $(printf '%s\n' "$said" | sed -n 's/^loading //p' | tail -1); the database is as it was"
+}
+
+# A file begins with what others call, and what that needs stands below it. So PostgreSQL does not look into a function when it is made, but into those of
+# core_owner here, once everything is there. In one written in SQL it finds every name that is not there, and the making stops. In one in PL/pgSQL it reads the
+# grammar alone: that each core_… it calls is made somewhere, shared/checks/names looks at, without a database.
+LOOK_AT_THE_FUNCTIONS=$(cat <<'SQL'
+\echo loading the look at all functions
+SET ROLE core_owner;
+SET LOCAL check_function_bodies = on;
+SELECT fmgr_sql_validator(p.oid) FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+ WHERE l.lanname = 'sql' AND p.pronamespace = 'public'::regnamespace AND p.proowner = 'core_owner'::regrole \g /dev/null
+SELECT plpgsql_validator(p.oid) FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+ WHERE l.lanname = 'plpgsql' AND p.pronamespace = 'public'::regnamespace AND p.proowner = 'core_owner'::regrole \g /dev/null
+SQL
+)
+
+# Each file starts as the user who connected, whatever the file before it had become. The last name shown is the file that failed.
+what_to_load() {
+    local file
+    { files_to_the_end_of_the_folder; echo create/first-account.sql; } | while read -r file; do
+        printf '\\echo loading %s\nRESET ROLE;\n' "$file"
+        cat "$file"
+        echo
+    done
+}
+
+files_to_the_end_of_the_folder() {
+    [ -n "$folder" ] || { listed; return; }
+    awk -v folder="$folder" '
+        /^# == / { if (found) exit; for (i = 3; i <= NF; i++) if ($i == folder) found = 1 }
+        !/^#/ && NF' create/order
+}
+
+listed() { grep -v -e '^#' -e '^[[:space:]]*$' create/order; }
+
+every_file_is_listed() {
+    local wrong
+    wrong=$(diff <(listed | sort) <(find . -name '*.sql' ! -path './create/first-account.sql' ! -path './create/upgrades/[0-9]*' \
+                                        ! -path './create/upgrades/step-locks.sql' ! -path '*/tests/*' | sed 's#^\./##' | sort)) ||
+        stop "order and the files differ (< only in order, > only on disk):"$'\n'"$wrong"
+}
+
+hash_of_the_files() { { echo create/order; listed; } | while read -r file; do sha256 "$file"; done | sha256 | cut -c1-16; }
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+
+last_step() { grep -v '^#' create/upgrades/ledger | tail -1; }        # «<step> <hash> <form>»
+
+# The last step says it in its head. A new database says the same as one that came by the steps, so that the two are one form.
+oldest_api() {
+    local step oldest=1
+    read -r step _ < <(last_step)
+    [ "$step" = 1 ] || oldest=$(sed -n 's/^-- oldest_api: *\([0-9][0-9]*\) *$/\1/p' "create/upgrades/$step.sql")
+    [ -n "$oldest" ] || stop "$step.sql does not say its oldest_api"
+    echo "$oldest"
+}
+
+is_empty() { [ "$(echo "SELECT to_regclass('public.node') IS NULL;" | run -At)" = t ]; }
+run() { ${PSQL:-psql -X -q} -v ON_ERROR_STOP=1 -d "$database" "$@"; }
+
+stop() { printf 'create: %s\n' "$1" >&2; exit 2; }
+
+main "$@"

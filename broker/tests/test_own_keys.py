@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -19,11 +18,13 @@ from fastapi.testclient import TestClient
 from conftest import PQ_KEY, PQ_OTHER, pq_header
 from vexa_broker.calls import declared_call, request as rr
 from vexa_broker.connect import own_key as ok
+from vexa_broker.connections import limits
+from vexa_broker.door import signed
 
 ME, YOU = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 TEAM = "33333333-3333-4333-8333-333333333333"
 KEY = 'made-up_key/0123"456+789'
-BODY = {"kind": "KeyConnection", "service": "Acme", "host": "eu.acme.com", "why": "So Claude can count visits.",
+BODY = {"kind": "Connection", "service": "Acme", "host": "eu.acme.com", "why": "So Claude can count visits.",
         "key_hint": "Make a key that reads.", "key_in": "bearer",
         "calls": {"charts.list": {"path": "/api/charts", "args": ["limit"], "reads": "your saved charts"},
                   "chart.get": {"path": "/api/charts/{id}", "args": ["id"], "reads": "one chart"}},
@@ -50,7 +51,7 @@ class Service:
 class Core:
     """the brain as the broker's identity reads it: a record it was let see, and its `grant` facts"""
     def __init__(self):
-        self.records = {}
+        self.records, self.users, self.silent = {}, set(), False            # users: (person, Connection) whom the core lets use it
 
     def put(self, b, by=ME):
         rid = str(uuid.uuid4())
@@ -59,6 +60,11 @@ class Core:
 
     def fetch(self, rid, strict=False):
         return self.records.get(rid, (None, []))
+
+    def may_use(self, rid, person):
+        if self.silent:
+            raise rr.Failed("core_unavailable", 30)
+        return rid in self.records and (person, rid) in self.users
 
 
 @pytest.fixture
@@ -76,7 +82,7 @@ def world(broker, service):
     core = Core()
 
     class Door:
-        pub, _seen_sigs, _state_lock = key.public_key(), {}, threading.Lock()
+        pub, heard = key.public_key(), signed.Heard()
         now = staticmethod(lambda: datetime.now(timezone.utc))
         verify = rr.Door.verify
         grants = core
@@ -97,10 +103,10 @@ def world(broker, service):
         own_keys, http, broker_, core_, door_ = own, c, broker, core, door
 
         @staticmethod
-        def call(rid, name="charts.list", args=None, as_=ME, groups=(), sign=None, pq=None, operation="call", nonce=None):
-            raw = json.dumps({"v": 1, "own": operation, "as": as_, "groups": list(groups), "nonce": nonce or uuid.uuid4().hex,
+        def call(rid, name="charts.list", args=None, as_=ME, sign=None, pq=None, operation="call", nonce=None, **more):
+            raw = json.dumps({"v": 1, "own": operation, "as": as_, "nonce": nonce or uuid.uuid4().hex,
                               "sent_at": datetime.now(timezone.utc).isoformat(), "record": rid, "call": name,
-                              "args": args or {}}).encode()
+                              "args": args or {}, **more}).encode()
             sig = base64.urlsafe_b64encode((sign or key).sign(raw)).decode().rstrip("=")
             headers = {"brain-signature": "ed25519=" + sig}
             if pq is not None:                      # pq: an ML-DSA-65 private key, or a header value as is
@@ -115,6 +121,11 @@ def world(broker, service):
             h = hash_ or self.view(rid).json().get("hash") or "0" * 64
             return c.post("/api/own/%s/connect" % rid, headers={"x-as": as_},
                           json={"key": key, "group": group, "group_name": "Team" if group else None, "hash": h})
+
+        def settle(self, rid, use, limits):
+            """The key that is kept stays; what it may do is new."""
+            return c.post("/api/own/%s/connect" % rid, headers={"x-as": ME}, json={
+                "key": "", "group": None, "group_name": None, "hash": self.view(rid).json()["hash"], **({"purpose": use, "limits": limits} if use else {})})
 
         def made(self, b=None, **kw):
             rid = core.put(b or body())
@@ -271,10 +282,8 @@ def test_a_record_that_does_not_fit(world, service, over):
 
 
 @pytest.mark.parametrize("path,args", [
-    ("/v1/Delete", []), ("/v1/DELETE", []), ("/v1/items/bulkDelete", []), ("/v1/bulkdelete", []), ("/v1/items/upload", []),
-    ("/v1/rename", []), ("/v1/close", []), ("/v1/schedule", []), ("/v1/move", []), ("/v1/merge", []), ("/v1/submit", []),
-    ("/{op}", ["op"]), ("/{a}/b", ["a"]), ("/v1/items", ["_method"]), ("/v1/items", ["action"]), ("/v1/items", ["X-HTTP-Method-Override"]),
-    ("/v1/items", ["delete"]), ("/v1/x%2Fdelete", []),
+    ("/v1/mail/send", []), ("/v1/mail/Reply", []), ("/{op}", ["op"]), ("/{a}/b", ["a"]), ("/v1/items", ["_method"]), ("/v1/items", ["action"]), ("/v1/items", ["X-HTTP-Method-Override"]),
+    ("/v1/x%2Fsend", []),
 ])
 def test_a_path_that_acts(path, args):
     calls = {"x.get": {"path": path, "args": args, "reads": "x"}}
@@ -282,29 +291,36 @@ def test_a_path_that_acts(path, args):
 
 
 @pytest.mark.parametrize("path", ["/api/charts", "/v1/analytics/{projectId}/views", "/v2/bookings", "/v1/updates", "/v1/deleted",
-                                  "/repos/{owner}/{repo}/issues", "/v1/settings"])
+                                  "/repos/{owner}/{repo}/issues", "/v1/settings", "/v1/schedule", "/v1/posts/{post_id}/share", "/v1/deploy-tools", "/v1/runs/{run_id}"])
 def test_a_path_that_reads(path):
+    """a word in a name says nothing of what a GET does: «posts», «schedule» and «start_date» are what people ask for"""
     import re
     places = re.findall(r"\{(\w+)\}", path)
-    calls = {"x.get": {"path": path, "args": places, "reads": "x"}}
+    calls = {"x.get": {"path": path, "args": [*places, "start_date", "schedule_id"], "reads": "x"}}
     assert ok.fits(spec(calls=calls, check={"call": "x.get", "args": {a: "a" for a in places}}), ()) == ""
 
 
 def test_arguments_stay_on_the_path(world, service):
     rid = world.made(body(calls={"x.get": {"path": "/v1/items/{id}", "args": ["id", "q"], "reads": "items"}},
                           check={"call": "x.get", "args": {"id": "1"}}))
-    for args in ({"id": "../admin"}, {"id": "a/b"}, {"id": "DELETE"}, {"id": "1", "q": "delete"}, {"id": "1", "other": 1},
+    for args in ({"id": "../admin"}, {"id": "a/b"}, {"id": "send"}, {"id": "1", "other": 1},
                  {"id": "1", "q": "x" * (ok.MAX_VALUE + 1)}, {"id": "1", "q": ["y" * 900] * 6}):
         n = len(service.seen)
         assert world.call(rid, "x.get", args).json()["status"] == "refused" and len(service.seen) == n
-    assert world.call(rid, "x.get", {"id": "1", "q": "delete old files"}).json()["status"] == "ok"
+    for args in ({"id": "1", "q": "delete old files"}, {"id": "1", "q": "delete"}, {"id": "schedule"}):
+        assert world.call(rid, "x.get", args).json()["status"] == "ok"
 
 
 def test_a_team_uses_it_and_no_more(world, service):
-    rid = world.made(group=TEAM)
-    assert world.call(rid, as_=YOU, groups=[TEAM]).json()["status"] == "ok"
+    mine, rid = world.made(), world.made(group=TEAM)
+    world.core_.users = {(YOU, mine)}
+    assert world.call(mine, as_=YOU).status_code == 404                   # one that is not shared, whatever the core says
     assert world.call(rid, as_=YOU).status_code == 404
-    assert world.call(rid, as_=YOU, groups=[str(uuid.uuid4())]).status_code == 404
+    world.core_.users = {(YOU, rid)}
+    assert world.call(rid, as_=YOU).json()["status"] == "ok"
+    n, world.core_.silent = len(service.seen), True                       # the core does not answer: nothing goes out
+    assert world.call(rid, as_=YOU).status_code == 503 and len(service.seen) == n
+    world.core_.silent = False
     assert world.connect(rid, as_=YOU).status_code == 404                 # nor change it
 
 
@@ -313,7 +329,7 @@ def test_replacing_says_so_and_takes_the_old_ones_place(world, service):
     new = world.core_.put(body(why="Again."))
     assert world.view(new).json()["replaces"] == {"group_name": "Team"}
     assert world.connect(new).json()["replaced"] == 1
-    assert world.broker_.store.get("own-" + old) is None and world.call(old, as_=YOU, groups=[TEAM]).status_code == 404
+    assert world.broker_.store.get("own-" + old) is None and world.call(old, as_=YOU).status_code == 404
     other = world.core_.put(body(host="api.mintlify.com"))
     assert world.view(other).json()["replaces"] is None                   # another host is another connection
 
@@ -337,7 +353,7 @@ def test_the_core_signs(world):
 
 def test_limits(world, monkeypatch):
     rid = world.made()
-    monkeypatch.setattr(ok, "PER_MINUTE", 2)
+    monkeypatch.setitem(limits._said, "own_calls_a_minute", 2)
     got = [world.call(rid).status_code for _ in range(3)]
     assert got == [200, 503, 503]                                         # the try was the first
     assert world.own_keys._busy == {}
@@ -431,7 +447,7 @@ def test_gone_only_on_the_cores_own_not_found(tmp_path, answer, gone):
     token.write_text("x")
     src = rr.CoreGrantSource("https://core.example", str(token), transport=httpx.MockTransport(lambda r: answer(rid)))
     if gone:
-        assert src.fetch(rid, strict=True) == (None, [])
+        assert src.fetch(rid, strict=True) == (None, []) and src.may_use(rid, ME) is False
     else:
         with pytest.raises(ok.Failed):
             src.fetch(rid, strict=True)
@@ -456,7 +472,11 @@ def test_the_own_door_follows_the_pq_mode(world, service):
 
 
 
-def model_setup(w, budget=None, purpose=None):
+MODEL = {"name": "example-model", "window": 1_000_000, "effort": "medium", "prices": [{"in": 200, "out": 1000}], "search": 1}
+CHEAP = dict(MODEL, prices=[{"in": 10, "out": 50}, {"in": 50, "out": 250, "over": 100_000}])        # another price for the whole of a long question
+
+
+def model_setup(w, budget=None, purpose=None, for_all=False):
     spec = body(host="api.anthropic.com", service="Anthropic", key_in="x-api-key",
                 headers={"anthropic-version": "2023-06-01"}, check={"call": "models", "args": {}},
                 calls={"models": {"path": "/v1/models", "args": [], "reads": "available models"}})
@@ -468,11 +488,13 @@ def model_setup(w, budget=None, purpose=None):
         request["limits"] = budget
         if purpose:
             request["purpose"] = purpose
+    if for_all:
+        request["for_all"] = True
     answer = w.http.post("/api/own/%s/connect" % rid, json=request).json()
     assert answer["status"] == "connected", answer
     now = int(time.time())
     w.own_keys.clock = lambda: now + 5
-    return rid, dict(job=str(uuid.uuid4()), created=now + 1, model="claude-sonnet-4-6", max_tokens=128,
+    return rid, dict(job=str(uuid.uuid4()), created=now + 1, model=MODEL, max_tokens=128,
                      messages=[{"role": "user", "content": "Recap"}])
 
 
@@ -489,10 +511,10 @@ def test_models_signed(world, service):
         return world.call(rid, "messages", a, operation="inference", **kw)
     assert world.call(rid, "messages", args).status_code == 409
     check = {k: args[k] for k in ("job", "created", "model")}
-    assert invoke(check).json()["answer"] == {"ready": True, "model": args["model"]}
+    assert invoke(check).json()["answer"] == {"ready": True, "model": "example-model"}
     assert invoke(as_=YOU).status_code == 404
-    assert invoke(groups=[TEAM]).status_code == 400
-    for changes in ({"model": "unpriced"}, {"created": 1}, {"max_tokens": True}, {"url": "https://example.org"},
+    assert invoke(groups=[TEAM]).status_code == 400        # the question has no such field
+    for changes in ({"model": "example-model"}, {"model": dict(MODEL, prices=[])}, {"model": dict(MODEL, prices=[{"in": 0, "out": 1000}])}, {"created": 1}, {"max_tokens": True}, {"url": "https://example.org"},
                     {"messages": [{"role": "user", "content": [{"type": "tool_use"}]}]}):
         assert invoke(dict(args, **changes)).status_code == 409
     assert len(service.seen) == 1
@@ -501,7 +523,7 @@ def test_models_signed(world, service):
     }).encode()))
     nonce = uuid.uuid4().hex
     result = invoke(nonce=nonce)
-    assert result.json()["answer"]["usage"]["micro_usd"] == 600, result.text
+    assert result.json()["answer"]["usage"]["micro_usd"] == 400, result.text
     sent = service.seen[-1]
     assert sent.headers["host"] == "api.anthropic.com" and sent.url.path == "/v1/messages" and sent.method == "POST"
     assert sent.headers["x-api-key"] == KEY and "job" not in json.loads(sent.content)
@@ -511,22 +533,51 @@ def test_models_signed(world, service):
     assert len(service.seen) == 2
 
 
-def test_models_refusal_reserves_and_hides_body(world, service):
+def test_a_question_whose_answer_was_lost_stays_held_and_says_no_word_of_the_service(world, service):
     rid, args = model_setup(world, {"unit": 1, "month": 1})
-    service.answer = lambda r: httpx.Response(500, text=KEY)
+    args["max_tokens"] = 512                                 # one question fits in a cent, two do not
+    service.answer = lambda r: httpx.Response(200, stream=httpx.ByteStream(KEY.encode()))
     def run():
         return world.call(rid, "messages", args, operation="inference")
     failed = run()
     assert failed.status_code == 503 and KEY not in failed.text
-    assert run().json()["reason"] == "budget_exceeded"
+    no = run().json()
+    assert no["reason"] == "budget_exceeded" and no["needs"] == {"limit": "unit", "cents": 2}      # to what it is to be raised for this one
     args["job"] = str(uuid.uuid4())
-    assert run().json()["reason"] == "budget_exceeded"
+    assert run().json()["needs"] == {"limit": "month", "cents": 2}
     assert len(service.seen) == 2
+
+
+@pytest.mark.parametrize("pays_for_all", [False, True])
+@pytest.mark.parametrize("no", ["overloaded", "not reached", "not found by its name"])
+def test_a_service_that_took_no_question_costs_nothing_and_is_asked_again_under_the_same_number(world, service, monkeypatch, pays_for_all, no):
+    """a model is overloaded for a minute: the job goes on, and what was held for the question stands in nobody's way"""
+    monkeypatch.setattr(limits, "_said", {})
+    limits.hear({"job_questions_most": 1, "paying_key_day_most_cents": 1})
+    rid, args = model_setup(world, for_all=True) if pays_for_all else model_setup(world, {"unit": 1, "month": 1})
+    args["max_tokens"] = 512
+    nonce = uuid.uuid4().hex
+    def run():
+        return world.call(rid, "messages", args, operation="inference", nonce=nonce, **({"as_": YOU, "for_all": 1} if pays_for_all else {}))
+    def says_no(request):
+        if no == "not reached":
+            raise httpx.ConnectError("no")
+        return httpx.Response(529, text=KEY)
+    service.answer = says_no
+    with monkeypatch.context() as names:
+        if no == "not found by its name":
+            names.setattr(declared_call, "RESOLVER", lambda host: [])
+        for _ in range(3):
+            failed = run()
+            assert (failed.status_code, failed.json()["reason"]) == (503, "provider_refused") and KEY not in failed.text
+    service.answer = lambda r: httpx.Response(200, stream=httpx.ByteStream(json.dumps({
+        "content": [{"type": "text", "text": "Yes"}], "usage": {"input_tokens": 100, "output_tokens": 20}}).encode()))
+    assert run().json()["answer"]["usage"]["micro_usd"] == 400
+    assert run().json()["reason"] == "duplicate_request"      # once it was answered it is paid once
 
 
 def test_meeting_spend_across_months(world, monkeypatch):
     from vexa_broker.calls.model import reserve, Refused
-    monkeypatch.delenv("INFERENCE_QUOTAS", raising=False)
     store = world.own_keys.b.store
     def hold(month, job, amount):
         reserve(store, "tester", month, {"unit": 1, "month": 2}, job, uuid.uuid4().hex, amount)
@@ -537,18 +588,132 @@ def test_meeting_spend_across_months(world, monkeypatch):
     hold("202701", "b", 10000)
     for _ in range(33):
         hold("202701", "c", 1)
-    monkeypatch.setenv("INFERENCE_QUOTAS", "1")
+    monkeypatch.setattr(limits, "_said", {})
+    limits.hear({"job_questions_most": 32, "jobs_a_month_most": 500})
     with pytest.raises(Refused, match="usage_limit"):
         hold("202701", "c", 1)
     store.put("inference-tester/month/202702", {"total":0, "jobs":[str(i) for i in range(500)]}, cas=0)
     with pytest.raises(Refused, match="usage_limit"):
         hold("202702", "new", 1)
-    monkeypatch.delenv("INFERENCE_QUOTAS")
+    limits.hear({"job_questions_most": None, "jobs_a_month_most": None})
     hold("202702", "new", 10000)
 
 
+def test_the_key_that_pays_for_all_only_when_its_keeper_said_so_and_within_the_day(world, service, monkeypatch):
+    monkeypatch.setattr(limits, "_said", {})
+    monkeypatch.setitem(limits._said, "own_calls_a_minute", 600)
+    rid, args = model_setup(world, for_all=True)
+    def ask(cents=50, **more):
+        return world.call(rid, "messages", args, as_=YOU, operation="inference", **({"for_all": cents} if cents else {}), **more).json()
+    def spent():
+        return world.call(rid, "spent", {}, as_=YOU, operation="inference").json()["answer"]
+    service.answer = lambda r: httpx.Response(200, stream=httpx.ByteStream(json.dumps({
+        "content": [{"type": "text", "text": "Yes"}], "usage": {"input_tokens": 1000, "output_tokens": 100}}).encode()))
+    assert ask(None)["reason"] == "not_found"                                       # another's key, and nothing says that it is to pay for them
+    nonce = uuid.uuid4().hex
+    assert ask(nonce=nonce)["answer"]["usage"]["micro_usd"] == 3000
+    assert ask(nonce=nonce)["reason"] == "duplicate_request" and spent()["today"] == 3000       # asked twice, paid once
+    assert world.call(rid, "messages", args, operation="inference").json()["reason"] == "inference_disabled"     # its owner let it do nothing for themselves
+    limits.hear({"paying_key_day_most_cents": 0})
+    seen = len(service.seen)
+    assert ask()["reason"] == "full_today" and len(service.seen) == seen            # before the question goes out
+    now = world.own_keys.clock()
+    assert spent()["full_until"] == (int(now) // 86400 + 1) * 86400
+    limits.hear({"paying_key_day_most_cents": 1})
+    assert spent()["full_until"] is None and ask()["status"] == "ok"                # raised: it goes on at once
+    limits.hear({"paying_key_day_most_cents": None})
+    args["max_tokens"] = 8192
+    assert ask(1)["reason"] == "budget_exceeded"                                    # the most of this one job
+    world.own_keys.clock = lambda: now + 86400
+    assert (spent()["today"], spent()["full_until"]) == (0, None)
+    args["max_tokens"] = 128
+    assert ask()["status"] == "ok" and spent()["today"] == 3000                     # the same job, the next day
+    assert world.settle(rid, None, None).json()["status"] == "connected"            # the tick is taken away
+    assert ask()["reason"] == "not_found"
+
+
+def test_what_a_question_reserves_and_costs():
+    """by the dearest price that the reserved tokens may reach, and then by the one that the counted tokens did reach"""
+    price, used = ok.inference.price, ok.inference._used
+    assert (price(CHEAP, 100_000, 0), price(CHEAP, 100_001, 0)) == (10_000, 50_001)
+    assert price(CHEAP, 1, 1) == 1                           # never rounded down to nothing
+    kept = {"input_tokens": 10_000, "cache_creation_input_tokens": 80_000, "cache_read_input_tokens": 10_000, "output_tokens": 0}
+    assert used(kept, CHEAP)[0]["micro_usd"] == 12_000       # a quarter more for what was kept; 100,000 tokens went in, and no more
+    assert ok.inference.most_of_a_search(MODEL, 1000) == 10_000 + 2_500_000 + 10_000
+
+
+def test_only_worse_terms_ask_again_and_then_one_press_is_enough(world, service, monkeypatch):
+    rid, args = model_setup(world, {"unit": 50, "month": 500}, "chat_tools")
+    def asks(): return world.call(rid, "chat_tools", dict(job=args["job"], created=args["created"], model=args["model"], consent_revision=yes),
+                                  operation="inference").json()
+    yes = world.view(rid).json()["saved"]["consent_revision"]
+    store = world.own_keys.b.store
+    row = store.get("own-" + rid)
+    store.put("own-" + rid, {k: v for k, v in row.data.items() if k != "terms"}, cas=row.version)      # as an older Broker kept it
+    assert asks()["status"] == "ok"
+    monkeypatch.setattr(ok.inference, "TERMS", 2)
+    assert asks()["reason"] == "inference_disabled"
+    seen = world.view(rid).json()
+    assert seen["kept"] == {"group": None} and seen["saved"]["stands_still"] and "consent_revision" not in seen["saved"]
+    assert (seen["saved"]["purpose"], seen["saved"]["limits"]) == ("chat_tools", {"unit": 50, "month": 500})
+    assert world.settle(rid, "chat_tools", seen["saved"]["limits"]).json()["status"] == "connected"
+    assert asks()["status"] == "ok" and not world.view(rid).json()["saved"]["stands_still"]            # the job that waited goes on
+    assert len(service.seen) == 1                                                                       # the key was not tried again
+
+
+def test_without_a_key_only_one_that_is_kept_for_the_same_goes_on(world, service):
+    rid = world.made()
+    assert world.connect(rid, key="", group=TEAM).json()["status"] == "connected"
+    assert world.view(rid).json()["kept"] == {"group": TEAM} and len(service.seen) == 1
+    assert world.call(rid, "charts.list").json()["status"] == "ok"
+    assert service.seen[-1].headers["authorization"] == "Bearer " + KEY
+    world.core_.records[rid][0]["body"]["why"] = "for something else"
+    assert "kept" not in world.view(rid).json() and world.connect(rid, key="").json()["status"] == "no"
+    assert world.connect(world.core_.put(body(host="us.acme.com")), key="").json()["status"] == "no"
+
+
+def test_an_answer_begun_for_the_model_is_refused_before_anything_is_reserved(world, service):
+    rid, args = model_setup(world, {"unit": 50, "month": 500})
+    args["messages"] = [*args["messages"], {"role": "assistant", "content": "It was"}]
+    assert world.call(rid, "messages", args, operation="inference").json()["reason"] == "bad_messages"
+    assert len(service.seen) == 1
+
+
+@pytest.mark.parametrize("end", ["tool_use", "max_tokens", "refusal"])
+def test_a_model_that_thinks_before_it_calls(world, service, end):
+    """its thoughts come back with the call as they came, and go out again so; a call that was cut off is none; every end is paid"""
+    rid, args = model_setup(world, {"unit": 100, "month": 500}, "chat_tools")
+    args.update(max_tokens=1024, stream=True, round=0, consent_revision=world.view(rid).json()["saved"]["consent_revision"])
+    thought = {"type": "thinking", "thinking": "", "signature": "a sign"}
+    events = [
+        dict(type="message_start", message={"usage": {"input_tokens": 10}}),
+        dict(type="content_block_start", index=0, content_block={"type": "thinking", "thinking": "", "signature": ""}),
+        dict(type="content_block_delta", index=0, delta={"type": "signature_delta", "signature": "a sign"}),
+        dict(type="content_block_stop", index=0),
+        dict(type="content_block_start", index=1, content_block={"type": "tool_use", "id": "tool1", "name": "brain_mcp", "input": {}}),
+        dict(type="content_block_delta", index=1, delta={"type": "input_json_delta", "partial_json": '{"method":"tools/list"}' if end == "tool_use" else '{"met'}),
+        dict(type="content_block_stop", index=1),
+        dict(type="message_delta", delta={"stop_reason": end}, usage={"output_tokens": 5}),
+        dict(type="message_stop"),
+    ]
+    raw = b"".join(b"data: " + json.dumps(e).encode() + b"\n\n" for e in events)
+    service.answer = lambda r: httpx.Response(200, stream=httpx.ByteStream(raw))
+    answer = world.call(rid, "chat_tools", args, operation="inference").json()["answer"]
+    assert (answer["stop_reason"], answer["usage"]["micro_usd"]) == (end, 70)
+    if end != "tool_use":
+        assert answer["content"] == [{"type": "text", "text": ""}]
+        return
+    call = {"type": "tool_use", "id": "tool1", "name": "brain_mcp", "input": {"method": "tools/list"}}
+    assert answer["content"] == [thought, call]
+    args["round"] = 1
+    args["messages"].extend([dict(role="assistant", content=answer["content"]),
+                             dict(role="user", content=[dict(type="tool_result", tool_use_id="tool1", content="[]")])])
+    assert world.call(rid, "chat_tools", args, operation="inference").json()["status"] == "ok"
+    assert json.loads(service.seen[-1].content)["messages"][1]["content"] == [thought, call]
+
+
 def test_personal_web_search(world, service):
-    rid, args = model_setup(world, {"unit": 400, "month": 500}, "web")
+    rid, args = model_setup(world, {"unit": 300, "month": 500}, "web")
     args["max_tokens"] = 1024
     def search(**changes):
         return world.call(rid, "web_search", dict(args, **changes), operation="inference").json()
@@ -566,7 +731,7 @@ def test_personal_web_search(world, service):
         "server_tool_use":{"web_search_requests":1}}}).encode()))
     answer = search()["answer"]
     assert answer["content"] == [{"text":"Verified","sources":[link]}]
-    assert answer["usage"]["micro_usd"] == 10600
+    assert answer["usage"]["micro_usd"] == 10400
     assert json.loads(service.seen[-1].content)["tools"] == [
         {"type":"web_search_20250305","name":"web_search","max_uses":1}]
     assert search()["reason"] == "duplicate_request"
@@ -588,18 +753,15 @@ def test_settings_on_existing_key(world, service):
     v = world.view(rid).json()
     assert "disabled" in v["saved"]["listener"]
     assert KEY not in json.dumps(v)
-    def update(v, use):
-        return world.http.post("/api/own/%s/connect" % rid, json={
-            "settings_version": v["saved"]["version"], "hash": v["hash"],
-            "purpose": use, "limits": {"unit": 30, "month": 200} if use else None})
-    assert update(v, "live_notes").json()["status"] == "updated"
-    assert update(v, None).status_code == 409
+    def update(use):
+        return world.settle(rid, use, {"unit": 30, "month": 200})
+    assert update("live_notes").json()["status"] == "connected"
     assert check(args["created"])["reason"] == "old_job"
     later = int(world.own_keys.clock()) + 2
     world.own_keys.clock = lambda: later + 1
-    assert update(world.view(rid).json(), "both").status_code == 200
+    assert update("both").status_code == 200
     assert check(later)["answer"]["ready"]
-    assert update(world.view(rid).json(), None).status_code == 200
+    assert update(None).status_code == 200
     assert check(later)["reason"] == "inference_disabled"
     assert len(service.seen) == 1
     assert world.call(rid, "models").status_code == 200
@@ -613,10 +775,7 @@ def test_tool_consent_bound_to_saved_settings(world, service, monkeypatch):
     limits = {"unit": 100, "month": 500}
     rid, args = model_setup(world, limits, "chat")
     def update(use):
-        v = world.view(rid).json()
-        assert world.http.post("/api/own/%s/connect" % rid, json={
-            "settings_version": v["saved"]["version"], "hash": v["hash"],
-            "purpose": use, "limits": limits}).status_code == 200
+        assert world.settle(rid, use, limits).json()["status"] == "connected"
     def invoke(revision, created):
         return world.call(rid, "chat_tools", dict(args, consent_revision=revision, created=created),
                           operation="inference").json()
@@ -635,14 +794,18 @@ def test_tool_consent_bound_to_saved_settings(world, service, monkeypatch):
         raise AssertionError("stale stream reached inference")
         yield b""
     monkeypatch.setattr(ok.inference, "run", lambda *a: stream())
-    pending = world.own_keys.call({"record": rid, "as": ME, "groups": [], "own": "inference",
+    pending = world.own_keys.call({"record": rid, "as": ME, "own": "inference",
                                    "call": "chat_tools", "args": dict(args, consent_revision=rev, created=now + 1)})
     update("chat_tools")
     assert json.loads(next(pending))["reason"] == "changed"
     pending.close()
-    assert invoke(rev, now + 1)["reason"] == "changed"
+    monkeypatch.setattr(ok.inference, "run", lambda *a: {"status": "ok"})
+    assert invoke(rev, now + 1)["status"] == "ok"                # the same yes, saved once more
     update("chat")
     assert invoke(rev, now + 1)["reason"] == "inference_disabled"
+    world.own_keys.clock = lambda: now + 7
+    update("chat_tools")
+    assert invoke(rev, now + 1)["reason"] == "changed"           # taken back, and given again
     assert len(service.seen) == 1
 
 
@@ -652,10 +815,7 @@ def test_chat_is_opt_in_and_once(world, service):
     def invoke(**kwargs):
         return world.call(rid, "chat", dict(args, **kwargs), operation="inference").json()
     assert invoke()["reason"] == "inference_disabled"
-    v = world.view(rid).json()
-    assert world.http.post("/api/own/%s/connect" % rid, json={
-        "settings_version": v["saved"]["version"], "hash": v["hash"],
-        "purpose": "chat", "limits": {"unit": 100, "month": 500}}).status_code == 200
+    assert world.settle(rid, "chat", {"unit": 100, "month": 500}).json()["status"] == "connected"
     assert invoke()["reason"] == "old_job"
     args["created"] = int(world.own_keys.clock()) + 1
     world.own_keys.clock = lambda: args["created"] + 1
@@ -668,6 +828,13 @@ def test_chat_is_opt_in_and_once(world, service):
     assert "tools" not in json.loads(service.seen[-1].content)
     assert invoke()["reason"] == "duplicate_request"
     assert len(service.seen) == 2
+
+
+def test_a_stream_that_opens_with_an_error_costs_nothing(world, service):
+    rid, args = model_setup(world, {"unit": 100, "month": 500}, "chat")
+    args.update(max_tokens=1024, stream=True)
+    service.answer = lambda r: httpx.Response(200, stream=httpx.ByteStream(b'event: error\ndata: {"type":"error","error":{"type":"overloaded_error"}}\n\n'))
+    assert [world.call(rid, "chat", args, operation="inference").json()["reason"] for _ in range(2)] == ["provider_refused"] * 2
 
 
 @pytest.mark.parametrize("mode", ["complete", "broken", "echo"])

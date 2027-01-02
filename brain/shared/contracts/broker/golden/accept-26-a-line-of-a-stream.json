@@ -1,0 +1,1 @@
+{"title": "a line of a stream", "schema": "broker.schema.json#/$defs/line", "verdict": "accept", "value": {"mark": 1, "line": "{\"text\":\"hello\"}"}}

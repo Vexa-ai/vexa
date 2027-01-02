@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Moves a Brain of version 1.6 into a new database with the twelve tables. The older one is only read, and stays whole.
+#
+#   core/move/move <older database> <new, empty database>             the move: whoever runs it has shut the older one first, so that nobody writes into it
+#   core/move/move --beside <older database> <new, empty database>    a trial: the older one works on, and the new one stays shut
+#
+# Each is a name or a connection string of somebody who may become core_owner. In the image, where a password must stand on no command line, both are left out and come from
+# OLDER_DSN and MIGRATE_DSN. RULES names another file of rules than the one beside this. What must be done before and after: README.md.
+#
+# Who may sign in stood in the settings of the older program, not in its database, so the move is told, in the words of that program: OLDER_PEOPLE its list of addresses and
+# OLDER_DOMAINS their domains, with commas; OLDER_OPEN whether it is open to others: 0, invited or 1. From how somebody comes in follows which Account is theirs.
+# OLDER_STEP_UP, if it named any: the ids of those who could act as Keepers though they came in as others do. Another of these stood in its Group and never could: that stops it.
+#
+#   1  what does not fit is counted, and every class must have a rule            count
+#   2  the tables are filled, one after the other, and both sides added up       take, same-sums
+#   3  what the new form says with a link or a Fact is written                   put
+#   4  what the rules said of Packages and Kinds is done                          by-the-rules
+#   5  the Groups of now are made, out of the Rights of before                      who-sees
+#   6  what was asked for with each job gets a Node of its own                         what-was-asked
+#   7  what the database makes from the truth is made, and nobody may see more than before                          same-sums, same-sight
+#
+# The first check that fails stops it. Then it is begun again from the start with the same words, at any point: it empties the new database first, if it was the one that filled
+# it. What it prints: both-sides.
+set -euo pipefail
+RULES=$(cd "$(dirname "${RULES:-$0}")" && pwd)/$(basename "${RULES:-rules}"); export RULES
+cd "$(dirname "$0")"
+
+beside=; [ "${1:-}" != --beside ] || { beside=yes; shift; }
+HELD=$(mktemp -d); export HELD
+trap 'rm -rf "$HELD"' EXIT
+. ./both-sides
+[ $# != 0 ] || { settings older OLDER_DSN newer MIGRATE_DSN; set -- service=older service=newer; }
+older=${1:?the older database, then the new one}; newer=${2:?the new, empty database}
+all_of() { echo "SELECT format('ALTER TABLE %s $1 TRIGGER USER', oid::regclass) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p') \\gexec"; }
+
+# ---- Before anything is written
+if [ -z "$beside" ]; then
+    [ -n "${OLDER_PEOPLE:-}" ] && [ -n "${OLDER_DOMAINS:-}" ] || stop who_may_sign_in_is_not_said
+    case ${OLDER_OPEN:-} in 0|invited|1) ;; *) stop whether_it_is_open_is_not_said;; esac
+fi
+if [ "$(as_who_comes -c "SELECT to_regclass('node') IS NULL")" = t ]; then       # on a server that never held a Brain nobody is core_owner yet
+    PGOPTIONS= ../sql/create/create --to create "$newer" >/dev/null 2>>"$said" || stop new_base_is_not_made
+fi
+state=$(into -c "SELECT CASE WHEN to_regprocedure('core_form()') IS NULL THEN 'other' WHEN to_regclass('move.fk') IS NOT NULL THEN 'begun'
+    WHEN (SELECT count(*) FROM node) = 3 THEN 'new' ELSE 'other' END") || stop new_base_does_not_answer
+[ "$state" != other ] || stop new_base_is_not_new_and_empty
+know_the_older
+echo "SELECT format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC, core_app, core_reader', current_database()) \\gexec" | into -f - >/dev/null || stop new_door
+[ "$(door into)" = 0 ] || stop new_door_open
+[ -n "$beside" ] || [ "$(door from)" = 0 ] || stop older_door_open
+
+# One session holds the moment every question is asked at, until this ends
+{ printf '%s\n' "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;" "\\o $held/snapshot" "SELECT pg_export_snapshot();" "\\o"
+  while [ -d "$held" ] && kill -0 $$ 2>/dev/null; do sleep 1; done; } 2>/dev/null | PGOPTIONS="$ALIKE" $PSQL -d "$older" >/dev/null 2>>"$said" &
+for _ in $(seq 1 30); do [ -s "$held/snapshot" ] && break; sleep 1; done
+[ -s "$held/snapshot" ] || stop snapshot
+SNAPSHOT=$(cat "$held/snapshot"); export SNAPSHOT
+line "moment:$(from -c "SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")" 0 0
+
+# ---- 1. What does not fit
+./count "$older" || exit 1
+
+# ---- 2. The tables. No trigger on the way, and no foreign key: they come back at the end, each looking at every row once. The keys are written down in the transaction that
+#         takes them away, so a move that begins again still knows them
+{ [ "$state" = begun ] || echo "CREATE SCHEMA move;
+CREATE TABLE move.fk AS SELECT c.conrelid::regclass::text AS tbl, c.conname::text AS name, pg_get_constraintdef(c.oid) AS def,
+    (SELECT string_agg(a.attname, '+' ORDER BY k.o) FROM unnest(c.conkey) WITH ORDINALITY k(n, o) JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n) AS cols,
+    (SELECT format('SELECT count(*) FROM %s x WHERE %s AND NOT EXISTS (SELECT 1 FROM %s y WHERE %s)', c.conrelid::regclass, string_agg(format('x.%I IS NOT NULL', a.attname), ' AND '),
+                   c.confrelid::regclass, string_agg(format('y.%I = x.%I', b.attname, a.attname), ' AND '))
+       FROM unnest(c.conkey, c.confkey) k(n, m) JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = k.m) AS lost
+  FROM pg_constraint c WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace AND c.conparentid = 0;"
+  echo "SELECT format('DROP TABLE %s CASCADE', oid::regclass) FROM pg_class WHERE relnamespace = 'move'::regnamespace AND relkind = 'r' AND relname <> 'fk' \\gexec
+SELECT format('DROP FUNCTION %s', oid::regprocedure) FROM pg_proc WHERE pronamespace = 'move'::regnamespace \\gexec
+CREATE TABLE move.decided (sort text, name text, rule text);
+CREATE TABLE move.links (src uuid, dst uuid, kind smallint, until timestamptz, by uuid, at timestamptz, seq bigint);
+CREATE TABLE move.groups (id uuid, account uuid, older_account uuid, keepers uuid); CREATE TABLE move.settings (whom uuid, key text, value jsonb);
+CREATE TABLE move.ends_of_rights (src uuid, dst uuid, until timestamptz); CREATE TABLE move.replaced (at_group uuid, package uuid, nowhere boolean);
+CREATE TABLE move.made_for (node uuid, key text); CREATE TABLE move.came_in (account uuid, address text, open boolean, keeps boolean); CREATE TABLE move.invited (address text); CREATE TABLE move.proved (account uuid, address text, service text, at timestamptz);
+CREATE TABLE move.addressed (node uuid, person text); CREATE TABLE move.typed (id bigint, source text); CREATE TABLE move.closed (node uuid, package uuid); CREATE TABLE move.in_force (what text, at_group uuid, name text, says text);
+CREATE TABLE move.kinds_before (kind text, n bigint);
+SELECT format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', tbl, name) FROM move.fk \\gexec"
+  all_of DISABLE
+  echo "TRUNCATE node, link, fact, inside, done, mark, change, cursor, run, session, usage, pass;"; } | into -1 -f - >/dev/null || stop prepared
+into -c "COPY move.decided FROM STDIN (DELIMITER '|')" <"$held/decided" || stop decided
+
+while IFS='|' read -r table columns name; do
+    table=$(echo $table); name=$(echo ${name:-$table})
+    ask=$(question "$name") || stop "$table"
+    asked -c "COPY ($ask
+) TO STDOUT" </dev/null | into -c "COPY $table ($columns) FROM STDIN" || stop "$table"
+done < <(tables)
+into -c "ANALYZE" >/dev/null || stop statistics
+./same-sums rows "$older" "$newer" || exit 1
+
+# ---- 3. No row leads nowhere; what the new form says with a link or a Fact; then the keys themselves, and what is in force must be what was
+into -F '|' -c "SELECT tbl || '.' || cols, lost FROM move.fk ORDER BY 1" >"$held/keys" || stop keys
+while IFS='|' read -r name lost; do none "key:$name" "$(into -c "SET enable_nestloop = off" -c "$lost" </dev/null)"; done <"$held/keys"
+IFS='|' read -r a b c d e < <(asked -F '|' -c "$(question numbers)") || stop numbers
+into -F '|' -v core_seq="$a" -v fact_id="$b" -v link_rec="$c" -v change_number="$d" -v run_seq="$e" -f - <put >"$held/put" || stop put
+while IFS='|' read -r name n; do line "$name" 0 "$n"; done <"$held/put"
+none nodes_of_every_brain_missing "$(sed -n 's/^nodes_of_every_brain_missing|//p' "$held/put")"
+echo "SELECT format('ALTER TABLE %s ADD CONSTRAINT %I %s', tbl, name, def) FROM move.fk \\gexec" | into -1 -f - >/dev/null || stop foreign_keys
+none foreign_keys_missing "$(into -c "SELECT count(*) FROM move.fk f WHERE NOT EXISTS (SELECT 1 FROM pg_constraint c
+    WHERE c.conrelid = f.tbl::regclass AND c.conname = f.name AND c.convalidated AND pg_get_constraintdef(c.oid) = f.def)")"
+none in_force_otherwise "$(into -c "WITH reads AS (
+    SELECT 'kind', at_group, name, CASE WHEN read_only THEN 'closed' ELSE md5(form::text) END FROM core_kinds_declared() WHERE name IS NOT NULL
+    UNION ALL SELECT 'declaration', package, key, md5(value::text) FROM core_declared()
+    UNION ALL SELECT 'package', at_group, body->>'name', id::text FROM core_installed())
+  SELECT (SELECT count(*) FROM (SELECT * FROM reads EXCEPT ALL SELECT * FROM move.in_force) x) + (SELECT count(*) FROM (SELECT * FROM move.in_force EXCEPT ALL SELECT * FROM reads) x)")"
+
+# ---- 4. What the rules said
+into -F '|' -v people="${OLDER_PEOPLE:-}" -v domains="${OLDER_DOMAINS:-}" -v open="${OLDER_OPEN:-0}" -f - <by-the-rules >"$held/by_the_rules" || stop by_the_rules
+while IFS='|' read -r name n; do line "$name" 0 "$n"; done <"$held/by_the_rules"
+for name in links_same_as_left nodes_that_stay_inside_otherwise addresses_proved_otherwise typed_and_still_the_brains_word; do none "$name" "$(sed -n "s/^$name|//p" "$held/by_the_rules")"; done
+
+# ---- 5. The Groups of now
+into -F '|' -f - <who-sees >"$held/who_sees" || stop who_sees
+while IFS='|' read -r name n; do line "$name" 0 "$n"; done <"$held/who_sees"
+for name in guests_with_a_right_in_all programs_with_a_right; do none "$name" "$(sed -n "s/^$name|//p" "$held/who_sees")"; done
+into -F '|' -v step_up="${OLDER_STEP_UP:-}" -f - <who-comes-in >"$held/comes" || stop who_comes_in
+guests=$(sed -n 's/^keepers_who_could_not_act_as_one|\([0-9]*\)|$/\1/p' "$held/comes")
+[ "$guests" = 0 ] || cat >&2 <<WORDS
+$guests in the Group of those who keep the older Brain came in as a guest and was never let to act as a Keeper there. Here they could. Nothing was changed in the older Brain.
+Do one of the two, and run the move again: take them out of that Group in the older Brain; or, if they are to keep the Brain, name their id in OLDER_STEP_UP.
+WORDS
+none keepers_who_could_not_act_as_one "$guests"
+while IFS='|' read -r name before n; do line "$name" "$before" "$n"; done < <(grep -v could_not "$held/comes")
+# where nobody who kept it ever proved an address, as in one made up for a trial, the line above says 0 and 0
+[ -n "$beside" ] || ! grep -q '^keepers_who_come_in_as_before|[1-9][0-9]*|0$' "$held/comes" || stop no_keeper_would_come_in
+
+# ---- 6. What was asked for with each job
+into -F '|' -f - <what-was-asked >"$held/asked" || stop what_was_asked
+while IFS='|' read -r name n; do line "$name" 0 "$n"; done <"$held/asked"
+
+# ---- 7. What the database makes from the truth, and what must be so. It is made only while nobody else is connected, and the session before may take a moment to go
+sleep 2
+into -F ' ' -c "SELECT * FROM core_make_again()" >"$held/made" || stop made
+while read -r name n _; do [ "$name" != ended ] || none ended_as_the_facts_say "$n"; line "made:$name" 0 "$n"; done <"$held/made"     # node.ended came along: the Facts must say the same
+into -F ' ' -c "SELECT * FROM core_check_made()" >"$held/differ" || stop differences
+untold=$(awk -F'|' '$1 == "link_no_fact_tells" { n += $2 } END { print n + 0 }' "$held/misfits")       # a link that no Fact tells was counted, and has its rule
+while read -r name n; do
+    if [ "$name" = links ]; then [ "$n" -le "$untold" ] || stop check:links "$n"; line check:links "$untold" "$n"; else none "check:$name" "$n"; fi
+done <"$held/differ"
+# an address on a Node that an erase of its person would not reach, or that stands where somebody sees it
+none addresses_an_erase_would_leave "$(into -c "SELECT count(*) FROM move.addressed a LEFT JOIN node p ON p.id::text = a.person AND core_kind_of_person(p.kind)
+    WHERE p.id IS NULL OR a.node <> ALL (core_what_goes(p.id, ARRAY[a.node])) OR EXISTS (SELECT 1 FROM core_places(ARRAY[a.node]))")"
+./same-sums kinds "$older" "$newer" || exit 1
+all_of ENABLE | into -1 -f - >/dev/null || stop triggers
+n=$(into -c "SELECT core_end_changes(1000)") || stop days_of_changes
+line days_of_changes_that_are_over 0 "$n"
+none changes_of_no_day "$(into -c "SELECT count(*) FROM change_default")"
+./same-sight "$older" "$newer" || exit 1
+
+# ---- The door. The lists of the move go in the same moment: from then on this database is a Brain like any other, and no move empties it
+[ -n "$beside" ] || [ "$(door from)" = 0 ] || stop older_door_opened
+[ "$(door into)" = 0 ] || stop new_door_opened
+{ echo "SET client_min_messages = warning; DROP SCHEMA move CASCADE;"
+  [ -n "$beside" ] || echo "SELECT format('GRANT CONNECT ON DATABASE %I TO core_app, core_reader', current_database()) \\gexec"; } | into -1 -f - >/dev/null || stop new_door_back
+part=$began; line whole 0 0
+if [ -n "$beside" ]; then echo "beside: what was written after its moment is not in it, so it is never to be worked with"
+else sed -n 's/^ids_from:\(.*\)|.*/BRAIN_IDS_FROM=\1/p' "$held/put"; fi

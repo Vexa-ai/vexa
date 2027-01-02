@@ -89,6 +89,17 @@ def test_handing_state_back_never_follows_a_link(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(os, "chown", lambda p, u, g, **kw: calls.append((str(p), kw)))
-    imp._hand_back(state)
+    assert imp._hand_back(state) == 0
     assert calls, "the state tree is handed back"
     assert all(kw.get("follow_symlinks") is False for _, kw in calls)
+
+
+def test_what_could_not_be_handed_back_is_counted(tmp_path, monkeypatch):
+    """Else the command says that all went well, and the broker cannot write its store at the next start."""
+    (tmp_path / "metadata.sqlite").write_text("")
+
+    def no(*_, **__):
+        raise PermissionError
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "chown", no)
+    assert imp._hand_back(tmp_path) == 2

@@ -171,12 +171,25 @@ def test_the_ranges_of_one_play_check_the_bind_once(files):
     assert [r.url.path for r in seen].count("/rooms/r1") == 1
 
 
-def test_past_max_bytes_while_streaming_the_stream_ends(files):
-    post, seen, up_type, bd, send = files
-    send.door.connections.by["example-feed"] = files_conn(max_bytes=100000)
-    cx.PINS["example-feed"]["calls"].update({c: cx.digest(d) for c, d in send.door.connections.by["example-feed"]["calls"].items()})   # the fixture's own pin
-    r = post(rng="bytes=0-")                                    # 206 with no Content-Length check up front in the fake: counted while passing
-    assert len(r.content) <= 100000
+@pytest.mark.parametrize("breaks, max_bytes, reason", [(True, 1 << 20, "provider_unavailable"), (False, 100000, "answer_too_large"), (False, 1 << 20, None)])
+def test_a_file_without_a_length_that_is_not_whole_does_not_end_like_one(files, monkeypatch, breaks, max_bytes, reason):
+    """the service said no length, so only an error while it runs tells half a file from a whole one"""
+    def sends():
+        yield AUDIO[:65536]
+        if breaks:
+            raise httpx.RemoteProtocolError("peer closed connection without sending complete message body")
+        yield AUDIO[65536:]
+    monkeypatch.setattr(declared_call, "TRANSPORT", httpx.MockTransport(lambda request: httpx.Response(200, content=sends(), headers={"Content-Type": "audio/webm"})))
+    conn = files_conn(max_bytes=max_bytes)
+    cx.PINS["example-feed"]["calls"].update({c: cx.digest(d) for c, d in conn["calls"].items()})   # the fixture's own pin
+    status, headers, body = declared_call.open_bytes(conn, "file.raw", {"room": "r1", "file_id": 7, "rec": 70}, KEY, None)
+    assert status == 200 and "Content-Length" not in headers
+    if reason is None:
+        assert b"".join(body) == AUDIO
+        return
+    with pytest.raises((declared_call.Refused, declared_call.Failed)) as no:
+        list(body)
+    assert no.value.reason == reason
 
 
 def test_found_takes_from_the_item_that_matched():

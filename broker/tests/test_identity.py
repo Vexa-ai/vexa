@@ -111,7 +111,7 @@ def test_callback_bound_to_session_and_single_use(signed, connection, store):
     q = parse_qs(urlsplit(r.json()["authorize_url"]).query)
     assert q["redirect_uri"] == ["https://app.example.test/api/auth/callback/google"]
     assert q["state"][0].startswith("vxc_")
-    path = "/api/auth/callback/google?" + urlencode({"state": q["state"][0], "code": "fixture-code"})
+    path = "/api/auth/callback?" + urlencode({"state": q["state"][0], "code": "fixture-code"})
     assert signed("human", "GET", path, session="another-session").status_code == 403
     with patch.object(providers, "tokens", return_value={"access_token": "DO-NOT-EXPOSE", "expires_at": 0, "scope": ""}):
         r = signed("human", "GET", path)

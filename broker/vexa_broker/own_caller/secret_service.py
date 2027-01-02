@@ -68,7 +68,7 @@ def public_addresses(host):
 #: which ends inside the gateway's 30 s forward — so the broker, the hop that waited, says the
 #: service was slow (`LATE`) instead of an outer hop answering a bare "upstream timeout".
 SERVICE_DEADLINE_S=12.0
-CONNECT_TIMEOUT_S=5.0
+CONNECT_TIMEOUT_S=5.0                   # to open the connection: less than half of it all, so that a repeat still fits
 #: The pause before the one repeat, and the least time a repeat needs to be worth starting.
 _RETRY_PAUSE_S=0.5
 _MIN_ATTEMPT_S=2.0

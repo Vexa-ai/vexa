@@ -1,0 +1,7 @@
+{
+ "title": "an answer of one's own service that says no and not why",
+ "schema": "broker.schema.json#/$defs/own_answer",
+ "verdict": "refuse",
+ "value": {"status": "failed"},
+ "why": "required"
+}

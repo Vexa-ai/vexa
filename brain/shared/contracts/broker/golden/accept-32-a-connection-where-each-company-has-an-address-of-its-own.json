@@ -1,0 +1,58 @@
+{
+ "title": "a connection where each company has an address of its own",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "accept",
+ "value": {
+  "kind": "Connection",
+  "name": "their-crm",
+  "title": "Salesforce",
+  "host": "{org}",
+  "auth": "person",
+  "credential": {
+   "provider": "their_crm",
+   "oauth2": {
+    "client": "salesforce",
+    "authorize": "https://login.salesforce.com/services/oauth2/authorize",
+    "token": "https://login.salesforce.com/services/oauth2/token",
+    "scopes": [
+     "api",
+     "refresh_token"
+    ],
+    "params": {
+     "prompt": "consent"
+    },
+    "account": {
+     "call": "config.read",
+     "at": "user_email"
+    }
+   }
+  },
+  "grant_days": 365,
+  "calls": {
+   "config.read": {
+    "method": "GET",
+    "path": "/services/apexrest/heron/vexa/v1/config",
+    "args": [],
+    "money": false,
+    "keep": [
+     "accepts",
+     "user_email"
+    ]
+   },
+   "recap.put": {
+    "method": "PUT",
+    "path": "/services/apexrest/heron/vexa/v1/recaps/{id}",
+    "args": [
+     "id",
+     "updated_at",
+     "text"
+    ],
+    "money": false,
+    "keep": [
+     "result",
+     "salesforce_url"
+    ]
+   }
+  }
+ }
+}

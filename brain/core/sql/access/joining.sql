@@ -1,258 +1,151 @@
--- Joining a group, and what a new account starts with.
--- A member link needs change on both ends. When two people hold the two ends there are two ways, and neither gives the group a right
--- over the person:
---   consent   the person writes a fact on their own node, source `consent`: {consent: member, group, until}, at most 7 days ahead; a
---             holder of change on the group then adds the member link, once
---   passes    both sign the same content; the API checks the signatures and calls core_join, which adds the link as both
+-- How a person comes into a Group: both say yes. One side's yes waits for some days; the other's is that it joins. Then the Right is written. Whose yes counts, and what comes of the two,
+-- rules.sql says: here they are said, shown and used up.
+--
+-- A yes is a Fact of the source `consent` on the person's Node: {"consent": "member", "group", "right": see | change | keep, "until", "by_address"?, "moved"?}. By themselves it is
+-- theirs, by anybody else the Group's. moved: it was said to an address, and came here when that was proved (addresses.sql).
+-- Used once, `consent.used` says so (nodes/facts.sql); and `consent.refused`, that the person said no to the Group's.
 SET ROLE core_owner;
 
--- The walls admit a member link only with change on both ends, so a consent join goes through here: exactly one member link, inserted as the
--- owner. link_rights still decides, with the caller the API set.
-CREATE FUNCTION core_member_add(person uuid, grp uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  PERFORM public.core_caller();
-  INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
-END$$;
+-- ---- A yes that waits
 
-CREATE TABLE core_pass (xid xid8 NOT NULL, person uuid NOT NULL);   -- core_join's signed pass, for one transaction: the person who signed, and the group
--- Inside one transaction the end's holder a gives b change on a's end, b adds the member link under the ordinary rules, and b gives the
--- grant up. Nobody else ever sees that grant; the record keeps all three acts. The database trusts the API for the signatures.
-CREATE FUNCTION core_join(person uuid, grp uuid, a uuid, b uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); x uuid; y uuid; ok_ab boolean; ok_ba boolean;
+-- * A yes. From a Keeper of the Group: this one may come in, with this Right. From oneself: I want to. who: the id of an Account, or an address. Until when it holds.
+-- gives: see, change or keep.
+CREATE FUNCTION core_invite("group" uuid, who text, until timestamptz DEFAULT NULL, gives text DEFAULT 'see') RETURNS timestamptz
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  me constant uuid := public.core_by_hand(); here constant uuid := "group"; one uuid; hash text;
+  asked constant int := public.core_right_of(gives);
+  latest constant timestamptz := now() + make_interval(days => public.core_number('invitation_days')::int); last constant timestamptz := coalesce(until, latest);
 BEGIN
-  IF me IS DISTINCT FROM a AND me IS DISTINCT FROM b THEN RAISE EXCEPTION 'the caller is neither signer' USING ERRCODE = '42501'; END IF;
-  PERFORM set_config('core.caller', a::text, true); ok_ab := public.core_may_change(person); ok_ba := public.core_may_change(grp);
-  PERFORM set_config('core.caller', b::text, true); ok_ab := ok_ab AND public.core_may_change(grp); ok_ba := ok_ba AND public.core_may_change(person);
-  IF ok_ab THEN x := a; y := b;
-  ELSIF ok_ba THEN x := b; y := a;
-  ELSE PERFORM set_config('core.caller', me::text, true);
-       RAISE EXCEPTION 'the two presses do not hold change on both ends' USING ERRCODE = '42501';
-  END IF;
-  IF x = person THEN INSERT INTO public.core_pass VALUES (pg_current_xact_id(), person); END IF;
-  INSERT INTO public.core_pass VALUES (pg_current_xact_id(), grp);   -- both have signed: an open person's session may add these links (core_rules)
-  IF x = y THEN
-    PERFORM set_config('core.caller', x::text, true);
-    INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
-  ELSIF EXISTS (SELECT 1 FROM public.link WHERE src = y AND dst = person AND kind = 3) THEN
-    PERFORM set_config('core.caller', y::text, true);
-    INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
+  IF asked IS NULL THEN RAISE EXCEPTION 'the Right is see, change or keep' USING ERRCODE = '22023'; END IF;
+  IF last <= now() OR last > latest + interval '1 minute' THEN                        -- a minute more, for two clocks that differ
+    RAISE EXCEPTION 'one side''s yes waits until % at the latest', latest USING ERRCODE = '22023'; END IF;
+  IF pg_input_is_valid(who, 'uuid') THEN one := who::uuid;
+  ELSIF public.core_address(who) IS NULL THEN RAISE EXCEPTION 'whom: the id of an Account, or an email address' USING ERRCODE = '22023'; END IF;
+
+  IF one = me THEN
+    PERFORM public.core_refuse(public.core_may_say_yes(asked));
+    IF NOT public.core_has(me, 'join', here) THEN PERFORM public.core_must_see(here); END IF;
   ELSE
-    PERFORM set_config('core.caller', x::text, true);
-    INSERT INTO public.link (src, dst, kind) VALUES (y, person, 3);
-    PERFORM set_config('core.caller', y::text, true);
-    INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
-    PERFORM set_config('core.caller', x::text, true);
-    DELETE FROM public.link WHERE src = y AND dst = person AND kind = 3;
+    PERFORM public.core_must('give', here), public.core_refuse(public.core_gives(me, here, asked), here);
+    IF one IS NULL THEN
+      IF NOT public.core_switched_on('share_outside') THEN      -- whoever comes by an address comes into the Brain
+        RAISE EXCEPTION 'a Keeper of the Brain does not let anything go to an email address' USING ERRCODE = '23514'; END IF;
+      one := public.core_waiting_account(who); hash := public.core_address_key(who);
+    ELSIF NOT public.core_is_person(one) OR public.core_is_waiting(one) THEN
+      RAISE EXCEPTION 'no such person' USING ERRCODE = '23514'; END IF;
+    PERFORM public.core_refuse(public.core_may_invite(one, here, hash), here);
   END IF;
-  DELETE FROM public.core_pass WHERE xid = pg_current_xact_id();
-  PERFORM set_config('core.caller', me::text, true);
+  IF NOT EXISTS (SELECT 1 FROM public.node g WHERE g.id = here AND g.kind = 'Group' AND g.ended IS NULL) THEN RAISE EXCEPTION 'nobody joins this one' USING ERRCODE = '22023'; END IF;
+  -- Somebody who has it already is not asked. By an address it is written all the same, and waits until its day: else whoever typed it would hear that the address is known here
+  IF hash IS NULL AND public.core_has_right(one, here, asked) THEN RETURN last; END IF;
+  INSERT INTO public.fact (node, body, source)
+    VALUES (one, jsonb_strip_nulls(jsonb_build_object('consent', 'member', 'group', here, 'right', gives, 'until', last, 'by_address', hash)), 'consent');
+  PERFORM public.core_wait_on(one);
+  RETURN last;
 END$$;
 
--- ---- A new account's nodes and rights
--- The rights core_account_rights gave: the link it wrote, by its number (link.seq). A link somebody gave by hand is not in it, not even one
--- given again after this one ended, as that has a number of its own. No login reads it.
-CREATE TABLE core_declared_right (
-  node   uuid NOT NULL,                   -- no key to node: the erase takes a deleted record's rows out itself (records/erase.sql)
-  holder uuid NOT NULL,
-  kind   smallint NOT NULL,
-  link   bigint NOT NULL,
-  PRIMARY KEY (node, holder, kind));
-ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
-
--- The nodes a declaration made for a person at their sign-in or a later pass: one row each, written by the write that makes the node, whatever
--- becomes of its filing and rights. No login reads or writes it; core_account_mark adds a row, and nothing changes one.
-CREATE TABLE core_declared_node (
-  node uuid PRIMARY KEY);                 -- no key to node: the erase takes the row out
-ALTER TABLE core_declared_node ENABLE ROW LEVEL SECURITY;
-
--- Marks the caller's own node at key k as made by the declaration account.new:<k>. Sign-in calls it in the write that makes the node, right
--- after the node and its rights. It is refused unless that declaration is in force, the caller made the node, and in this same transaction: a
--- node that was there before is never marked.
-CREATE FUNCTION core_account_mark(k text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); n uuid;
+-- * Who asks to be let into a Group the caller keeps, and until when. What was said to an address asks nobody in, also where it came to whoever had typed it. What waits for the caller
+-- themselves: core_waits_for_me.
+CREATE FUNCTION core_who_asks_in("group" uuid) RETURNS TABLE (account uuid, until timestamptz) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+#variable_conflict use_column
 BEGIN
-  IF public.core_caller_ended() OR public.core_bounded_until() IS NOT NULL THEN
-    RAISE EXCEPTION 'only the Person itself marks its account node' USING ERRCODE = '42501';
-  END IF;
-  IF k IS NULL OR NOT EXISTS (SELECT 1 FROM public.core_declarations() x WHERE x.key = 'account.new:' || k) THEN
-    RAISE EXCEPTION 'no declaration in force makes a node at this key' USING ERRCODE = '42501';
-  END IF;
-  n := public.core_space_key_id(public.core_key_id_of(me, 'account-group:' || me::text), k);
-  IF NOT public.core_made_here(n) OR NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = me) THEN
-    RAISE EXCEPTION 'the node at this key was not made by this write' USING ERRCODE = '42501';
-  END IF;
-  INSERT INTO public.core_declared_node VALUES (n) ON CONFLICT DO NOTHING;
+  PERFORM public.core_by_hand(), public.core_must_keep($1, looks => true);
+  RETURN QUERY SELECT f.node, y.until FROM public.fact f JOIN public.node n ON n.id = f.node AND n.ended IS NULL JOIN LATERAL public.core_yeses(f.node, $1) y ON y.id = f.id
+                WHERE f.source = 'consent' AND f.body->>'group' = $1::text AND f.by = f.node AND NOT f.body ? 'by_address' ORDER BY f.id;
 END$$;
 
--- x is a member of the operator's group, or once was, at any depth, as the change record tells it: what an operator made stays an operator's
--- when the member leaves.
-CREATE FUNCTION core_operator_was(x uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+-- * Which addresses the caller themselves has asked into Groups they keep, one line for each Group and address, until its day or until they came in by it:
+-- of somebody who was in already it says nothing else than of a stranger. The newest first, before the number `below`. gives: 2 see, 3 change, 4 keep. A program is told none of it.
+-- Decides nothing: it lists what the caller themselves asked, and core_has answers.
+CREATE FUNCTION core_sent(below bigint, most int) RETURNS TABLE (address text, at_node uuid, gives smallint, until timestamptz, "by" uuid, at timestamptz, seq bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT p.said->>'address', (f.body->>'group')::uuid, public.core_link_of(public.core_right_of(f.body->>'right')), (f.body->>'until')::timestamptz, f.by, f.at, f.seq
+    FROM public.fact f LEFT JOIN public.pass p ON p.key = f.body->>'by_address' AND p.said ? 'address'
+   WHERE f.by = public.core_for_myself() AND f.source = 'consent' AND f.body->>'consent' = 'member' AND f.body ? 'by_address' AND NOT f.body ? 'moved' AND ($1 IS NULL OR f.seq < $1)
+     AND (f.body->>'until')::timestamptz > now() AND public.core_has(public.core_for_myself(), 'decide', (f.body->>'group')::uuid)
+     AND NOT EXISTS (SELECT 1 FROM public.fact u JOIN public.fact y ON y.node = u.node AND y.id = (u.body->>'consent')::bigint AND y.seq >= f.seq      -- they came, and may have left since
+                      WHERE u.node = p.account AND u.source = 'core' AND u.body->>'op' = 'consent.used' AND y.body->>'group' = f.body->>'group' AND y.body->>'by_address' = f.body->>'by_address')
+     AND NOT EXISTS (SELECT 1 FROM public.fact newer WHERE newer.by = f.by AND newer.source = 'consent' AND newer.body->>'consent' = 'member' AND newer.body->>'group' = f.body->>'group'
+                        AND newer.body->>'by_address' = f.body->>'by_address' AND NOT newer.body ? 'moved' AND newer.seq > f.seq)
+   ORDER BY f.seq DESC LIMIT $2 $$;
+
+-- ---- What waits for me, my yes and my no
+
+-- * Into which Groups others ask the caller, and wait for their word: with which Right, who asks, until when. The newest first.
+-- Of a stranger no more than core_may_ask_one says, with those the caller said no to; the rest is kept, and is there once they are no stranger any more. What was
+-- said no to is not asked again.
+-- Decides nothing: it lists what core_yeses, core_is_known_to and core_may_ask_one answer.
+CREATE FUNCTION core_waits_for_me() RETURNS TABLE (node uuid, kind text, title text, gives text, "by" uuid, name text, picture text, address text, until timestamptz, at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_column
+DECLARE me constant uuid := public.core_by_hand();
 BEGIN
-  IF public.core_operator_member(x) THEN RETURN true; END IF;
-  RETURN EXISTS (WITH RECURSIVE m(node) AS (
-      SELECT public.core_operator_group()
-      UNION
-      SELECT s.node FROM m JOIN public.fact d ON d.node = m.node AND d.source = 'core' AND d.body->>'op' = 'link.add'
-                                AND d.body->>'kind' = '1' AND d.body->>'side' = 'dst'
-        JOIN public.fact s ON s.tx = d.tx AND s.source = 'core' AND s.body->>'op' = 'link.add' AND s.body->>'side' = 'src'
-                          AND s.body->>'lid' = d.body->>'lid')                       -- the two halves of one member link carry one number
-    SELECT 1 FROM m WHERE m.node = x);
+  RETURN QUERY
+    WITH waits AS MATERIALIZED (
+           SELECT DISTINCT ON (y.at_group) y.id, y.at_group, y.by AS giver, f.body->>'right' AS gives, y.until, f.at,
+                  coalesce((SELECT a.no FROM public.core_answers(me, y.by) a WHERE a.about = y.at_group::text ORDER BY a.id DESC LIMIT 1), false) AS refused
+             FROM public.core_yeses(me) y JOIN public.fact f ON f.node = me AND f.id = y.id
+              WHERE y.by_group AND NOT public.core_has_right(me, y.at_group, y."right")      -- they have it already (core_invite)
+              ORDER BY y.at_group, refused, y."right" DESC, y.id DESC),
+         givers AS MATERIALIZED (
+           SELECT g.giver, public.core_is_known_to(me, g.giver) AS known, (SELECT count(*) FROM public.core_answers(me, g.giver) a WHERE a.no) AS refused
+             FROM (SELECT DISTINCT w.giver FROM waits w) g),
+         asked AS (
+           SELECT w.*, row_number() OVER (PARTITION BY w.giver ORDER BY w.id) + g.refused AS place, g.known FROM waits w JOIN givers g ON g.giver = w.giver WHERE NOT w.refused)
+    SELECT n.id, n.kind, left(coalesce(public.core_json(n.body)->>'title', public.core_json(n.body)->>'name'), 200), w.gives, w.giver,
+           nullif(left(f.body->>'name', 200), ''), left(f.body->>'picture', 4000), public.core_address_proved(w.giver), w.until, w.at
+      FROM asked w JOIN public.node n ON n.id = w.at_group AND n.ended IS NULL LEFT JOIN LATERAL (SELECT public.core_json(g.body) AS body FROM public.node g WHERE g.id = w.giver) f ON true
+     WHERE public.core_may_ask_one(w.known, w.place) = 'yes' ORDER BY w.id DESC;
 END$$;
 
--- Whether a declaration made the person's node n: its mark says so. A node with no mark, from before there were marks, is told by the write
--- that made it: sign-in wrote the node and what its entry names in one transaction, as the person, so the change record of that transaction
--- holds a right on it for a group that an operator made, or its filing in a collection that an operator made. A node the person made at the
--- same key has neither.
-CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+-- * The one way in. The caller says yes to being in this Group, when the Group has. Who keeps it brings in everybody else with whom both have said yes. It is given in the name of the Keeper
+-- whose yes it was. Who came in; nobody: nothing waited, or they had it. 42501: nothing waits for the caller, who does not see the Group either, if there is one.
+CREATE FUNCTION core_accept("group" uuid) RETURNS uuid[] LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  me constant uuid := public.core_by_hand(); here constant uuid := "group"; asked boolean; why text; agreed uuid[] := '{}'; came uuid[] := '{}'; one uuid; yes record; by_itself boolean; signed uuid;
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.core_declared_node d WHERE d.node = n) THEN RETURN true; END IF;
-  RETURN EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
-     JOIN public.fact h ON h.tx = m.tx AND h.node = n AND h.by = person AND h.source = 'core' AND h.body->>'op' = 'link.add'
-          AND ((h.body->>'side' = 'dst' AND h.body->>'kind' IN ('2', '3')) OR (h.body->>'side' = 'src' AND h.body->>'kind' = '5'))
-     JOIN public.fact o ON o.tx = m.tx AND o.node <> n AND o.source = 'core' AND o.body->>'op' = 'link.add' AND o.body->>'lid' = h.body->>'lid'
-     JOIN public.core_creator c ON c.node = o.node
-    WHERE m.by = person AND c.holder <> person AND public.core_operator_was(c.holder));
+  SELECT public.core_has(me, 'join', here), public.core_may('join', here) INTO asked, why;           -- in one statement: another window may say the same yes just now
+  IF asked THEN PERFORM public.core_refuse(why); agreed := ARRAY[me]; END IF;
+  IF public.core_may('give', here) = 'yes' THEN agreed := agreed || ARRAY(SELECT DISTINCT a.account FROM public.core_who_asks_in(here) a WHERE a.account <> me ORDER BY 1);
+  ELSIF NOT asked THEN PERFORM public.core_must_see(here); END IF;
+
+  IF agreed <> '{}' THEN PERFORM public.core_lock_first('[{"kind": 3, "ends": true}]', true); END IF;      -- before any row, as whoever leaves does
+  FOREACH one IN ARRAY agreed LOOP
+    PERFORM 1 FROM public.node n WHERE n.id = one AND n.ended IS NULL FOR NO KEY UPDATE;             -- one yes lets in once
+    CONTINUE WHEN NOT FOUND;
+    SELECT c."right", c."by" INTO yes FROM public.core_both_said_yes(one, here) c WHERE public.core_gives(c."by", here, c."right") = 'yes';
+    CONTINUE WHEN NOT FOUND;
+    IF NOT public.core_has_right(one, here, yes."right") THEN came := came || one; END IF;
+    PERFORM public.core_add_fact(one, 'consent.used', jsonb_build_object('consent', y.id)) FROM public.core_yeses(one, here) y ORDER BY y.id;      -- what both said is used up
+    by_itself := public.core_begin_by_itself(); signed := public.core_write_as(yes."by");
+    INSERT INTO public.link AS x (src, dst, kind) VALUES (one, here, public.core_link_of(yes."right")) ON CONFLICT (src, kind, dst) DO UPDATE SET until = NULL WHERE x.until IS NOT NULL;
+    PERFORM public.core_write_as(signed), public.core_end_by_itself(by_itself);
+  END LOOP;
+  RETURN came;
 END$$;
 
--- Whether holder once had a right of kind k on n that was taken away, as the change record tells it: the two halves of an end carry one number.
-CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.fact d JOIN public.fact u ON u.tx = d.tx AND u.node = p_holder AND u.source = 'core'
-                         AND u.body->>'lid' = d.body->>'lid' AND u.body->>'side' = 'src'
-                  WHERE d.node = n AND d.body->>'kind' = k::text AND d.source = 'core' AND d.body->>'op' = 'link.remove' AND d.body->>'side' = 'dst') $$;
-
--- For one person, as that person: each declared right that is missing on a node a declaration made for them is added. A right that was there and
--- was ended is not given again, whoever gave it and whoever ended it, and a node the person made at a declared key is left as it is. One this
--- function gave that the entry no longer declares stays, and is counted in a notice. A right somebody gave by hand stays, declared or not. A
--- right names its group by the operator's key or by id. -> how many rights were added
-CREATE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
-        holder uuid; k smallint; s bigint; declared text[]; whole boolean; changed integer := 0; kept integer := 0;
+-- * The caller says no to it. Whoever asked is a stranger from now on, unless the caller sees them in a Group, and hears nothing of it.
+CREATE FUNCTION core_decline(node uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me constant uuid := public.core_by_hand();
 BEGIN
-  IF op IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
-    RAISE EXCEPTION 'only the operator applies the settings to an account' USING ERRCODE = '42501';
-  END IF;
-  IF jsonb_typeof(entries) IS DISTINCT FROM 'array' OR jsonb_array_length(entries) > 8 THEN
-    RAISE EXCEPTION 'entries are a list of at most 8' USING ERRCODE = '22023';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = person) THEN RETURN 0; END IF;
-  FOR e IN SELECT x FROM jsonb_array_elements(entries) x LOOP
-    CONTINUE WHEN jsonb_typeof(e->'key') IS DISTINCT FROM 'string' OR jsonb_typeof(e->'rights') IS DISTINCT FROM 'array';
-    PERFORM set_config('core.caller', person::text, true);
-    g := public.core_key_id('account-group:' || person::text);
-    n := public.core_space_key_id(g, e->>'key');
-    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.node WHERE id = n) OR NOT public.core_account_made(person, n);
-    declared := '{}'; whole := true;
-    FOR r IN SELECT x FROM jsonb_array_elements(e->'rights') x LOOP
-      k := CASE r->>'kind' WHEN 'see' THEN 2 WHEN 'change' THEN 3 END;
-      IF k IS NULL OR jsonb_typeof(r->'group') IS DISTINCT FROM 'string' THEN whole := false; CONTINUE; END IF;
-      IF r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-        holder := (r->>'group')::uuid;                            -- the Group's id, as a landed declaration names it
-      ELSE
-        PERFORM set_config('core.caller', op::text, true);
-        holder := public.core_key_id(r->>'group');                -- in an older brain: the operator's node at that key
-        PERFORM set_config('core.caller', person::text, true);
-      END IF;
-      declared := declared || (holder || ' ' || k);
-      CONTINUE WHEN EXISTS (SELECT 1 FROM public.link l WHERE l.src = holder AND l.dst = n AND l.kind = k AND (l.until IS NULL OR l.until > now()));
-      CONTINUE WHEN public.core_right_ended(holder, n, k);
-      BEGIN
-        INSERT INTO public.link (src, dst, kind) VALUES (holder, n, k) RETURNING seq INTO s;   -- as the Person: the rules judge it as at sign-in
-        INSERT INTO public.core_declared_right VALUES (n, holder, k, s)
-          ON CONFLICT ON CONSTRAINT core_declared_right_pkey DO UPDATE SET link = excluded.link;
-        changed := changed + 1;
-      EXCEPTION WHEN OTHERS THEN NULL;                             -- refused (the rules, a Group not seeded): left as it is
-      END;
-    END LOOP;
-    CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full is not counted
-    kept := kept + (SELECT count(*) FROM public.core_declared_right d WHERE d.node = n AND d.holder || ' ' || d.kind <> ALL (declared));
-  END LOOP;                                                        -- a right the entry no longer declares is counted and stays
-  IF kept > 0 THEN RAISE NOTICE 'declared rights kept that the declaration no longer names: %', kept; END IF;
-  PERFORM set_config('core.caller', coalesce(was, ''), true);
-  RETURN changed;
+  PERFORM 1 FROM public.node n WHERE n.id = me FOR NO KEY UPDATE;
+  PERFORM public.core_add_fact(me, 'consent.refused', jsonb_build_object('consent', y.id)) FROM public.core_yeses(me, $1) y WHERE y.by_group ORDER BY y.id;
+  IF NOT FOUND THEN PERFORM public.core_refuse(NULL); END IF;
 END$$;
 
--- A new account's node is filed in a collection its declaration names, which the person may not change. It is allowed only for a node a
--- declaration made, or that this same write makes (its filing is then the first that says so), and when the filing gives nobody a right they
--- did not already get from the same declaration.
-CREATE FUNCTION core_account_in_why(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE d jsonb; tb jsonb; see uuid[]; chg uuid[]; ts uuid[]; was text := current_setting('core.caller', true); g uuid; n uuid; me uuid := public.core_caller();
+-- What this Account answered this giver, by its own word: about which Group, and whether it said no. The newest holds.
+CREATE FUNCTION core_answers(account uuid, giver uuid) RETURNS TABLE (id bigint, about text, no boolean) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT a.id, f.body->>'group', a.body->>'op' = 'consent.refused' FROM public.fact f JOIN public.fact a ON a.node = f.node AND a.source = 'core' AND a.body->>'consent' = f.id::text
+   WHERE f.node = $1 AND f.source = 'consent' AND f.by = $2 AND a.body->>'op' IN ('consent.used', 'consent.refused') $$;
+
+-- Did this person once ask them in somewhere, or is the address they proved in some record of a Group of theirs.
+CREATE FUNCTION core_asked_or_noted(person uuid, giver uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE groups constant uuid[] := ARRAY(SELECT g."group" FROM public.core_groups_of(person) g WHERE g."group" <> public.core_all_group());      -- what everybody sees is nobody's own record
 BEGIN
-  IF k IS NULL OR k !~ '^[a-z][a-z0-9_-]{0,63}$' OR target IS NULL THEN RETURN 'not declared'; END IF;
-  SELECT x.value INTO d FROM public.core_declarations() x WHERE x.key = 'account.new:' || k;
-  IF d IS NULL OR jsonb_typeof(d->'in') IS DISTINCT FROM 'array' OR jsonb_array_length(d->'in') > 4
-     OR NOT (d->'in') @> to_jsonb(ARRAY[target::text]) THEN RETURN 'not declared'; END IF;
-  -- the entry's rights groups: its own rights, then each account.right:<key>:<group> another setup declared (connections.new_account)
-  SELECT coalesce(array_agg((r->>'group')::uuid) FILTER (WHERE r->>'kind' IN ('see', 'change')), '{}'),
-         coalesce(array_agg((r->>'group')::uuid) FILTER (WHERE r->>'kind' = 'change'), '{}')
-    INTO see, chg
-    FROM (SELECT r FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d->'rights') = 'array' THEN d->'rights' ELSE '[]' END) r
-           WHERE jsonb_typeof(r) = 'object' AND r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-          UNION ALL
-          SELECT jsonb_build_object('group', split_part(x.key, ':', 3), 'kind', x.value->>'kind') FROM public.core_declarations() x
-           WHERE x.key LIKE 'account.right:' || k || ':%' AND split_part(x.key, ':', 3) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') q;
-  SELECT public.b2_json(t.body) INTO tb FROM public.node t WHERE t.id = target;
-  IF tb IS NULL OR tb->>'kind' IS DISTINCT FROM 'Collection' THEN RETURN 'not a collection'; END IF;
-  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = target) THEN RETURN 'ended'; END IF;
-  IF EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = target) OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = target AND l.kind = 1) THEN
-    RETURN 'not a collection';
-  END IF;
-  ts := ARRAY[target] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = target AND c.kind = 5);
-  IF EXISTS (SELECT 1 FROM public.link l WHERE l.dst = ANY (ts) AND l.kind IN (2, 3) AND (l.until IS NULL OR l.until > now())
-              AND NOT (l.src = ANY (CASE WHEN l.kind = 3 THEN chg ELSE see END))) THEN
-    RETURN 'a holder outside the declared rights';
-  END IF;
-  IF person IS NULL THEN RETURN NULL; END IF;
-  IF me IS DISTINCT FROM person AND NOT public.core_is_operator(me) THEN
-    RAISE EXCEPTION 'only the Person, or the operator for a Person, reads why' USING ERRCODE = '42501';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = person) OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = person) THEN
-    RETURN 'not a person';
-  END IF;
-  g := public.core_key_id_of(person, 'account-group:' || person::text);
-  n := public.core_space_key_id(g, k);
-  IF NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = n) THEN RETURN 'no node'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = person)
-     OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = n)
-     OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 1)
-     OR NOT (public.core_account_made(person, n) OR public.core_made_here(n)) THEN RETURN 'not the account''s node'; END IF;
-  PERFORM set_config('core.caller', person::text, true);
-  IF NOT public.core_may_change(n) THEN PERFORM set_config('core.caller', coalesce(was, ''), true); RETURN 'not the account''s node'; END IF;
-  PERFORM set_config('core.caller', coalesce(was, ''), true);
-  RETURN NULL;
+  RETURN EXISTS (SELECT 1 FROM public.fact f WHERE f.by = person AND f.node = giver AND f.body->>'consent' = 'member' AND f.source = 'consent')
+      OR EXISTS (SELECT 1 FROM public.pass p JOIN public.node n
+                     ON n.holders <> '{}' AND n.holders && groups AND public.core_words_of(n.body) @> ARRAY[public.core_word_of('email', p.said->'address')]
+                    AND n.ended IS NULL AND n.id NOT IN (giver, person) AND public.core_json(n.body)->'email' = p.said->'address'
+                  WHERE p.account = giver AND p.said ? 'address');
 END$$;
-
-CREATE FUNCTION core_account_in(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); was text := current_setting('core.caller', true); why text; n uuid;
-BEGIN
-  IF me IS NULL OR public.core_caller_ended() OR public.core_bounded_until() IS NOT NULL
-     OR NOT (me = person OR public.core_is_operator(me)) THEN
-    RAISE EXCEPTION 'only the Person, or the operator for a Person, files its account node' USING ERRCODE = '42501';
-  END IF;
-  why := public.core_account_in_why(person, k, target);
-  IF why IS NOT NULL THEN RETURN why; END IF;
-  n := public.core_space_key_id(public.core_key_id_of(person, 'account-group:' || person::text), k);
-  IF EXISTS (SELECT 1 FROM public.link l WHERE l.src = n AND l.dst = target AND l.kind = 5 AND (l.until IS NULL OR l.until > now())) THEN
-    RETURN 'there';
-  END IF;
-  BEGIN
-    INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
-    PERFORM set_config('core.caller', person::text, true);         -- the Person's link (link.by), as at sign-in
-    PERFORM set_config('core.sweep', '1', true);                   -- link_rights: the check above stands for "change on the collection"
-    INSERT INTO public.link (src, dst, kind) VALUES (n, target, 5);
-    PERFORM set_config('core.sweep', '', true);
-    PERFORM set_config('core.caller', coalesce(was, ''), true);
-    DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
-  EXCEPTION WHEN OTHERS THEN                                       -- the depth trigger, a check of its kind, ...: nothing written, the mark undone with it
-    RETURN 'refused: ' || left(SQLERRM, 200);
-  END;
-  RETURN 'filed';
-END$$;
-
--- ---- Who may call these
-GRANT EXECUTE ON FUNCTION
-  core_member_add(uuid, uuid), core_join(uuid, uuid, uuid, uuid), core_account_rights(uuid, jsonb), core_account_mark(text),
-  core_account_in_why(uuid, text, uuid), core_account_in(uuid, text, uuid)
- TO core_app;

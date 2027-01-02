@@ -1,101 +1,68 @@
 # api
 
-The process around the database. It lets people, agents and packages in, and does the work that waits.
+The program around the database. It lets people, **Agents** and **Packages** in, and does the work that waits.
 
-## Why it is here
+- **Concern:** everything between the database and whoever asks it.
+- **Without it:** the database holds everything and decides who may see it. But it does not know who is at the door, it speaks no HTTP, and it does nothing by itself.
+- **With the others:** it asks [core/sql](../sql/README.md) for all that is kept and allowed, and the [Broker](../../../broker/README.md) for what is outside. People and programs come to it through [edge](../../edge/README.md);
+  agents and the [installer](../../installer/README.md) ask by the same addresses as anybody. What was promised to each stands in the [contracts](../../shared/contracts/README.md).
+- **Tried alone:** each folder by itself, without a database; its page says what stands in for the others, and what is not tried there. All of it together starts with `shared/deploy/run/start api`, from the folder `brain`, with the
+  settings of [deploy](../../shared/deploy/README.md).
 
-The database holds everything and decides who may see it, but it speaks SQL and does nothing by itself. Something has to say who is
-calling, speak HTTP, and act when the time comes. That is this process.
+Each folder and each file has one concern, and each rule stands once: [how it is written](../../README.md#how-it-is-written).
 
-## How it works
-
-```
-a person   ──> signin ─┐                         ┌──> records ──────┐
-an agent   ──> mcp ────┼──> server ──> request ──┼──> tools ────────┼──> the database decides
-a package  ────────────┘                         └──> connections ──┘──> the broker ──> other services
-nobody     ──> runs: automations and agents, by the same way
-```
-
-The database decides about access: the API says honestly who is calling and asks, and the answer is yes, or no with the reason. One rule
-is still judged here too: a person who came in by open sign-in gives nobody outside a share in what is theirs (`records/budget.py`). The
-database holds the same rule, and every difference between the two answers is counted (`records/write_rules.py`); the copy here goes when
-the count has stayed at none. It connects
-as the role `core_app` alone, which owns nothing. What it keeps between two calls is only a copy or a count of what it can read again,
-so any number of these processes run side by side.
-
-For example, Anna opens a note. `server/` finds the row for `GET /v1/node/{id}` and that it is Anna; `records/` asks the database in a
-transaction opened as her; the database gives the note, or says there is none. She cannot tell a note she may not see from one that
-does not exist.
-
-## The tree
-
-The list goes from the ground up: each folder stands only on those before it. When a folder needs something of one after it, it
-names it in its `above.py`, and `server/wiring.py` hands it in at the start. The code check (`shared/checks/gates/codegate`) holds this.
+## Anna writes a note, and an Automation answers
 
 ```
-api/
-  README.md       this page
-  ports.py        what the API reaches outside itself: the broker, the sign-in provider, the open web, the database's connections
-  fakes.py        stand-ins for those, for the tests
-  request/        who acts, one transaction, one bound on time, a refusal in plain words
-  language/       what an automation, a tool or a mapping may say
-  records/        read and write records, follow changes
-  signin/         a person comes in, stays in, leaves
-  connections/    a person's other services, through the broker
-  runs/           what happens without a person: automations and agents
-  tools/          what is offered for the record in front of you
-  mcp/            an agent comes in
-  server/         the table of routes, and the start that puts it together
-  requirements.txt, osv-scanner.toml   what it is installed with, and the known findings of its check
-  stand-up.sh     a database and this process on a test machine, for the tests that need them
+1  Anna presses «save»           is it Anna? The login in the browser says so                signin, server
+2  the note is written           in Anna's name. The database decides whether Anna may       request, nodes
+3  Boris has this note open      and sees the new text at once                               changes
+4  an Automation begins          «a new note in Deals: ask Boris to read it»                 runs, language
+5  it does its Steps             one after another, by the same road as Anna in 2            steps
+6  a letter goes to Boris        the Broker sends it, for only the Broker has the key        connections
 ```
 
-## Where to look
+An **Agent** comes in by another door, `mcp`, and from there on it goes like Anna. Whoever was shown a **Site** comes by the door `guests`, and is given only what that **Site** says.
 
-| The question | The place |
+## The folders
+
+From the ground up: each leans only on those before it, and `shared/checks` holds this.
+
+- [request](request/README.md): **what every request carries**: who acts, how long it may take, and what is said when it is a no.
+- [keys](keys/README.md): **what we give out and know again**: logins, codes, the keys of programs.
+- [language](language/README.md): **in which a Package says what shall happen**.
+- [changes](changes/README.md): **what is new**, and waiting for it.
+- [nodes](nodes/README.md): **reading and writing Nodes**.
+- [signin](signin/README.md): **who came**, and the programs that act for a person.
+- [connections](connections/README.md): **a person's other services**, by the **Broker**.
+- [guests](guests/README.md): **what somebody sees of a Site that was shared with them**.
+- [erase](erase/README.md): **a person goes**, with all that is theirs.
+- [steps](steps/README.md): **doing one Step**, for a **Tool** and an **Automation** alike.
+- [tools](tools/README.md): **what can be done with what is open**.
+- [mcp](mcp/README.md): **the door for Agents**.
+- [runs](runs/README.md): **what is done without a person**.
+- [server](server/README.md): **the process**, and the one list of addresses.
+
+[requirements.txt](requirements.txt): **what has to be installed** for it, and for the tests of the contracts and the installer.
+
+## How a no reads
+
+A word for programs, a sentence for a person, and what helps to go on: `{"reason": "changed", "error": "Somebody changed it meanwhile. Read it again.", "rev": 4}`.
+
+| Status | When |
 |---|---|
-| which paths are there, and who may call them | `server/routes.py`; the promise to callers is `shared/contracts/api.v1` |
-| who is this caller | `server/caller.py` |
-| what does the database hear | `request/context.py`, `request/transaction.py` |
-| what reaches the broker | `connections/calls.py` |
-| why did this run start, or not | `runs/triggers.py`, `runs/schedules.py`, `runs/outcomes.py` |
-| why is this tool not offered | `tools/offer.py` |
-| how busy is it | `GET /ops/counters`, for an operator; `server/counters.py` |
-
-## How a refusal reads
-
-| Answer | When |
-|---|---|
-| 400 | the request itself is wrong, or names another version than `/v1/` |
-| 401 | nobody signed in, or a token that is missing, forged or over |
-| 403 | seen, and not allowed |
-| 404 | not there, or not to be seen: the two read the same |
-| 409 | the record changed since it was read, or the write does not fit what is there |
+| 400, 413, 422 | what was asked is wrong: its form, its length, or a text in it that could never work |
+| 401 | sign in |
+| 403 | one sees it, and may not do this |
+| 404, 405 | not there, or not to be seen: these two are never told apart; the address is there, but not by this method |
+| 409 | it cannot be as things stand now: somebody changed it, or it does not fit |
+| 410 | it was there, and is no longer kept |
 | 429 | a limit is reached |
-| 503 | the database was busy past the bound of the request: ask again |
+| 500 | a fault of ours. The answer says no more; the log does |
+| 503 | not now: ask again |
 
-An edit says which revision it read, so nobody overwrites what they have not seen. Each answer carries `X-Request-Id`, and the log one
-line with the same id, the call, the status and the time: no body, path, token or caller. A line about an erase names nobody either, for
-the log outlives the person: it has the number of the erase's stop, a fact on the person's own record, or the hash of the delete's start,
-which the queue of deletes has. Only a line on work left undone for somebody who is still here, such as a permission not written at
-sign-in, has that person's id, so that an operator can see to it.
+## What always holds
 
-## Acts signed with a person's own key
-
-Some acts want more than a session: the exact text, signed with the person's own key (`records/signed.py`). The same text is taken once.
-The signature gives no right: the database still asks what the signer may do.
-
-Erasing oneself is one. It takes away what the person alone holds: their records that nobody else may see or change or belongs to, that
-stand in no collection which stays, and whose kind no package declared to keep; what they wrote on other records; their connections and
-the hooks they made. What somebody else may see stays with them, and so does the bare fact that the person acted there. Their own record
-becomes an empty one that says it was erased. The rule itself is `core_erase_self` in `core/sql`.
-
-## Run and check it
-
-From the folder `brain/`:
-
-```
-python3 core/tests/api/run.py              # every promise that needs no database, in seconds
-python3 core/tests/api/run.py runs/        # those of one folder
-python3 -m core.api.server.app             # serve it, with the settings of a deployment
-```
+- The API says honestly who asks, and never decides itself who may see or change what. It comes to the database as the user with the fewest rights.
+- What it remembers between two requests is a copy of what it can read again. So any number of these processes run side by side.
+- Whoever changes a **Node** says which version they read, so nobody writes over what they have not seen.

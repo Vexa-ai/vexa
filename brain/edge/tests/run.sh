@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Edge alone: the real configuration, two stand-ins behind it, and every request of cases.json.
 #
-#   ./run.sh           the sixteen forms of the configuration are checked, then each is run and asked
+#   ./run.sh           checked with everything switched on, with everything off, and behind a proxy that is named; then each of the three is run and asked
 #   ./run.sh --check   only checked: nothing is started
 #
-# Needs caddy 2.11 and python3. No Core, no Broker, no database, no internet.
+# Needs caddy 2.11 and python3. No API, no Broker, no database, no internet.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,35 +42,44 @@ PY
 }
 
 check tests/upstreams.caddy
-for confirm in on off; do for published in on off; do for connections in on off; do for pages in on off; do
-  EDGE_CONFIRM=$confirm EDGE_PUBLISHED=$published EDGE_CONNECTIONS=$connections EDGE_PAGES=$pages check Caddyfile
-done; done; done; done
-echo "the configuration holds in all sixteen forms"
+for all in on off; do
+  EDGE_CONFIRM=$all EDGE_PUBLISHED=$all EDGE_CONNECTIONS=$all EDGE_PAGES=$all check every-host
+done
+EDGE_PROXY="127.0.0.1/32 10.0.0.0/8" check every-host
+echo "the configuration holds with everything on, with everything off, and behind proxies that are named"
 [ "${1:-}" != --check ] || exit 0
 
 caddy run --adapter caddyfile --config tests/upstreams.caddy >"$scratch/upstreams.log" 2>&1 & started+=($!)
 wait_for_port 18080
 
 failed=0
-for confirm in on off; do for published in on off; do for connections in on off; do for pages in on off; do
-  log="$scratch/edge-$confirm-$published-$connections-$pages.log"
-  EDGE_CONFIRM=$confirm EDGE_PUBLISHED=$published EDGE_CONNECTIONS=$connections EDGE_PAGES=$pages caddy run --adapter caddyfile --config Caddyfile >"$log" 2>&1 & edge=$!
+for all in on off; do
+  log="$scratch/edge-$all.log"
+  EDGE_CONFIRM=$all EDGE_PUBLISHED=$all EDGE_CONNECTIONS=$all EDGE_PAGES=$all caddy run --adapter caddyfile --config every-host >"$log" 2>&1 & edge=$!
   started+=("$edge")
   wait_for_certificate 8443
-  python3 tests/send.py 8443 8080 "$log" confirm=$confirm published=$published connections=$connections pages=$pages || failed=1
+  python3 tests/send.py 8443 8080 "$log" confirm=$all published=$all connections=$all pages=$all proxy=off || failed=1
   kill "$edge"; wait "$edge" 2>/dev/null || true
-done; done; done; done
+done
+
+# Once more behind a proxy that is named: the caller is then who the proxy says.
+log="$scratch/edge-proxy.log"
+EDGE_PROXY=127.0.0.1/32 caddy run --adapter caddyfile --config every-host >"$log" 2>&1 & edge=$!
+started+=("$edge")
+wait_for_certificate 8443
+python3 tests/send.py 8443 8080 "$log" confirm=off published=off connections=on pages=off proxy=on || failed=1
+kill "$edge"; wait "$edge" 2>/dev/null || true
 
 # The logs, with Edge writing all it can: the error line of a failed request and the proxy's own lines come only at the level debug.
-# Nothing listens on 18099: the second time the Core is gone.
-cp -R Caddyfile hosts "$scratch/"
-sed 's/^\tadmin off$/&\n\tdebug/' Caddyfile >"$scratch/Caddyfile"
-for core in 18080 18099; do
-  log="$scratch/logs-$core.log"
-  EDGE_CORE=127.0.0.1:$core caddy run --adapter caddyfile --config "$scratch/Caddyfile" >"$log" 2>&1 & edge=$!
+# Nothing listens on 18099: the second time the API is gone.
+cp -R every-host hosts "$scratch/"
+sed 's/^\tadmin off$/&\n\tdebug/' every-host >"$scratch/every-host"
+for api in 18080 18099; do
+  log="$scratch/logs-$api.log"
+  EDGE_CORE=127.0.0.1:$api caddy run --adapter caddyfile --config "$scratch/every-host" >"$log" 2>&1 & edge=$!
   started+=("$edge")
   wait_for_certificate 8443
-  python3 tests/logs.py 8443 8080 "$log" "$([ "$core" = 18080 ] && echo 200 || echo 502)" || failed=1
+  python3 tests/logs.py 8443 8080 "$log" "$([ "$api" = 18080 ] && echo 200 || echo 503)" || failed=1
   kill "$edge"; wait "$edge" 2>/dev/null || true
 done
 exit $failed

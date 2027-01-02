@@ -13,7 +13,7 @@ import pytest
 from vexa_broker.connections import catalog as cx
 from vexa_broker.calls.declared_call import keep
 
-SCHEMA = Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker.v1" / "broker.schema.json"
+SCHEMA = Path(__file__).resolve().parents[2] / "brain" / "shared" / "contracts" / "broker" / "broker.schema.json"
 
 FEED = {
     "kind": "Connection", "name": "example-feed", "host": "api.example.test", "auth": "service",

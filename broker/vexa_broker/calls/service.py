@@ -28,11 +28,6 @@ from ..obs import log_event
 _KEY = re.compile(r"[!-~]{20,1024}")
 
 
-def digest(body: dict) -> str:
-    """the sha256 a pin holds of a node's body: its JSON with sorted keys and no spaces, so the order it is stored in does not matter"""
-    return cx.digest(body)
-
-
 def read_key(directory: str, name: str, start: str = "") -> str:
     """the Connection's own key, from <directory>/<its name>; Refused `no_service_key` when there is none to use, or it does not start
     with `start` (a full key where a limited one is asked for)"""
@@ -84,7 +79,7 @@ def _one_operation(text: str) -> bool:
 
 
 def read_query(call: dict) -> bool:
-    """A POST that only reads (14 Dec 2026: a provider whose list with dates is in its GraphQL alone): the whole body is the
+    """A POST that only reads (a provider whose list with dates is in its GraphQL alone): the whole body is the
     declaration's fixed `query`, one GraphQL query in plain ASCII (it begins `query` or `{`, is one operation, has no word mutation, no comment
     and no block string), and every argument a caller may give is one of its `variables.*`. No body or query template, so nothing else is sent.
     A lexical check that fails closed, not a parser."""
@@ -102,7 +97,7 @@ def _check_call(door, req: dict, call: dict, want: str) -> None:
     if not (get or (call.get("method") == "POST" and read_query(call))) or not isinstance(call.get("path"), str) \
             or cx.has_place(call["path"]) or call.get("stream") or call.get("answer", "json") != "json" or not call.get("keep"):
         raise Refused("service_call")
-    if digest(call) != want:
+    if cx.digest(call) != want:
         door.b.fault("brain", "declaration_not_pinned", connection=req["connection"], call=req["call"])
         raise Refused("service_call_changed")
 
@@ -111,7 +106,7 @@ def _check_vouched(door, nid, want) -> dict:
     body = door.connections.vouched_body(nid)
     if body is None:
         raise Refused("service_caller_unseen")
-    if digest(body) != want:
+    if cx.digest(body) != want:
         raise Refused("service_caller_changed")
     return body
 

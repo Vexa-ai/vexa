@@ -96,30 +96,23 @@ system platform  # shared infra backing the services
   service object-store
   service livekit
 
-system brain  # the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (brain/core/sql) and schema steps (brain/shared/deploy)
+system brain  # the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema and the steps that take a database in use forward (brain/core/sql)
   service brain-api
+  service brain-edge
   service brain-broker
   service brain-pkg
   data-asset brain-records
-  contract guard.v1
-  contract brain-api.v1
-  contract brain-automation.v1
-  contract brain-broker.v1
-  contract brain-kind.v1
-  contract brain-language.v2
-  contract brain-limits.v1
-  contract brain-mapping.v1
-  contract brain-predicate.v1
-  contract brain-record.v1
-  contract brain-sql.v1
-  contract brain-toolstep.v1
-  contract brain-worker.v1
+  contract brain-contract-api
+  contract brain-contract-broker
+  contract brain-contract-database
+  contract brain-contract-fact
+  contract brain-contract-jobs
+  contract brain-contract-language
+  contract brain-contract-package
+  contract brain-contract-page
   contract credential-broker.v1
   contract brain-e2e-runner.v1
   contract brain-held-connections.v1
-  contract brain-recap.v1
-  contract brain-agent-jobs.v1
-  contract brain-inference.v1
 
 edges:
   bot -write-> segments-stream
@@ -193,7 +186,9 @@ edges:
   admin-api -req-> meeting-api  # account delete: POST /internal/users/{id}/erase (internal secret) erases the person's meetings, transcripts and recording files before identity removes the account (capability meeting_data_erase, MEETING_API_URL)
   gateway -req-> flows-api  # the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (POST /events/signal, POST /mail/sign-in, POST /mail/send) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret
   meeting-api -call-> customer-webhook  # signed webhook.v1 delivery of meeting lifecycle, recording, transcription-ready and speaker-erased events to the customer's registered URL
-  brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
+  brain-edge -req-> brain-api  # what may come from outside, on the hosts of the Brain and of its published pages
+  brain-edge -req-> brain-broker  # signed webhooks of outside services (/hooks/), and nothing else
+  brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (the contract broker, credential-broker.v1)
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
   flows-api -req-> gateway  # every call the external flows engine makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/vexa_gateway/service_door/app.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists

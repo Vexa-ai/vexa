@@ -1,76 +1,95 @@
-"""python3 brain/shared/deploy/compose/tests/brain_test.py: `./brain packages` with a stand-in for docker.
+"""Does ./brain keep what people wrote, and their keys?   python3 brain/shared/deploy/compose/tests/brain_test.py
 
-The script is copied into a git clone of its own, with a `docker` on PATH that only writes down what it is asked. It checks which
-packages `packages` hands to the installer when none are named, and what it tells a person to do next.
-"""
+The script stands in a folder of its own. In the place of Docker stands a program that writes down what it is asked, and that makes a key as
+the image would."""
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
+import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(os.path.dirname(HERE), "brain")
+COMPOSE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCKER = """#!/bin/sh
-printf '%s\\n' "$*" >> "$DOCKER_LOG"
-[ "$1 $2" = "compose version" ] && echo 2.29.0
-exit 0
+printf '%s\\n' "$*" >> "$ASKED"
+case "$*" in
+  "compose version --short") echo 2.29.0;;
+  "volume inspect"*) [ -e "$(dirname "$0")/there-is-a-database" ]; exit;;
+  *" keys") cat > /dev/null; mkdir -p secrets/brain-admin; date +%s%N > secrets/brain-admin/machine.key;;
+esac
 """
-bad = 0
 
 
-def check(name, good, got=None):
-    global bad
-    if not good:
-        bad += 1
-    print(("ok   " if good else "FAIL ") + name + ("" if good else " " + repr(got)))
-
-
-def run(env_lines, *args):
-    """(what the script printed, what docker was asked)"""
-    top = tempfile.mkdtemp()
-    try:
-        folder = os.path.join(top, "brain", "shared", "deploy", "compose")
-        os.makedirs(folder)
-        shutil.copy(SCRIPT, folder)
-        with open(os.path.join(folder, ".env"), "w") as f:
-            f.write("".join(line + "\n" for line in env_lines))
-        bin_ = os.path.join(top, "bin")
-        os.makedirs(bin_)
-        with open(os.path.join(bin_, "docker"), "w") as f:
+class Brain(unittest.TestCase):
+    def setUp(self):
+        self.top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.top)
+        self.folder = os.path.join(self.top, "compose")
+        os.makedirs(self.folder)
+        shutil.copy(os.path.join(COMPOSE, "brain"), self.folder)
+        self.release("one")
+        docker = os.path.join(self.top, "docker")
+        with open(docker, "w") as f:
             f.write(DOCKER)
-        os.chmod(os.path.join(bin_, "docker"), 0o755)
-        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        subprocess.run(["git", "init", "-q", top], check=True)
-        subprocess.run(git + ["-C", top, "add", "-A", "brain"], check=True)
-        subprocess.run(git + ["-C", top, "commit", "-qm", "t"], check=True)
-        log = os.path.join(top, "docker.log")
-        env = dict(os.environ, PATH=bin_ + os.pathsep + os.environ["PATH"], DOCKER_LOG=log)
-        done = subprocess.run(["bash", os.path.join(folder, "brain"), "packages", *args], env=env, capture_output=True, text=True)
-        asked = open(log).read() if os.path.exists(log) else ""
-        return done.stdout + done.stderr, asked
-    finally:
-        shutil.rmtree(top)
+        os.chmod(docker, 0o755)
+
+    def release(self, name, edge="edge:%s"):
+        with open(os.path.join(self.folder, "images.env"), "w") as f:
+            f.write("BRAIN_IMAGE=brain:%s\nEDGE_IMAGE=%s\nPOSTGRES_IMAGE=postgres:17\n" % (name, edge.replace("%s", name)))
+
+    def image(self):
+        with open(os.path.join(self.folder, ".env")) as f:
+            return dict(line.split("=", 1) for line in f.read().splitlines())["BRAIN_IMAGE"]
+
+    def run_it(self, *words):
+        """-> (exit, what Docker was asked)"""
+        asked = os.path.join(self.top, "asked")
+        open(asked, "w").close()
+        env = {"PATH": self.top + os.pathsep + os.environ["PATH"], "HOME": self.top, "ASKED": asked}
+        done = subprocess.run(["bash", os.path.join(self.folder, "brain"), *words], env=env, capture_output=True, text=True, timeout=60)
+        with open(asked) as f:
+            return done.returncode, f.read()
+
+    def key(self):
+        with open(os.path.join(self.folder, "secrets", "brain-admin", "machine.key")) as f:
+            return f.read()
+
+    def test_a_second_install_leaves_the_keys_as_they_were(self):
+        self.assertEqual(self.run_it("install", "keeper@example.test")[0], 0)
+        before = self.key()
+        code, asked = self.run_it("install")
+        self.assertEqual(code, 0)
+        self.assertNotIn(" keys", asked)
+        self.assertEqual(self.key(), before)
+
+    def test_no_new_keys_beside_a_database_that_has_its_own(self):
+        open(os.path.join(self.top, "there-is-a-database"), "w").close()
+        code, asked = self.run_it("install", "keeper@example.test")
+        self.assertNotEqual(code, 0)
+        self.assertNotIn(" keys", asked)
+
+    def test_the_way_back_takes_the_images_before_and_leaves_the_database(self):
+        self.run_it("install", "keeper@example.test")
+        self.release("two", edge="")
+        self.assertNotEqual(self.run_it("install")[0], 0)      # images.env names no Edge: refused, and nothing of it is kept
+        self.release("two")
+        self.run_it("install")
+        self.run_it("install")                                 # tried twice: the one before is still the first
+        self.assertEqual(self.image(), "brain:two")
+        code, asked = self.run_it("back")
+        self.assertEqual((code, self.image()), (0, "brain:one"))
+        self.assertIn("--no-deps api edge", asked)
+        self.assertNotIn("run --rm database", asked)
+
+    def test_only_the_whole_words_take_away_what_people_wrote(self):
+        self.run_it("install", "keeper@example.test")
+        for words in (["stop"], ["uninstall"], ["uninstall", "--yes"]):
+            _, asked = self.run_it(*words)
+            self.assertNotIn(" -v", asked, words)
+            self.assertTrue(self.key(), words)
+        _, asked = self.run_it("uninstall", "--with-all-data")
+        self.assertIn("down -v", asked)
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "secrets")))
 
 
-ORIGIN = "BRAIN_ORIGIN=https://localhost:8443"
-said, asked = run([ORIGIN, "BRAIN_PACKAGES=base shell jobs people sales"])
-check("no names given: the packages BRAIN_PACKAGES names go to the installer", "PKG_NAMES=base shell jobs people sales" in asked, asked)
-said, asked = run([ORIGIN])
-check("no names and no BRAIN_PACKAGES: base shell starter", "PKG_NAMES=base shell starter" in asked, asked)
-said, asked = run([ORIGIN, "BRAIN_PACKAGES=base shell starter"], "base", "shell", "jobs", "people", "hiring")
-check("names given: those, whatever BRAIN_PACKAGES says", "PKG_NAMES=base shell jobs people hiring" in asked, asked)
-
-said, _ = run([ORIGIN, "BRAIN_SIGNIN_LINK="])
-check("no sign-in in the browser: it does not send the person to the page, and names the token",
-      "/panel" not in said and "./brain token" in said, said)
-said, _ = run([ORIGIN, "BRAIN_SIGNIN_LINK=1"])
-check("sign-in by link: it says to open the page", "Open https://localhost:8443/panel" in said, said)
-said, _ = run([ORIGIN, "BRAIN_GOOGLE_CLIENT_ID=client", "BRAIN_GOOGLE_HD=example.com"])
-check("Google sign-in for a domain: it says to open the page", "Open https://localhost:8443/panel" in said, said)
-said, _ = run([ORIGIN, "BRAIN_GOOGLE_CLIENT_ID=client"])
-check("Google sign-in by invite only: it names the empty invite list and the token, not the page",
-      "/panel" not in said and "invite list" in said and "./brain token" in said, said)
-
-print("compose brain " + ("FAILED %d" % bad if bad else "passed"))
-sys.exit(1 if bad else 0)
+if __name__ == "__main__":
+    unittest.main()

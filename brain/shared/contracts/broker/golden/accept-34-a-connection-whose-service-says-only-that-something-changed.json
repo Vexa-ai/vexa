@@ -1,0 +1,44 @@
+{
+ "title": "a Connection whose service says only that something changed, and is told to stop when the account goes",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "accept",
+ "value": {
+  "kind": "Connection",
+  "name": "example-calendar",
+  "title": "An example",
+  "host": "www.googleapis.com",
+  "auth": "person",
+  "grant_days": 365,
+  "credential": {
+   "provider": "example_calendar",
+   "oauth2": {
+    "client": "google",
+    "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token": "https://oauth2.googleapis.com/token",
+    "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"],
+    "account": {"call": "primary", "at": "id"}
+   }
+  },
+  "hook": {
+   "scheme": "token",
+   "spec": {
+    "token_header": "x-goog-channel-token",
+    "id_headers": ["x-goog-channel-id", "x-goog-message-number"],
+    "keep_headers": ["x-goog-channel-id", "x-goog-resource-id", "x-goog-resource-state"]
+   },
+   "stop": {"call": "unwatch", "args": {"channel": "x_goog_channel_id", "resource": "x_goog_resource_id"}}
+  },
+  "calls": {
+   "primary": {"method": "GET", "path": "/calendar/v3/users/me/calendarList/primary", "money": false, "keep": ["id"]},
+   "watch": {
+    "method": "POST", "path": "/calendar/v3/calendars/primary/events/watch", "args": ["channel"], "money": false,
+    "body": {"id": "{channel}", "type": "web_hook", "address": "{hook.url}", "token": "{hook.token}", "params": {"ttl": "172800"}},
+    "keep": ["id", "expiration"]
+   },
+   "unwatch": {
+    "method": "POST", "path": "/calendar/v3/channels/stop", "args": ["channel", "resource"], "money": false,
+    "body": {"id": "{channel}", "resourceId": "{resource}"}
+   }
+  }
+ }
+}

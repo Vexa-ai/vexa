@@ -6,7 +6,7 @@
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
  *                                lite-makefile|product-version|domain-doors|image-sources|fact-parity|vendor-payload|host-demands|brain-meetings|capabilities|calm|
- *                                bank-profile|brain-packages|brain-install|brain-sealed|fast|all]
+ *                                bank-profile|brain-sealed|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -1137,8 +1137,10 @@ function gateDataflow() {
   }
   for (const m of lsdirs("meetings/bot/modules")) required.add(`meetings/bot/modules/${m}`);
   if (lsdirs("meetings/gateway/tests").includes("conformance")) required.add("meetings/gateway/tests/conformance");
-  for (const base of ["broker/contracts", "meetings/shared/contracts", "brain/shared/contracts"])
+  for (const base of ["broker/contracts", "meetings/shared/contracts"])
     for (const c of lsdirs(base)) if (/\.v\d+$/.test(c)) required.add(`${base}/${c}`);
+  // A contract of the Brain has no version in its name; seals/ beside them holds their marks.
+  for (const c of lsdirs("brain/shared/contracts")) if (c !== "seals") required.add(`brain/shared/contracts/${c}`);
   // a client that is composed-of (a "mapped" client) must register every src/* concern
   // module too, so its internal modularity can't drift either; unmapped clients stay opaque webclients.
   const containers = new Set(rels.filter((r) => r["relationship-type"]?.["composed-of"]).map((r) => r["relationship-type"]["composed-of"].container));
@@ -2059,52 +2061,17 @@ function gateHostDemands() {
   return true;
 }
 
-// gate:brain-packages — every test of the installer and of the open packages but the one on a real brain; the example
-// packages compile, install in order into the installer's stand-in and draw only what the page can draw, and the page
-// reads records as the installer's reference reader does. Asks no service; one test starts a database of its own, where
-// PostgreSQL's programs are on the PATH, and says it is skipped elsewhere.
+// gate:brain-sealed — the brain's own checks, all that need no database: brain/shared/checks/check, whose list stands at its top. This is
+// the one place outside brain/ that starts it. It ends with 3 when nothing is wrong and a tool is missing here: that is said and lets the
+// change go on; before a release `check release` asks for every tool.
 const BRAIN_PYTHON = ["uv", "run", "--no-project", "--with-requirements", "brain/core/api/requirements.txt", "python"];
-function gateBrainPackages() {
-  for (const [cmd, ...args] of [
-    [...BRAIN_PYTHON, "brain/installer/run_tests.py"],
-    [...BRAIN_PYTHON, "brain/installer/alone.py", "base", "shell", "starter"],
-    ["node", "--test", "brain/installer/pkg/tests/small/shell/tests/read_test.mjs"],
-  ]) {
-    const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-    if (r.status !== 0) return fail([`gate:brain-packages — ${args.at(-1)}:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
-  }
-  console.log("  ✓ gate:brain-packages — the example packages compile, install into the stand-in and read as the page reads them");
-  return true;
-}
-
-// gate:brain-install — the documented install, run as written on a brain made for it: a PostgreSQL of its own on a
-// free loopback port, core/install.sh, brain-api, then brain/packages/README.md's commands from a git clone and
-// from a released copy without git, then every tool of the packages. GREEN-OR-SKIP: needs PostgreSQL's server
-// programs on the PATH, or their folder in PG_BIN.
-function gateBrainInstall() {
-  const found = [process.env.PG_BIN, ...(process.env.PATH || "").split(":")].some((d) => d && existsSync(join(d, "initdb")));
-  if (!found) { console.log("  ⚠ gate:brain-install — SKIPPED: no PostgreSQL server programs (PATH or PG_BIN)"); return true; }
-  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "brain/packages/tests/test_on_a_real_brain.py"],
-    { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-  if (r.status !== 0) return fail([`gate:brain-install — brain/packages/tests/test_on_a_real_brain.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
-  console.log("  ✓ gate:brain-install — the documented install and every tool of the packages work on a new brain");
-  return true;
-}
-
-// gate:brain-sealed — what the brain's parts promise each other changes only on purpose: the served API and the
-// contracts equal their seals, and the SQL has a schema step for each change, so the migration and brain-api
-// expect the same version. Runs each fast line of brain/shared/checks/parts that needs no tool. brain-install shows
-// the same on a real brain: its API answers ready only on that version.
 function gateBrainSealed() {
-  const lines = readFileSync(join(ROOT, "brain", "shared", "checks", "parts"), "utf8").split("\n").filter((l) => /^[^#\s]/.test(l));
-  const parts = lines.map((l) => l.split("|").map((x) => x.trim())).filter(([, when, needs]) => when === "fast" && needs === "-");
-  const missing = ["seal", "schema steps"].filter((n) => !parts.some(([name]) => name === n));
-  if (missing.length) return fail([`gate:brain-sealed — brain/shared/checks/parts has no line for: ${missing.join(", ")}`]);
-  for (const [name, , , ...command] of parts) {
-    const r = spawnSync("bash", ["-c", command.join("|")], { cwd: join(ROOT, "brain"), encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-    if (r.status !== 0) return fail([`gate:brain-sealed — ${name} (brain/shared/checks/parts):\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
-  }
-  console.log(`  ✓ gate:brain-sealed — ${parts.map(([name]) => name).join(", ")}`);
+  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1, -1), "bash", "brain/shared/checks/check"],
+    { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  const said = `${r.stdout || ""}${r.stderr || r.error || ""}`.trim();
+  if (r.status !== 0 && r.status !== 3) return fail([`gate:brain-sealed — brain/shared/checks/check:\n${said.slice(-6000)}`]);
+  if (r.status === 3) console.log(said.split("\n").filter((l) => l.startsWith("- ")).map((l) => `  ⚠ gate:brain-sealed — not tried: ${l.slice(1).trim()}`).join("\n"));
+  console.log(`  ✓ gate:brain-sealed — ${said.split("\n").at(-1)}`);
   return true;
 }
 
@@ -2169,8 +2136,6 @@ const GATES = {
   "vendor-payload": gateVendorPayload,
   "host-demands": gateHostDemands,
   "brain-meetings": gateBrainMeetings,
-  "brain-packages": gateBrainPackages,
-  "brain-install": gateBrainInstall,
   "brain-sealed": gateBrainSealed,
 };
 

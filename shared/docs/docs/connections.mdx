@@ -42,8 +42,6 @@ keys on every render. Create the Secret yourself instead:
 ```bash
 kubectl create secret generic vexa-connections-keys \
   --from-literal=bots.key="$(openssl rand -hex 32)" \
-  --from-literal=sensors.key="$(openssl rand -hex 32)" \
-  --from-literal=signals.key="$(openssl rand -hex 32)" \
   --from-literal=store.key="$(openssl rand -hex 32)"
 ```
 

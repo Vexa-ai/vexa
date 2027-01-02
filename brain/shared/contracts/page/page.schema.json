@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:brain:contract:page.v2",
+  "title": "page: what a Package puts into the panel, as the installer writes it and the panel reads it",
+  "$defs": {
+    "menu_line": {
+      "$comment": "`part` of a Contribution whose slot is menu: a line of the menu, and the list it opens. rank: the lower, the higher it stands",
+      "type": "object", "additionalProperties": false, "required": ["label", "kind", "under", "columns"],
+      "properties": {
+        "label": {"type": "string", "pattern": "\\S"},
+        "kind": {"type": "string"},
+        "under": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$"},
+        "icon": {"type": "string", "minLength": 1},
+        "rank": {"type": "integer", "minimum": 1, "maximum": 99},
+        "order": {"type": "string", "pattern": "\\S"},
+        "columns": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "pattern": "\\S"}}
+      }
+    },
+    "page_part": {
+      "$comment": "`part` of a Contribution whose slot is section: what a Package adds to the page of a Kind of another one, in HTML. rank: the lower, the higher it stands among the parts of others",
+      "type": "object", "additionalProperties": false, "required": ["page_html", "rank"],
+      "properties": {
+        "page_html": {"type": "string", "pattern": "^\\s*<shell-page-part\\s"},
+        "page_links": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "minLength": 1}},
+        "rank": {"type": "integer", "minimum": 1, "maximum": 99}
+      }
+    },
+    "address": {
+      "$comment": "may this address stand in a page, where a browser fetches it by itself or a person presses it? No form can say it, so the installer is asked",
+      "type": "object", "additionalProperties": false, "required": ["asks", "answers"],
+      "properties": {
+        "asks": {
+          "type": "object", "additionalProperties": false, "required": ["how", "address"],
+          "properties": {"how": {"enum": ["fetched", "pressed"]}, "address": {"type": "string"}}
+        },
+        "answers": {"type": "object", "additionalProperties": false, "required": ["stands"], "properties": {"stands": {"type": "boolean"}}}
+      }
+    }
+  }
+}

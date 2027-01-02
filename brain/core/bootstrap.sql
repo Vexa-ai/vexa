@@ -1,1 +1,0 @@
-sql/first-operator.sql

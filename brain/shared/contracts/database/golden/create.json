@@ -1,0 +1,20 @@
+[
+ {
+  "title": "which form this database has, before anybody is said to be asking",
+  "schema": "database.schema.json#/$defs/call",
+  "verdict": "accept",
+  "value": {
+   "asks": {"as": null, "calls": "core_form", "with": {}},
+   "answers": {"rows": [{"name": "groups", "step": "?", "files": "?", "oldest_api": "?"}]}
+  }
+ },
+ {
+  "title": "somebody without a Right on anything gets the same answer: it refuses nobody",
+  "schema": "database.schema.json#/$defs/call",
+  "verdict": "accept",
+  "value": {
+   "asks": {"as": "Eve", "through": "browser", "calls": "core_form", "with": {}},
+   "answers": {"rows": [{"name": "groups", "step": "?", "files": "?", "oldest_api": "?"}]}
+  }
+ }
+]

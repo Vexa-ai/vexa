@@ -39,13 +39,16 @@ MODELS = {
 DELETED_SHAPES = {"PrepareRequest", "CustomSecretRequest", "OAuthApplicationRequest", "AccountReadRequest",
                   "GmailDraftRequest", "GmailDraftUpdateRequest", "CalendarEventRequest", "CustomCallRequest",
                   "GitSecretRequest", "MailCredentialRequest", "SignalsModelKeyRequest"}
-#: broker.v1 (brain/shared/contracts/broker.v1), served beside credential-broker.v1.
+#: served only where the caller is a service of the operator's own (own_caller/)
+OWN_CALLER = {("GET", "/api/auth/callback/google")}
+#: broker.v1 (brain/shared/contracts/broker), served beside credential-broker.v1.
 BROKER_V1 = {("POST", "/request"), ("POST", "/stream"), ("POST", "/bytes"), ("POST", "/api/broker-grants/{gid}/authorize"),
+             ("POST", "/api/broker-grants/{gid}/key"),
              ("POST", "/api/connections/{account}/grant")}
 #: held-connections.v1 (contracts/held-connections.v1, held/door.py), served beside both.
 HELD = {("POST", "/held/list"), ("POST", "/held/secret"), ("POST", "/held/state"), ("POST", "/held/ticket"), ("POST", "/held/redeem")}
 #: services a person connects themself (connect/own_key.py): the page's two routes and the core's signed one
-OWN = {("POST", "/api/own/{rid}/view"), ("POST", "/api/own/{rid}/connect"), ("POST", "/own"), ("POST", "/recap"),
+OWN = {("POST", "/api/own/{rid}/view"), ("POST", "/api/own/{rid}/connect"), ("POST", "/own"),
        ("POST", "/api/own/callback"), ("POST", "/api/own/{rid}/disconnect")}      # connect/own_app.py
 #: the bot-account door (bots/)
 BOTS = {("POST", p) for p in BOT_PATHS}
@@ -76,10 +79,10 @@ def test_registered_routes_equal_the_contract_minus_the_deleted(client):
     assert len(served) == len(served_routes(client.app.routes))      # no route registered twice
     declared = {(r["method"], r["path"]) for r in ROUTES}
     assert served - declared == BROKER_V1 | HELD | OWN | E2E
-    assert declared - served == set(DELETED) | BOTS      # mounted only with their key (test_bots_door.py)
+    assert declared - served == set(DELETED) | OWN_CALLER | BOTS      # mounted only with their key (test_bots_door.py)
 
 
-SERVED_ROUTES = [r for r in ROUTES if r["roles"] and (r["method"], r["path"]) not in set(DELETED) | BOTS]
+SERVED_ROUTES = [r for r in ROUTES if r["roles"] and (r["method"], r["path"]) not in set(DELETED) | OWN_CALLER | BOTS]
 
 
 @pytest.mark.parametrize("route", SERVED_ROUTES, ids=lambda r: r["method"] + " " + r["path"])

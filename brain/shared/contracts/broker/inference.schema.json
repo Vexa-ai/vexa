@@ -1,0 +1,561 @@
+{
+ "$id": "urn:brain:contract:inference.v1",
+ "title": "inference.v1 · a model call through the Broker",
+ "$comment": "JSON Schema 2020-12. $defs: request (the body of POST /own with own = inference), response (one JSON answer and its HTTP status), stream (the lines of a streamed answer). What a schema cannot say is in README.md.",
+ "$ref": "#/$defs/request",
+ "$defs": {
+  "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "job": {"type": "string", "pattern": "^[a-f0-9-]{36}$", "$comment": "what the run is for: one budget per job"},
+  "created": {"type": "integer", "minimum": 1, "$comment": "when the person asked for the job, in seconds since 1970"},
+  "model": {"type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$", "$comment": "an opaque name. Which there are is a Setting of the Brain"},
+  "cents": {"type": "integer", "minimum": 1, "maximum": 1000000},
+  "tokens": {"type": "integer", "minimum": 1, "maximum": 100000000},
+  "asked_model": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["name", "window", "effort", "prices", "search"],
+   "properties": {
+    "name": {"$ref": "#/$defs/model"},
+    "window": {"$ref": "#/$defs/tokens", "$comment": "the most it reads at one question"},
+    "effort": {"enum": ["none", "low", "medium", "high", "xhigh", "max"], "$comment": "how much it thinks. none: not at all"},
+    "prices": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 4,
+     "prefixItems": [{"type": "object", "additionalProperties": false, "required": ["in", "out"], "properties": {"in": {"$ref": "#/$defs/cents"}, "out": {"$ref": "#/$defs/cents"}}}],
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in", "out", "over"],
+      "properties": {"in": {"$ref": "#/$defs/cents"}, "out": {"$ref": "#/$defs/cents"}, "over": {"$ref": "#/$defs/tokens"}}
+     },
+     "$comment": "US cents for a million tokens. One with over is for the whole question, answer too, once more than so many go in"
+    },
+    "search": {"$ref": "#/$defs/cents", "$comment": "for one web search"}
+   },
+   "$comment": "the Broker knows no model and no price of its own: it reserves and counts by what stands here"
+  },
+  "count": {"type": "integer", "minimum": 0},
+  "max_tokens": {"type": "integer", "minimum": 1, "maximum": 8192, "$comment": "of the answer, and of what is thought before it"},
+  "call_id": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{1,128}$"},
+  "request": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["v", "own", "as", "sent_at", "nonce", "record", "call", "args"],
+   "properties": {
+    "v": {"const": 1},
+    "own": {"const": "inference"},
+    "as": {"$ref": "#/$defs/uuid", "$comment": "the person: the owner of the record"},
+    "sent_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"},
+    "nonce": {"type": "string", "maxLength": 64},
+    "record": {"$ref": "#/$defs/uuid", "$comment": "the person's own record of the key they connected; never the key. With for_all, and for spent, the one of the key that pays for everybody who has none"},
+    "for_all": {"type": "integer", "minimum": 1, "maximum": 10000000, "$comment": "the key pays for somebody who has none: the most this job may cost, in US cents"},
+    "call": {"enum": ["messages", "web_search", "chat", "chat_tools", "spent"]},
+    "args": {"type": "object"}
+   },
+   "oneOf": [
+    {"properties": {"call": {"const": "spent"}, "args": {"maxProperties": 0}, "for_all": false}},
+    {"properties": {"call": {"enum": ["messages", "web_search", "chat"]}, "args": {"$ref": "#/$defs/check"}}},
+    {"properties": {"call": {"const": "chat_tools"}, "args": {"$ref": "#/$defs/check_tools"}}},
+    {"properties": {"call": {"const": "messages"}, "args": {"$ref": "#/$defs/messages"}, "nonce": {"pattern": "^[a-f0-9]{32}$"}}},
+    {"properties": {"call": {"const": "web_search"}, "args": {"$ref": "#/$defs/web_search"}, "nonce": {"pattern": "^[a-f0-9]{32}$"}}},
+    {"properties": {"call": {"const": "chat"}, "args": {"$ref": "#/$defs/chat"}, "nonce": {"pattern": "^[a-f0-9]{32}$"}}},
+    {"properties": {"call": {"const": "chat_tools"}, "args": {"$ref": "#/$defs/chat_tools"}, "nonce": {"pattern": "^[a-f0-9]{32}$"}}}
+   ]
+  },
+  "check": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["job", "created", "model"],
+   "properties": {"job": {"$ref": "#/$defs/job"}, "created": {"$ref": "#/$defs/created"}, "model": {"$ref": "#/$defs/asked_model"}},
+   "$comment": "no messages: may this job use this model now? Nothing is sent to a model and nothing is spent"
+  },
+  "check_tools": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["job", "created", "model", "consent_revision"],
+   "properties": {
+    "job": {"$ref": "#/$defs/job"},
+    "created": {"$ref": "#/$defs/created"},
+    "model": {"$ref": "#/$defs/asked_model"},
+    "consent_revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "task": {"const": true}
+   }
+  },
+  "messages": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["job", "created", "model", "messages", "max_tokens"],
+   "properties": {
+    "job": {"$ref": "#/$defs/job"},
+    "created": {"$ref": "#/$defs/created"},
+    "model": {"$ref": "#/$defs/asked_model"},
+    "messages": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 64,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {"role": {"enum": ["user", "assistant"]}, "content": {"type": "string", "pattern": "\\S"}}
+     }
+    },
+    "max_tokens": {"$ref": "#/$defs/max_tokens"}
+   }
+  },
+  "web_search": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["job", "created", "model", "messages", "max_tokens"],
+   "properties": {
+    "job": {"$ref": "#/$defs/job"},
+    "created": {"$ref": "#/$defs/created"},
+    "model": {"$ref": "#/$defs/asked_model"},
+    "messages": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 1,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+       "role": {"const": "user"},
+       "content": {"type": "string", "pattern": "\\S", "maxLength": 4000}
+      }
+     }
+    },
+    "max_tokens": {"$ref": "#/$defs/max_tokens"}
+   }
+  },
+  "chat": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["job", "created", "model", "messages", "max_tokens"],
+   "properties": {
+    "job": {"$ref": "#/$defs/job"},
+    "created": {"$ref": "#/$defs/created"},
+    "model": {"$ref": "#/$defs/asked_model"},
+    "messages": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 1,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {"role": {"const": "user"}, "content": {"type": "string", "pattern": "\\S", "maxLength": 4000}}
+     }
+    },
+    "max_tokens": {"$ref": "#/$defs/max_tokens"},
+    "stream": {"const": true}
+   }
+  },
+  "chat_tools": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["job", "created", "model", "messages", "max_tokens", "round", "consent_revision", "stream"],
+   "properties": {
+    "job": {"$ref": "#/$defs/job"},
+    "created": {"$ref": "#/$defs/created"},
+    "model": {"$ref": "#/$defs/asked_model"},
+    "messages": {"$ref": "#/$defs/rounds"},
+    "max_tokens": {"$ref": "#/$defs/max_tokens"},
+    "round": {"$ref": "#/$defs/count"},
+    "consent_revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "stream": {"const": true},
+    "task": {"const": true}
+   },
+   "if": {"not": {"required": ["task"]}},
+   "then": {"properties": {"messages": {"items": {"properties": {"content": {"items": {"properties": {"name": {"const": "brain_mcp"}}}}}}}}}
+  },
+  "rounds": {
+   "type": "array",
+   "minItems": 1,
+   "prefixItems": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["role", "content"],
+     "properties": {"role": {"const": "user"}, "content": {"type": "string", "pattern": "\\S", "maxLength": 5000}}
+    }
+   ],
+   "items": {
+    "oneOf": [
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+       "role": {"const": "assistant"},
+       "content": {"$ref": "#/$defs/turn_with_a_call"}
+      }
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+       "role": {"const": "user"},
+       "content": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": ["type", "tool_use_id", "content"],
+         "properties": {
+          "type": {"const": "tool_result"},
+          "tool_use_id": {"$ref": "#/$defs/call_id"},
+          "content": {"type": "string"}
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "turn_with_a_call": {
+   "type": "array",
+   "contains": {"$ref": "#/$defs/tool_call"},
+   "minContains": 1,
+   "maxContains": 1,
+   "items": {
+    "oneOf": [
+     {"$ref": "#/$defs/tool_call"},
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "text"],
+      "properties": {"type": {"const": "text"}, "text": {"type": "string"}}
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "thinking", "signature"],
+      "properties": {"type": {"const": "thinking"}, "thinking": {"type": "string"}, "signature": {"type": "string"}}
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "data"],
+      "properties": {"type": {"const": "redacted_thinking"}, "data": {"type": "string"}}
+     }
+    ]
+   },
+   "$comment": "the call is the last. What stands before it is what the model thought and said, as it came"
+  },
+  "tool_call": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["type", "id", "name", "input"],
+   "properties": {
+    "type": {"const": "tool_use"},
+    "id": {"$ref": "#/$defs/call_id"},
+    "name": {"enum": ["brain_mcp", "public_web_search"]},
+    "input": {"type": "object"}
+   }
+  },
+  "response": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["http", "body"],
+     "properties": {
+      "http": {"const": 200},
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["status", "answer"],
+       "properties": {
+        "status": {"const": "ok"},
+        "answer": {
+         "oneOf": [
+          {"$ref": "#/$defs/ready"},
+          {"$ref": "#/$defs/text_answer"},
+          {"$ref": "#/$defs/search_answer"},
+          {"$ref": "#/$defs/spent_answer"}
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["http", "body"],
+     "properties": {
+      "http": {"const": 404},
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["status", "reason"],
+       "properties": {"status": {"const": "refused"}, "reason": {"const": "not_found"}}
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["http", "body"],
+     "properties": {
+      "http": {"const": 409},
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["status", "reason"],
+       "properties": {"status": {"const": "refused"}, "reason": {"$ref": "#/$defs/refused_reason"}, "needs": {"$ref": "#/$defs/needs"}},
+       "if": {"properties": {"reason": {"const": "budget_exceeded"}}},
+       "then": {"required": ["needs"]},
+       "else": {"not": {"required": ["needs"]}}
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["http", "body"],
+     "properties": {
+      "http": {"const": 503},
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["status", "reason", "retry_after"],
+       "properties": {
+        "status": {"const": "failed"},
+        "reason": {"$ref": "#/$defs/failed_reason"},
+        "retry_after": {"type": "integer", "minimum": 1}
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["http", "body"],
+     "properties": {
+      "http": {"enum": [400, 401, 413, 503]},
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["detail"],
+       "properties": {"detail": {"type": "string"}}
+      }
+     },
+     "$comment": "refused before the call is read: its shape, its signature, its size, or a broker with no way to check them"
+    }
+   ]
+  },
+  "ready": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["ready", "model"],
+   "properties": {"ready": {"const": true}, "model": {"$ref": "#/$defs/model"}}
+  },
+  "spent_answer": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["provider", "today", "month", "full_until"],
+   "properties": {
+    "provider": {"type": "string", "$comment": "whom the words go to, as people know it"},
+    "today": {"$ref": "#/$defs/count"},
+    "month": {"$ref": "#/$defs/count"},
+    "full_until": {"type": ["integer", "null"], "$comment": "the bound of the day is reached, and it goes on then, in seconds since 1970"}
+   },
+   "$comment": "what the key that pays for everybody who has none cost, by UTC, in millionths of a US dollar"
+  },
+  "text_answer": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["content", "usage", "stop_reason"],
+   "properties": {
+    "content": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {"type": {"const": "text"}, "text": {"type": "string"}}
+     }
+    },
+    "usage": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["model", "input_tokens", "output_tokens", "micro_usd"],
+     "properties": {
+      "model": {"$ref": "#/$defs/model"},
+      "input_tokens": {"$ref": "#/$defs/count"},
+      "output_tokens": {"$ref": "#/$defs/count"},
+      "micro_usd": {"$ref": "#/$defs/count"}
+     }
+    },
+    "stop_reason": {"type": ["string", "null"]}
+   }
+  },
+  "search_answer": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["content", "usage", "stop_reason"],
+   "properties": {
+    "content": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "sources"],
+      "properties": {
+       "text": {"type": "string", "minLength": 1},
+       "sources": {
+        "type": "array",
+        "minItems": 1,
+        "items": {"type": "string", "pattern": "^https://[!-~]+$", "maxLength": 1024}
+       }
+      }
+     }
+    },
+    "usage": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["model", "input_tokens", "output_tokens", "micro_usd", "searches"],
+     "properties": {
+      "model": {"$ref": "#/$defs/model"},
+      "input_tokens": {"$ref": "#/$defs/count"},
+      "output_tokens": {"$ref": "#/$defs/count"},
+      "micro_usd": {"$ref": "#/$defs/count"},
+      "searches": {"$ref": "#/$defs/count"}
+     }
+    },
+    "stop_reason": {"type": ["string", "null"]}
+   }
+  },
+  "stream": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["drafts", "last"],
+   "properties": {
+    "drafts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["draft"],
+      "properties": {"draft": {"type": "string", "pattern": "\\S", "maxLength": 65536}}
+     }
+    },
+    "last": {
+     "oneOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["status", "answer"],
+       "properties": {"status": {"const": "ok"}, "answer": {"$ref": "#/$defs/streamed_answer"}}
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["status", "reason"],
+       "properties": {
+        "status": {"const": "failed"},
+        "reason": {
+         "anyOf": [
+          {"$ref": "#/$defs/refused_reason"},
+          {"$ref": "#/$defs/failed_reason"},
+          {"const": "unavailable"}
+         ]
+        },
+        "needs": {"$ref": "#/$defs/needs"}
+       },
+       "if": {"properties": {"reason": {"const": "budget_exceeded"}}},
+       "then": {"required": ["needs"]},
+       "else": {"not": {"required": ["needs"]}}
+      }
+     ]
+    }
+   },
+   "$comment": "HTTP 200, application/x-ndjson: each of drafts on its own line, then last on its own line"
+  },
+  "streamed_answer": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["content", "usage", "stop_reason"],
+     "properties": {
+      "content": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 1,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "text"],
+        "properties": {"type": {"const": "text"}, "text": {"type": "string", "maxLength": 65536}}
+       }
+      },
+      "usage": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["model", "input_tokens", "output_tokens", "micro_usd"],
+       "properties": {
+        "model": {"$ref": "#/$defs/model"},
+        "input_tokens": {"$ref": "#/$defs/count"},
+        "output_tokens": {"$ref": "#/$defs/count"},
+        "micro_usd": {"$ref": "#/$defs/count"}
+       }
+      },
+      "stop_reason": {"anyOf": [{"enum": ["end_turn", "stop_sequence"]}, {"$comment": "cut off: it had more to say", "enum": ["max_tokens", "model_context_window_exceeded"]},
+       {"$comment": "it declined or broke off: what came before is not to be used", "enum": ["refusal", "schema_enforcement_failed"]}]}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["content", "usage", "stop_reason"],
+     "properties": {
+      "content": {"$ref": "#/$defs/turn_with_a_call"},
+      "usage": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["model", "input_tokens", "output_tokens", "micro_usd"],
+       "properties": {
+        "model": {"$ref": "#/$defs/model"},
+        "input_tokens": {"$ref": "#/$defs/count"},
+        "output_tokens": {"$ref": "#/$defs/count"},
+        "micro_usd": {"$ref": "#/$defs/count"}
+       }
+      },
+      "stop_reason": {"const": "tool_use"}
+     }
+    }
+   ]
+  },
+  "needs": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["limit", "cents"],
+   "properties": {"limit": {"enum": ["unit", "month"]}, "cents": {"type": "integer", "minimum": 1}},
+   "$comment": "with budget_exceeded: which limit of the person stands in the way, for one job or for the month, and to what it is to be raised for this one question. When both do, unit is said first"
+  },
+  "refused_reason": {
+   "enum": [
+    "bad_budget",
+    "bad_inference",
+    "bad_job",
+    "bad_messages",
+    "bad_model",
+    "budget_exceeded",
+    "changed",
+    "duplicate_request",
+    "full_today",
+    "inference_disabled",
+    "old_job",
+    "usage_limit"
+   ]
+  },
+  "failed_reason": {"enum": ["bad_model_response", "core_unavailable", "provider_refused", "store_unavailable", "too_many", "usage_busy"]}
+ }
+}

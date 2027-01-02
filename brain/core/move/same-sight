@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Does anybody see, or may anybody change, more than before? One Node more of either stops it. Three things are counted apart, for the rules of now say them: whoever is in a Group sees the
+# Group and the others in it, which is the founder's to allow (the class people_who_come_to_see_each_other), and everybody keeps themselves; a Keeper may change what a Package brought to their Group;
+# and whoever got to keep a Group that was made for what is no person sees and changes what is in it (who-sees). move asks it at its end; by hand, while both
+# doors are shut:
+#
+#   core/move/same-sight <older database> <new database>
+#
+# What they may change is asked twice, of both Brains in the same state: as somebody who signed in again just now, and as somebody who did so long ago (long_ago). In both of them a Keeper of the Brain
+# does more by the first. Of «all» and of the Group of its Keepers the older one answered by two functions of its own, core_operator_lands and core_operator_manages, and not by what stands on the Node.
+#
+# Asked are the hundred with the most Rights of their own, the hundred with the most through a Group, the Worker, and the Keepers of the Brain. All of them would take far longer.
+# Each Brain decides by its own rule which of the same Nodes they see and may change: all that the older one has and that came along. PROBE_IDS: no more than so many, for a quick look, the same
+# on both sides; the line sight:nodes says how many there are and how many were asked. AT_ONCE: how many are asked at a time.
+# Whose Account has ended may do nothing in the new Brain, so there is nothing to compare.
+set -euo pipefail
+cd "$(dirname "$0")"
+probe=${PROBE_IDS:-ALL}; parts=${AT_ONCE:-4}
+[[ "$probe" =~ ^(ALL|[1-9][0-9]{0,6})$ && "$parts" =~ ^[1-9][0-9]?$ ]] || { echo "PROBE_IDS and AT_ONCE are numbers" >&2; exit 2; }
+. ./both-sides
+[ $# != 0 ] || { settings older OLDER_DSN newer MIGRATE_DSN; set -- service=older service=newer; }
+older=${1:?the older database, then the new one}; newer=${2:?the new database}
+know_the_older
+WORKER=00000000-0000-0000-0000-000000000002; BROKER=00000000-0000-0000-0000-000000000003
+older_id() { case "$1" in "$WORKER") echo "$OLDER_WORKER" ;; "$BROKER") echo "$OLDER_BROKER" ;; *) echo "$1" ;; esac; }
+
+ids=$(into -c "SELECT array_agg(id) FROM (SELECT id FROM node n WHERE id NOT IN ('$WORKER', '$BROKER')
+    AND NOT EXISTS (SELECT 1 FROM fact f WHERE f.node = n.id AND f.source = 'moved' AND f.body->>'rev' = '1') ORDER BY hashtext(id::text), id LIMIT $probe) x") || stop sight_nodes
+who=$(into -c "WITH may AS (SELECT id FROM node WHERE ended IS NULL AND core_kind_of_account(kind))
+    (SELECT r.src FROM link r JOIN may ON may.id = r.src WHERE r.kind IN (2, 3, 4) GROUP BY r.src ORDER BY count(*) DESC, r.src LIMIT 100)
+    UNION (SELECT m.src FROM link m JOIN may ON may.id = m.src JOIN link r ON r.src = m.dst AND r.kind IN (2, 3, 4) WHERE m.kind IN (2, 3, 4) GROUP BY m.src ORDER BY count(*) DESC, m.src LIMIT 100)
+    UNION SELECT core_worker_account() UNION SELECT m.src FROM link k JOIN link m ON m.dst = k.src AND m.kind = 4 JOIN may ON may.id = m.src WHERE k.dst = core_all_group() AND k.kind = 4" | grep .) || stop sight_people
+
+# The questions to one Brain, for every <parts>th of the people. The answers carry the ids of now
+ask_older() {
+    local n=0 p was now
+    printf '\\set ids %s\n' "$ids"
+    for p in $who; do
+        n=$((n + 1)); [ $((n % parts)) = "$1" ] || continue
+        was=$(older_id "$p")
+        printf "SELECT set_config('core.caller', '%s', false) \\\\g /dev/null\n" "$was"
+        # asked for a change only where they see: one left out by that would count as one more in the new Brain, and stop it
+        printf "WITH s AS MATERIALIZED (SELECT x FROM unnest(core_may_see_any(:'ids'::uuid[])) x) SELECT '%s', 'sees', x FROM s;\n" "$p"
+        for now in long_ago: "changes:$was"; do      # core.elevated names whoever signed in again just now
+            printf "SELECT set_config('core.elevated', '%s', false) \\\\g /dev/null\n" "${now#*:}"
+            printf "SELECT '%s', '%s', x FROM unnest(core_may_see_any(:'ids'::uuid[])) x WHERE core_changes_as('%s', x)
+                UNION SELECT '%s', '%s', x FROM unnest(ARRAY[core_all(), core_operator_group()]) x WHERE core_operator_lands(x) OR core_operator_manages(x);\n" "$p" "${now%:*}" "$was" "$p" "${now%:*}"
+        done
+    done
+}
+ask_newer() {
+    local n=0 p through
+    printf '\\set ids %s\n' "$ids"
+    for p in $who; do
+        n=$((n + 1)); [ $((n % parts)) = "$1" ] || continue
+        case "$p" in "$WORKER") through=worker ;; *) through=browser ;; esac       # by any other key nobody changes a Group or what is decided, so one more of these would not be seen
+        # core_access does not look at when they signed in, and that counts only where the act needs a Right of 3 (core_by_key): so the exact question, one by one, is asked of those alone
+        printf "BEGIN; SELECT core_act_as(account => '%s', through => '%s') \\\\g /dev/null\n" "$p" "$through"
+        printf "WITH a AS MATERIALIZED (SELECT a.id, a.may_change, n.kind FROM core_access(:'ids'::uuid[]) a JOIN node n USING (id)),
+                 k AS MATERIALIZED (SELECT k.kind, core_act_for(k.kind) AS act, (SELECT greatest(x.here, x.home) FROM core_needs(core_act_for(k.kind)) x) AS needs FROM (SELECT DISTINCT a.kind FROM a) k)
+            SELECT '%s', w.what, a.id FROM a JOIN k ON k.kind IS NOT DISTINCT FROM a.kind CROSS JOIN LATERAL (VALUES ('sees', true), ('changes', a.may_change),
+                ('long_ago', a.may_change AND CASE WHEN k.needs = 3 THEN core_may(k.act, a.id) = 'yes' ELSE true END)) w(what, so) WHERE w.so; COMMIT;\n" "$p"
+    done
+}
+
+into -c "SET client_min_messages = warning; DROP SCHEMA IF EXISTS move_sight CASCADE; CREATE SCHEMA move_sight; CREATE UNLOGGED TABLE move_sight.older (p uuid, what text, id uuid);
+         CREATE UNLOGGED TABLE move_sight.newer (LIKE move_sight.older)" || stop sight_lists
+asked=()
+for ((k = 0; k < parts; k++)); do
+    ask_older "$k" | from -F ' ' -f - | into -c "COPY move_sight.older FROM STDIN (DELIMITER ' ')" & asked+=($!)
+    ask_newer "$k" | into -F ' ' -f - | into -c "COPY move_sight.newer FROM STDIN (DELIMITER ' ')" & asked+=($!)
+done
+for a in "${asked[@]}"; do wait "$a" || stop sight_asked; done
+people=$(wc -w <<<"$who" | tr -d ' '); line sight:people "$people" "$people"
+nodes=$(from -c "SELECT count(*) FROM node") || stop sight_nodes
+line sight:nodes "$nodes" "$(($(tr -cd , <<<"$ids" | wc -c) + 1))"      # not by a pattern of bash: on a text this long that takes longer than the check itself
+
+more=0
+for what in sees changes long_ago; do      # nothing is seen through an older version of a Package any more (put), so whoever saw it sees it no more: counted apart
+    read -r a b m apart l v < <(into -F ' ' -c "WITH o AS (SELECT p, id FROM move_sight.older WHERE what = '$what'), n AS (SELECT p, id FROM move_sight.newer WHERE what = '$what'),
+        fewer AS (SELECT d.id, EXISTS (SELECT 1 FROM node x WHERE x.id = d.id AND x.kind = 'Setup' AND NOT EXISTS (SELECT 1 FROM link l WHERE l.dst = x.id AND l.kind = 110)) AS version
+                    FROM (SELECT * FROM o EXCEPT SELECT * FROM n) d),
+        -- the lines by which somebody got to keep a Group the move made: by the one Account by which the Keepers keep «all», and not for whose the Group is
+        got AS MATERIALIZED (SELECT DISTINCT k.dst AS id FROM link k JOIN node g ON g.id = k.dst AND g.owner <> k.src JOIN fact f ON f.node = g.id AND f.source = 'moved' AND f.body->>'rev' = '1'
+                              WHERE k.kind = 4 AND k.by = (SELECT b.by FROM link b WHERE b.dst = core_all_group() AND b.kind = 4 ORDER BY b.seq LIMIT 1)),
+        more AS (SELECT CASE '$what' WHEN 'sees' THEN x.kind = 'Group' OR core_kind_of_account(x.kind)
+                        ELSE x.id = d.p OR EXISTS (SELECT 1 FROM core_installed() i WHERE i.at_group = x.stands AND (i.id = x.id OR i.body->'owns' ? x.id::text)
+                                          AND EXISTS (SELECT 1 FROM core_rights(d.p, ARRAY[i.at_group]) r WHERE r."right" = 3)) END
+                        OR EXISTS (SELECT 1 FROM core_places(ARRAY[x.id]) s JOIN got ON got.id = s."group" CROSS JOIN LATERAL core_rights(d.p, ARRAY[got.id]) r WHERE r."right" = 3) AS apart
+                   FROM (SELECT * FROM n EXCEPT SELECT * FROM o) d JOIN node x ON x.id = d.id)
+        SELECT (SELECT count(*) FROM o), (SELECT count(*) FROM n), (SELECT count(*) FROM more WHERE NOT apart),
+               (SELECT count(*) FROM more WHERE apart), (SELECT count(*) FROM fewer WHERE NOT version), (SELECT count(*) FROM fewer WHERE version)") || stop sight_compared
+    line "$what" "$a" "$b"; line "$what:more" 0 "$m"; line "$what:more_by_the_rules_of_now" 0 "$apart"; line "$what:fewer" "$l" 0; line "$what:fewer_older_versions" "$v" 0; more=$((more + m))
+done
+# The operator, as whom nobody signs in, always could. Whoever keeps the Brain could put Packages on «all» before, and say who keeps it. Its name they could not change; now they can, for they may there what a Keeper may anywhere
+operator=$(from -c "SELECT core_operator()") || stop sight_compared
+line keepers_who_may_now_change_the_name_of_all 0 "$(into -c "SELECT count(DISTINCT p) FROM move_sight.newer WHERE what = 'changes' AND id = core_all_group() AND core_is_person(p) AND p <> '$operator'")"
+# what is seen by fewer, by its Kind: that somebody lost sight of what a person wrote would stand here
+into -F ' ' -c "SELECT n.kind, count(*) FROM (SELECT p, id FROM move_sight.older WHERE what = 'sees' EXCEPT SELECT p, id FROM move_sight.newer WHERE what = 'sees') d JOIN node n USING (id)
+    WHERE n.kind ~ '^[A-Za-z][A-Za-z0-9_.-]{0,60}$' GROUP BY 1 ORDER BY 1" >"$held/fewer" || stop sight_compared
+while read -r kind n; do line "sees:fewer:$kind" "$n" 0; done <"$held/fewer"
+[ "$(into -c "SELECT EXISTS (SELECT 1 FROM move_sight.newer)")" = t ] || stop sight_of_nothing      # an answer of nobody about nothing proves nothing
+into -c "SET client_min_messages = warning; DROP SCHEMA move_sight CASCADE" || stop sight_lists
+[ "$more" = 0 ] || stop more_than_before "$more"

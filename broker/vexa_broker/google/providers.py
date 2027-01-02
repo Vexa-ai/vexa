@@ -1,4 +1,4 @@
-"""The OAuth engine, and the fixed adapters of the brain_gmail.py calls.
+"""The OAuth engine: consent, the exchange of a code, and renewal, for whatever client a Connection names.
 
 OAuth comes only from data: a node's `credential.oauth2` (the contract's shape and its per-client allow-list, checked by fits), held
 to its client's allow-list on this deployment (oauth_clients.v1, a reviewed deploy file read at boot; `held`). Per client it lists the
@@ -19,12 +19,12 @@ from urllib.parse import urlencode
 import httpx
 
 from ..calls import declared_call
+from ..connections import own_address
 from ..outside import address as ssrf
 from ..outside.faults import UpstreamFault
 # The pieces every adapter shares (`provider_base`), and the change-feed adapter of the sensor route (until it retires),
 # re-exported: callers and tests address them as `providers.<name>`.
-from .provider_base import ProviderError, _NO_ANSWER, _address, _fault_for_status  # noqa: F401
-from ..calls.mail_form import decode_message as decode_message, draft_message as draft_message, gmail_web_url as gmail_web_url
+from .provider_base import ProviderError, NO_ANSWER, fault_for_status
 from .calendar_sync import calendar_changes  # noqa: F401
 
 
@@ -60,11 +60,29 @@ def _kept(o: dict, result: dict, refresh, unechoed, ceiling, widened) -> dict:
             "scope": result.get("scope", "")}
 
 
+class Declined(ProviderError):
+    """the token endpoint gave no tokens. `error` is the code it named (RFC 6749 5.2), such as invalid_grant; "" when it named none"""
+
+    def __init__(self, words: str, error: str):
+        super().__init__(words)
+        self.error = error
+
+
+def _error_of(response) -> str:
+    try:
+        said = response.json()
+    except ValueError:
+        return ""
+    error = said.get("error") if isinstance(said, dict) else None
+    return error if isinstance(error, str) else ""
+
+
 def tokens(o: dict, client: dict, *, ceiling, unechoed=(), code=None, verifier=None, redirect=None, refresh=None, http=None,
-           widened=None, basic=False) -> dict:
+           widened=None, basic=False, before=None) -> dict:
     """a code exchanged at the block's exchange endpoint (or a refresh): the grant to keep. The first consent must prove every scope
     of the block was granted (but those its client never echoes, `unechoed`); a refresh may omit them. Whatever is granted must lie
-    within `ceiling` (the client's scope ceiling), else nothing is kept, and `widened` (when given) is handed the tokens to revoke. The call leaves through the same egress as every data call (declared_call.egress)."""
+    within `ceiling` (the client's scope ceiling), else nothing is kept, and `widened` (when given) is handed the tokens to revoke. `before`: the grant
+    that a refresh takes the place of. The call leaves through the same egress as every data call (declared_call.egress)."""
     # basic: the client authenticates with HTTP Basic (RFC 6749 2.3.1), its secret never in the form
     form = ({} if basic else {"client_id": client["client_id"], "client_secret": client["client_secret"]}) | {
         "grant_type": "refresh_token" if refresh else "authorization_code"}
@@ -77,14 +95,15 @@ def tokens(o: dict, client: dict, *, ceiling, unechoed=(), code=None, verifier=N
             transport = declared_call.egress()
             with httpx.Client(transport=transport, timeout=15, follow_redirects=False, trust_env=False) as session:
                 return tokens(o, client, ceiling=ceiling, unechoed=unechoed, code=code, verifier=verifier, redirect=redirect,
-                              refresh=refresh, http=session, widened=widened, basic=basic)
+                              refresh=refresh, http=session, widened=widened, basic=basic, before=before)
         response = http.post(o["token"], data=form, auth=(client["client_id"], client["client_secret"]) if basic else None)
         if response.status_code == 429 or response.status_code >= 500:
-            raise _fault_for_status(response.status_code, "Provider authorization is unavailable; try again later")
+            raise fault_for_status(response.status_code, "Provider authorization is unavailable; try again later")
         if response.status_code != 200:
-            raise ProviderError("Authorization failed; reconnect this account")
-        return _kept(o, response.json(), refresh, unechoed, ceiling, widened)
-    except (*_NO_ANSWER, ssrf.SSRFError):
+            raise Declined("Authorization failed; reconnect this account", _error_of(response))
+        answer = response.json()
+        return {**_kept(o, answer, refresh, unechoed, ceiling, widened), **own_address.learned(o, answer, before or {})}
+    except (*NO_ANSWER, ssrf.SSRFError):
         # an address outside the public ones is not reached at all: the endpoint cannot be reached, as a network fault
         raise UpstreamFault("provider", "unreachable", "Provider authorization is unavailable; try again later") from None
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
@@ -92,7 +111,8 @@ def tokens(o: dict, client: dict, *, ceiling, unechoed=(), code=None, verifier=N
 
 
 def refresh(o: dict, client: dict, value: dict, *, ceiling, unechoed=(), http=None) -> dict:
-    result = tokens(o, client, ceiling=ceiling, unechoed=unechoed, refresh=value["refresh_token"], http=http)
+    o = own_address.sign_in_at(o, value.get("where", ""))          # a token is renewed where it was given
+    result = tokens(o, client, ceiling=ceiling, unechoed=unechoed, refresh=value["refresh_token"], http=http, before=value)
     result["scope"] = result.get("scope") or value.get("scope", "")
     return result
 
@@ -101,7 +121,7 @@ def owner_of(node: dict, o: dict, value: dict, person: str) -> str:
     """whose grant `value` is: the block's declared call (`account`), made with it, and the string at its path, or "". Raises
     grants.Refused or grants.Failed as the call does."""
     who = o["account"]
-    return at(declared_call.call(node, who["call"], {}, value["access_token"], person=person), who["at"])
+    return at(declared_call.call(own_address.goes_to(node, value), who["call"], {}, value["access_token"], person=person), who["at"])
 
 
 def at(answer, path: str) -> str:

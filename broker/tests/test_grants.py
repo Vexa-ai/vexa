@@ -18,13 +18,16 @@ import pytest
 from vexa_broker.connections import catalog as cx, grants as gr
 from vexa_broker.calls import declared_call
 from vexa_broker.connect import sign_in as si
+from vexa_broker.google.token_client import TOKEN_URL, token_client
+from vexa_broker.hooks.connection_hooks import ConnectionHooks
+from conftest import STRIPE
 from test_declared_connection import (AUTO, BROKER_ID, FEED, GRANT, OTHER, PERSON, PUBLIC_IP, Conns, FakeCore)
 
 NOW = datetime.now(timezone.utc)
 CLIENT = {"client_id": "fixture-client.apps.googleusercontent.com", "client_secret": "fixture-client-secret"}
 REDIRECT = "https://app.example.test/api/auth/callback/google"
 CONN = copy.deepcopy(FEED)
-CONN["sign_in"] = {"signed_in": {"field": "email", "value": "person@example.test"},
+CONN["sign_in"] = {"authorize": "https://accounts.google.com/o/oauth2/v2/auth", "signed_in": {"field": "email", "value": "person@example.test"},
                    "key": {"call": "connect", "field": "key", "account": "user_id"}}
 CONN["calls"]["connect"] = {"method": "POST", "path": "/connect", "args": ["id_token"], "fixed": {"provider": "google"},
                             "money": False, "keep": ["user_id", "key"]}
@@ -77,12 +80,6 @@ def test_calls_of_one_grant_need_the_same_from_the_sign_in():
         gr.check(request=req(), grant=grant, states=states, connection=conn, broker_id=BROKER_ID, now=NOW)
 
 
-def test_the_gmail_files_use_the_same_refusal_classes():
-    from vexa_broker.google import brain_gmail, gmail_connect
-    assert brain_gmail.Refused is gr.Refused and brain_gmail.Failed is gr.Failed
-    assert gmail_connect.CoreWriter is gr.CoreWriter
-
-
 # ---- the follower ------------------------------------------------------------------------------------------------------
 class Kept:
     def __init__(self):
@@ -100,7 +97,7 @@ def test_a_revoked_gone_or_expired_grants_key_is_deleted_in_one_pass(broker, sto
     core.add(ids[3], written=NOW - timedelta(days=91))  # expires reached (90 days)
     keys = gr.KeptKeys(broker, grants=core, kept=kept)
     for gid in ids:                                    # ids[2]: the Grant is gone
-        keys.keep(gid, "example-feed", "k-" + gid)
+        keys.keep(gid, "example-feed", "k-" + gid, PERSON)
     assert keys.tick() == 3
     assert keys.has(ids[0]) and not any(keys.has(g) for g in ids[1:])
     assert sorted(kept.dropped) == sorted(ids[1:])
@@ -109,12 +106,34 @@ def test_a_revoked_gone_or_expired_grants_key_is_deleted_in_one_pass(broker, sto
         keys.get(ids[0], "another-connection")
 
 
+def test_the_hook_a_call_made_ends_with_the_persons_last_key_for_the_connection(broker, store):
+    core, hooks = FakeCore(), ConnectionHooks(broker, "https://broker.example.test")
+    conn = {**FEED, "hook": {"scheme": "hmac", "spec": STRIPE["spec"]}}
+    first, second, others = (str(uuid.uuid4()) for _ in range(3))
+    keys = gr.KeptKeys(broker, grants=core)
+    keys.end_hook = hooks.end
+    for gid, person in ((first, PERSON), (second, PERSON), (others, OTHER)):
+        core.add(gid, person=person)
+        keys.keep(gid, "example-feed", "k", person)
+        hooks.ensure(person, conn)
+    store.put(gr.INDEX, {"grants": {**store.get(gr.INDEX).data["grants"], second: "example-feed"}})      # as it was kept before the index named the person
+
+    def living():
+        return {row["actor"] for row in broker.sql("SELECT actor FROM hooks WHERE revoked=0", rows=True)}
+
+    core.add(first, state="revoked")
+    assert keys.tick() == 1 and living() == {PERSON, OTHER}    # the other key of this person still needs it
+    core.grants.pop(second)                                    # gone altogether: the index knows whose it was
+    assert keys.tick() == 1 and living() == {OTHER}
+    assert len([path for path in store.rows if path.startswith("hooks/")]) == 1
+
+
 def test_a_core_that_does_not_answer_ends_nothing(broker):
     class Down:
         def fetch(self, gid):
             raise gr.Failed("core_unavailable", 30)
     keys = gr.KeptKeys(broker, grants=Down())
-    keys.keep(GRANT, "example-feed", "k")
+    keys.keep(GRANT, "example-feed", "k", PERSON)
     assert keys.tick() == 0 and keys.has(GRANT)
 
 
@@ -187,7 +206,7 @@ def _state(url):
     return parse_qs(urlsplit(url).query)
 
 
-def test_start_asks_for_identity_only_and_names_no_address(flow):
+def test_start_goes_where_the_connection_says_and_asks_for_identity_only(flow):
     s, svc, core, keys, who = flow
     a = s.start(GRANT, who)
     q = _state(a["authorize_url"])
@@ -278,6 +297,37 @@ def test_two_sign_ins_at_once_for_one_grant_make_one_call_and_one_key(flow):
     assert sum(1 for r in svc.requests if r.url.path == "/token") == 1
 
 
+@pytest.mark.parametrize("says,reason", [
+    ((200, {"user_id": 7, "is_admin": False}), None),
+    ((200, {"user_id": 7, "is_admin": True}), "key_too_wide"),
+    ((200, {"user_id": 7}), "key_too_wide"),                     # not said is not no
+    ((401, {}), "key_refused"),
+])
+def test_a_key_of_ones_own_is_kept_only_when_the_service_says_whose_it_is_and_it_is_no_administrators(flow, monkeypatch, says, reason):
+    s, svc, core, keys, who = flow
+    conn = copy.deepcopy(s.connections.by["example-feed"])
+    monkeypatch.setitem(s.connections.by, "example-feed", conn)
+    with pytest.raises(gr.Refused, match="no_own_key"):
+        s.with_key(GRANT, who, "a-made-up-key")
+    del conn["sign_in"]["signed_in"]                              # never beside it: such a key says nothing of who signed in
+    conn["sign_in"]["own_key"] = {"call": "whose", "account": "user_id", "refused": ["is_admin"], "says": "It may do all that you may."}
+    conn["calls"]["whose"] = {"method": "GET", "path": "/auth/me", "keep": ["user_id", "is_admin"]}
+    assert cx.fits(conn) == ""
+    monkeypatch.setitem(cx.PINS, "example-feed", {**cx.PINS["example-feed"], "calls": {c: cx.digest(d) for c, d in conn["calls"].items()}})
+    asked = []
+    monkeypatch.setattr(declared_call, "TRANSPORT", httpx.MockTransport(lambda r: asked.append(r) or httpx.Response(says[0], json=says[1])))
+    if reason:
+        with pytest.raises(gr.Refused, match=reason):
+            s.with_key(GRANT, who, "a-made-up-key")
+        assert not keys.has(GRANT) and not s.writer_log.facts
+        return
+    assert s.with_key(GRANT, who, "a-made-up-key") == {"status": "connected", "connection_id": GRANT}
+    assert keys.get(GRANT, "example-feed") == "a-made-up-key" and [r.url.path for r in asked] == ["/auth/me"]
+    assert [f[1].get("state") or f[1]["body"]["account"] for f in s.writer_log.facts] == ["active", 7]
+    with pytest.raises(gr.Refused, match="grant_already_active"):
+        s.with_key(GRANT, who, "another-made-up-key")
+
+
 def test_the_id_token_and_the_key_are_in_no_log_line(flow, caplog, capsys):
     import logging
     caplog.set_level(logging.DEBUG)
@@ -293,13 +343,12 @@ def test_the_authorize_route_starts_a_sign_in_for_a_connection_with_a_sign_in_bl
     from fastapi.testclient import TestClient
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from vexa_broker.door import assertion
-    from vexa_broker.google import brain_gmail as g
-    from vexa_broker.calls import request as rr
+    from vexa_broker.calls import mail_form, request as rr
     from vexa_broker.app import create_app
     core = FakeCore()
     core.add(GRANT, state=None, by="product-user", person="product-user")
-    door = rr.Door(broker, core_public_key=Ed25519PrivateKey.generate().public_key(), boxes={}, broker_id=BROKER_ID,
-                   grants=core, kept=rr.KeptAnswers(broker), cap=g.DraftCap())
+    door = rr.Door(broker, core_public_key=Ed25519PrivateKey.generate().public_key(), broker_id=BROKER_ID,
+                   grants=core, kept=rr.KeptAnswers(broker), cap=mail_form.DraftCap())
     door.connections = Conns(CONN)
     monkeypatch.setitem(cx.PINS, "example-feed", {**cx.PINS.get("example-feed", {"host": FEED["host"], "key_header": FEED["key_header"]}), "calls": {c: cx.digest(d) for c, d in CONN["calls"].items()}})   # its calls pinned
     door.keys = gr.KeptKeys(broker, grants=core)
@@ -313,7 +362,7 @@ def test_the_authorize_route_starts_a_sign_in_for_a_connection_with_a_sign_in_bl
     assert r.status_code == 200, r.text
     q = _state(r.json()["authorize_url"])
     assert r.json()["authorize_url"].startswith("https://accounts.google.com/o/oauth2/v2/auth?") and "login_hint" not in q
-    assert isinstance(broker.gmail_connect, si.Either)
+    assert broker.sign_in is door.sign_in
 
 
 def test_a_connect_event_the_core_does_not_take_is_written_on_the_next_pass_once(flow):
@@ -347,6 +396,37 @@ def test_a_core_that_refuses_active_keeps_no_key_and_no_event(flow):
     with pytest.raises(gr.Failed):
         s.complete(who, state, "the-code", "")
     assert not keys.has(GRANT) and s.writer_log.facts == []
+
+
+def test_the_oldest_unfinished_sign_ins_of_a_person_go_first(flow):
+    s, svc, core, keys, who = flow
+    states = [_state(s.start(GRANT, who)["authorize_url"])["state"][0] for _ in range(si.MAX_STATES_PER_PERSON + 1)]
+    assert [s.owns(x) for x in states] == [False] + [True] * si.MAX_STATES_PER_PERSON
+
+
+@pytest.mark.parametrize("method,url", [
+    ("GET", "https://oauth2.googleapis.com/token"), ("POST", "http://oauth2.googleapis.com/token"),
+    ("POST", "https://oauth2.googleapis.com/tokeninfo"), ("POST", "https://oauth2.googleapis.com/token?x=1"),
+    ("POST", "https://oauth2.googleapis.com:8443/token"), ("POST", "https://a@oauth2.googleapis.com/token"),
+    ("POST", "https://evil.example/token")])
+def test_the_client_of_a_sign_in_reaches_the_token_address_and_nothing_else(method, url):
+    seen = []
+    with token_client(httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200))) as http:
+        with pytest.raises(gr.Refused, match="guard_refused"):
+            http.request(method, url)
+        assert seen == [] and http.post(TOKEN_URL).status_code == 200
+
+
+def test_the_broker_writes_one_fact_as_itself(tmp_path):
+    token, seen = tmp_path / "t", []
+    token.write_text("core-token")
+    fact = {"kind": "grant", "state": "active", "at": "2026-11-25T00:00:00Z"}
+
+    def answer(request):
+        seen.append((request.url.path, json.loads(request.content), request.headers["authorization"]))
+        return httpx.Response(201, json={"id": 1})
+    gr.CoreWriter("http://core.test", str(token), transport=httpx.MockTransport(answer)).add_fact(GRANT, fact, "broker:example-feed")
+    assert seen == [("/v1/fact", {"node": GRANT, "body": fact, "source": "broker:example-feed"}, "Bearer core-token")]
 
 
 def test_a_grant_written_by_another_person_writes_nothing(flow):

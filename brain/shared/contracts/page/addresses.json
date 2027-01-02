@@ -1,0 +1,11 @@
+{
+ "says": "Which inputs of a component, a <shell-…>, are addresses, in whatever component they stand. fetched: a browser asks for it by itself as soon as the page is drawn, so it lies on this site. pressed: a person goes there, so it may be somebody else's, with none of our values put into it. An input that takes an address and is not here is looked at by nobody: a new one gets its line here together with its component.",
+ "inputs": {
+  "all": "pressed",
+  "image": "fetched",
+  "href": "pressed",
+  "more_href": "pressed",
+  "to": "pressed",
+  "url": "pressed"
+ }
+}

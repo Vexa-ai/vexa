@@ -31,7 +31,7 @@ from ..obs import log_event
 
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 CA_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
-TIMEOUT = 10.0
+TIMEOUT = 10.0                          # seconds for one question to the runner
 MAX_BODY = 65536                                                # an answer is a few hundred bytes: more is never read
 _ID = re.compile(r"[0-9a-f]{32}")
 _REF = re.compile(r"[0-9a-f][0-9a-f-]{6,61}[0-9a-f]")          # the runner's own test_person_ref check

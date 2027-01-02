@@ -1,36 +1,144 @@
-#!/bin/bash
-# brain-verify · run every core check function present in the database (public.core_*_check), as the owner-capable role.
-#   VERIFY_DSN  libpq conninfo (state database). Exit 0 when each returns no fault rows; exit 1 naming each fault.
-set -uo pipefail
-P() { psql "$VERIFY_DSN" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
-# step 18: the narrow login (core_verify) runs core_report.verify_report() and nothing else; the owner path stays for older steps
-if rep=$(P -F' ' -c "SELECT name, faults FROM core_report.verify_report()" 2>/dev/null); then
-  bad=0
-  while read -r f n; do
-    if [ "$f" = synchronous_commit ]; then
-      [ "$n" = 0 ] && echo "verify: database synchronous_commit = on" || { echo "verify: FAULT: the database does not set synchronous_commit = on"; bad=1; }
-    elif [ "$f" = core_ended_grants ]; then
-      echo "verify: $f $n (listed: grants an ended identity gave stay in force)"
-    elif [ "$f" = core_deleted_sign_ins ]; then
-      echo "verify: $f $n (listed: sign-in records, with an email, of people who deleted themselves before the delete took them)"
-    elif [ "$f" = core_lapse_count ]; then
-      echo "verify: $f $n (listed: what was given under rights that have run out since, and still stands)"
-    elif [ "${f%_count}" != "$f" ]; then
-      echo "verify: $f $n (a number to look at, not a fault)"
-    elif [ "$n" = 0 ]; then echo "verify: $f ok (0)"; else echo "verify: FAULT: $f = $n (rows that differ from what it re-derives)"; bad=1; fi
-  done <<< "$rep"
-  [ -n "$rep" ] || { echo "verify: FAULT: the report returned nothing"; bad=1; }
-  [ $bad = 0 ] && echo "verify: PASS" || echo "verify: FAIL"; [ $bad = 0 ]; exit
-fi
-fns=$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname ~ '^core_[a-z_]*check$' AND p.pronargs=0 ORDER BY 1") || { echo "verify: FAULT: database unreachable"; exit 1; }
-[ -z "$fns" ] && { echo "verify: FAULT: no core_*_check function found"; exit 1; }
-bad=0
-for f in $fns; do
-  # the checks are core_owner's: SET ROLE to it, no inherited rights needed (step 13)
-  out=$(P -c "SET ROLE core_owner" -c "SELECT $f()" 2>&1) || { echo "verify: FAULT: $f failed: $out"; bad=1; continue; }
-  if [ "$out" = 0 ]; then echo "verify: $f ok (0)"; else echo "verify: FAULT: $f = $out (rows that differ from what it re-derives)"; bad=1; fi
-done
-sc=$(P -c "SELECT coalesce((SELECT 'on' FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase AND s.setrole = 0 WHERE d.datname = current_database() AND 'synchronous_commit=on' = ANY (s.setconfig)), 'missing')")
-if [ "$sc" = on ]; then echo "verify: database synchronous_commit = on"; else echo "verify: FAULT: the database does not set synchronous_commit = on (step 13: a managed server's default may be off)"; bad=1; fi
-[ $bad = 0 ] && echo "verify: PASS" || echo "verify: FAIL"
-exit $bad
+#!/usr/bin/env python3
+"""Does it work, what was put there?   verify [--of-a-copy]
+
+    --of-a-copy  this Brain came out of a copy (run/restore): a Worker that was off when it was taken is a thing to do, and no fault
+
+    VERIFY_DSN   the user core_reader, who may ask for the report and nothing else
+    BRAIN_API    where the API answers, inside the network
+
+It prints each line of the database's own report as it comes, then what the API says of itself. Numbers and names, never a word somebody
+wrote. Exit 1, each fault with its name: a number that must be nought and is not, or that could not be looked at; a part that could not be
+read; an API that is not ready; a database that does not run with an API of this image. One that is at a later step and still does, after a way
+back, is said and is no fault."""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, ROOT)
+from core.sql.create.to_this_version import of_this_image  # noqa: E402
+from shared import postgres  # noqa: E402
+from shared.postgres import room  # noqa: E402
+
+OF_A_COPY = "--of-a-copy" in sys.argv[1:]
+SECONDS_TO_BE_LET_OUT = 30      # so long nobody need be reached: the network may let a box out only some seconds after it was made
+
+
+def main():
+    many = 0
+    for faults in (of_the_database(), of_the_api()):
+        for fault in faults:
+            say("FAULT: " + fault)
+            many += 1
+    say("FAIL" if many else "PASS")
+    sys.exit(1 if many else 0)
+
+
+def of_the_database():
+    """Prints the report, and gives what is wrong in it. Each question is a statement of its own, so each has the time core_reader may take."""
+    try:
+        with reached(lambda: postgres.connect(os.environ["VERIFY_DSN"], connect_timeout=10)) as reader:
+            parts = reader.execute("SELECT part, must_be_nought FROM core_report_parts()").fetchall()
+            if not parts:
+                yield "the report of the database has no parts"
+            for part, must_be_nought in parts:
+                yield from of_a_part(reader, part, must_be_nought)
+            say(of_the_disk(reader))
+    except postgres.Error as why:
+        yield "the database gave no whole report: %s" % str(why).strip()
+
+
+def of_the_disk(reader):
+    """How much of the disk of the database is free. It is no fault, for nothing is broken yet: a write that finds no room is one, and the report tries that."""
+    free = room.percent_free(*reader.execute(room.ASKED).fetchone())
+    if free is None: return "nobody watches the disk of the database: its server was not told how large it is (brain.disk)"
+    return "disk_free_percent %d%s" % (free, ". TO DO: make room, or make the disk larger. Once it is full nothing new is taken, and the database may stop" if free < room.FEWEST else "")
+
+
+def of_a_part(reader, part, must_be_nought):
+    """Prints the numbers of this part, and gives what is wrong in them. A number that is not whole is not printed as if it were."""
+    numbers, looked_at, failed, left_out = whole(reader, part)
+    if must_be_nought and not (numbers or failed or left_out):
+        failed = "the database said nothing"
+    if OF_A_COPY and numbers.get("worker_is_off"):
+        say("TO DO: %s. Switch it on when all is looked at" % looked_at["worker_is_off"])
+        return
+    if must_be_nought:
+        yield from ("%s is %d and must be 0: %s" % (name, value, looked_at[name]) for name, value in numbers.items() if value)
+    if failed:
+        yield "%s: %s" % (part, failed)
+    if left_out and must_be_nought:
+        yield "%s must be 0 and was not looked at whole: %s" % (part, left_out)
+    elif left_out:
+        say("%s %s" % (part, left_out))
+    if not failed and not left_out:
+        for name, value in numbers.items():
+            if not (must_be_nought and value):
+                say("%s %d" % (name, value))
+
+
+def whole(reader, part):
+    """({name: value} added up over all pieces of the part, {name: what was looked at}, why a piece could not be read, why one was left out). None where nothing was."""
+    numbers, looked_at, failed, left_out, after = {}, {}, None, None, None
+    while True:
+        lines = piece(reader, part, after)
+        if any(line.left_out for line in lines):
+            lines = piece(reader, part, after)          # somebody held the table, or the time was over: once more
+        for line in lines:
+            if line.value is not None:
+                numbers[line.name] = numbers.get(line.name, 0) + line.value
+                looked_at[line.name] = line.looked_at
+            elif line.left_out:
+                left_out = line.looked_at
+            else:
+                failed = line.looked_at
+        after = lines[0].go_on if lines else None       # every line of a piece says the same
+        if after is None:
+            return numbers, looked_at, failed, left_out
+
+
+def piece(reader, part, after):
+    return reader.execute("SELECT name, value, looked_at, left_out, go_on FROM core_report(%s, %s)", (part, after)).fetchall()
+
+
+def of_the_api():
+    """Prints what /readyz says, and gives what is wrong in it."""
+    try:
+        with reached(lambda: urllib.request.urlopen(os.environ["BRAIN_API"] + "/readyz", timeout=10)) as answer:
+            said = json.load(answer)
+    except urllib.error.HTTPError as answer:
+        yield "the API is not ready: %s" % answer.read(500).decode("utf-8", "replace")
+        return
+    except (OSError, ValueError) as why:
+        yield "the API does not answer: %s" % why
+        return
+    say("form %s, step %s" % (said["form"], said["step"]))
+    step, _ = of_this_image()
+    where = "the database is at step %s and this image at %d" % (said["step"], step)
+    if said["step"] < step or said["oldest_api"] > step:
+        yield where
+    elif said["step"] > step:
+        say("%s. It runs with an API of step %s and later, so this is no fault" % (where, said["oldest_api"]))
+
+
+def reached(ask):
+    """What `ask` gives. Where nobody is reached it asks again for a while; an answer, also a bad one, is an answer."""
+    late = time.monotonic() + SECONDS_TO_BE_LET_OUT
+    while True:
+        try:
+            return ask()
+        except (postgres.NoConnection, OSError) as why:
+            if isinstance(why, urllib.error.HTTPError) or time.monotonic() > late:
+                raise
+        time.sleep(2)
+
+
+def say(text):
+    print("verify: " + text, flush=True)
+
+
+if __name__ == "__main__":
+    main()

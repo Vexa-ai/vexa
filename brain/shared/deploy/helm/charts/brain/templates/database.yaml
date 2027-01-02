@@ -1,0 +1,49 @@
+{{- if .Values.database.enabled }}
+{{- /* Makes the database of a new Brain, and takes its next steps before every upgrade. With database.hook false the first install is a job of the
+       release itself, tried again until the database that the same release makes answers; every upgrade is a hook all the same. */ -}}
+{{- $plain := and (not .Values.database.hook) .Release.IsInstall }}
+{{- /* said here, before anything is made, rather than by a job that fails */ -}}
+{{- if and .Release.IsInstall (not .Values.database.firstKeeperEmail) }}
+{{- fail "database.firstKeeperEmail: whoever proves this address first keeps the new Brain" }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "brain.fullname" . }}-database{{ if $plain }}-install{{ end }}
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+  {{- if not $plain }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+  {{- end }}
+spec:
+  backoffLimit: {{ if $plain }}6{{ else }}0{{ end }}
+  activeDeadlineSeconds: 1800
+  template:
+    metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}database}}
+    spec:
+      restartPolicy: Never
+      {{- include "brain.podCommon" . | nindent 6 }}
+      containers:
+      - name: database
+        image: {{ include "brain.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        args: [database]
+        {{- include "brain.secCtx" . | nindent 8 }}
+        env:
+        - {name: FIRST_KEEPER_EMAIL, value: {{ .Values.database.firstKeeperEmail | quote }}}
+        - {name: CORE_APP_CONNECTIONS, value: {{ include "brain.appConnections" . | quote }}}
+        {{- include "brain.fromSecret" (list "MIGRATE_DSN" .Values.secrets.admin "owner.dsn") | nindent 8 }}
+        {{- include "brain.fromSecret" (list "BRAIN_DSN" .Values.secrets.name "app.dsn") | nindent 8 }}
+        {{- include "brain.fromSecret" (list "VERIFY_DSN" .Values.secrets.name "verify.dsn") | nindent 8 }}
+        {{- include "brain.dbcaEnv" . | nindent 8 }}
+        resources: {{- toYaml .Values.database.resources | nindent 10 }}
+        volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+        {{- include "brain.dbcaMount" . | nindent 8 }}
+      volumes:
+      - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+      {{- include "brain.dbcaVolume" . | nindent 6 }}
+{{- end }}

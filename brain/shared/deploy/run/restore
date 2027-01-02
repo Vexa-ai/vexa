@@ -1,0 +1,79 @@
+#!/bin/bash
+# Does the database come back from its copy?   BRAIN_IMAGE=<image> restore <copy>
+#
+# <copy> is a file that `pg_dump -Fc` made. It is put up in a new, empty PostgreSQL 17 on this machine, the image is started on it, and it is
+# asked what `verify` and `command check` ask. Exit 0: it came back whole. The database in use is never touched.
+#
+# A copy holds real Automations, and they must not write to anybody a second time. So all of this runs without any network: the containers
+# share one that has no way out. All of it is called brain-trial-restore-<mark> and something behind it (../proofs/boxes). Everything is removed at the end,
+# and after RESTORE_SECONDS (7200) in any case.
+#
+# A point in time between two copies is another thing: README.md, «Back to a moment».
+set -euo pipefail
+copy=$(realpath "${1:?which copy: a file of pg_dump -Fc}")
+image=${BRAIN_IMAGE:?which image of the Brain}
+boxes=$(dirname "$0")/../proofs/boxes
+name=$("$boxes" new restore)
+limit=${RESTORE_SECONDS:-7200}
+postgres=$(sed -n 's/^POSTGRES_IMAGE=//p' "$(dirname "$0")/../compose/images.env")
+say() { echo "restore: $*"; }
+
+folder=$(mktemp -d)
+guard=$("$boxes" clear-in "$limit" "$name")
+clean() { if "$boxes" clear "$name"; then kill -- "-$guard" 2>/dev/null || true; fi; rm -rf "$folder"; }
+trap clean EXIT
+say "its boxes are called $name"       # imagecheck.sh reads this line
+
+# in_image <file of settings> <command>...   runs a command of the image beside the new database, one at a time: they have one name
+in_image() {
+  local settings=$1; shift
+  docker run --rm -i --name "$name-run" --network "container:$name-pg" --user "$(id -u):$(id -g)" --memory 1g --env-file "$settings" \
+    -v "$folder:/restore" --entrypoint "$1" "$image" "${@:2}"
+}
+
+say "a new, empty PostgreSQL 17"
+umask 077
+od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$folder/password"
+docker run -d --name "$name-pg" --network none --memory 4g -v "$folder/password:/password:ro" -v "$name-data:/var/lib/postgresql/data" \
+  -e POSTGRES_PASSWORD_FILE=/password -e POSTGRES_DB=brain "$postgres" >/dev/null
+# over TCP: while it is being made, the server answers on its socket alone
+for try in $(seq 60); do
+  docker exec "$name-pg" pg_isready -q -h 127.0.0.1 -U postgres -d brain && break
+  [ "$try" != 60 ] || { say "it does not start"; exit 1; }
+  sleep 1
+done
+
+say "keys of its own"
+: > "$folder/none"
+printf 'host=127.0.0.1 dbname=brain user=postgres password=%s\n' "$(cat "$folder/password")" \
+  | in_image "$folder/none" /app/shared/deploy/run/new-keys --into /restore
+brain=$folder/brain admin=$folder/brain-admin
+{ echo "MIGRATE_DSN=$(cat "$admin/owner.dsn")"; echo "BRAIN_DSN=$(cat "$brain/app.dsn")"; echo "VERIFY_DSN=$(cat "$brain/verify.dsn")"; } > "$folder/owner"
+{ echo "BRAIN_DSN=$(cat "$brain/app.dsn")"; echo "PANEL_ORIGIN=https://restore.example.test"; echo "BRAIN_LISTEN_ON=127.0.0.1"
+  echo "BRAIN_ENCRYPTING_KEY=/restore/brain/encrypting.key"; echo "BRAIN_SIGNING_KEY=/restore/brain/signing.key"
+  echo "BRAIN_MACHINE_PUBKEY=/restore/brain/machine.pub"; } > "$folder/api"
+{ echo "VERIFY_DSN=$(cat "$brain/verify.dsn")"; echo "BRAIN_API=http://127.0.0.1:8080"; } > "$folder/verify"
+
+say "the copy"
+# The users belong to the server and are not in a copy. Making a Brain makes them, so one is made beside it, and nobody looks at it again.
+docker exec "$name-pg" createdb -U postgres users
+sed 's/dbname=brain/dbname=users/' "$folder/owner" | grep '^MIGRATE_DSN=' > "$folder/users"
+echo "FIRST_KEEPER_EMAIL=keeper@example.test" >> "$folder/users"
+in_image "$folder/users" /app/shared/deploy/run/start database
+docker exec -i "$name-pg" pg_restore -U postgres -d brain --exit-on-error < "$copy"
+
+say "the image on it"
+in_image "$folder/owner" /app/shared/deploy/run/start database
+docker run -d --name "$name-api" --network "container:$name-pg" --user "$(id -u):$(id -g)" --memory 1g --env-file "$folder/api" \
+  -v "$folder/brain:/restore/brain:ro" "$image" api >/dev/null
+for try in $(seq 60); do
+  in_image "$folder/none" python -c 'import urllib.request as ask; ask.urlopen("http://127.0.0.1:8080/readyz", timeout=5)' 2>/dev/null && break
+  [ "$try" != 60 ] || break       # verify says what is wrong
+  sleep 2
+done
+in_image "$folder/verify" /app/shared/deploy/run/verify --of-a-copy || { docker logs --tail 20 "$name-api"; say "it did not come back whole"; exit 1; }
+
+say "what is made from the rest, against what it is made from"
+docker rm -f "$name-api" >/dev/null
+in_image "$folder/owner" python -B -m core.api.server.command check || { say "it did not come back whole"; exit 1; }
+say "it came back whole"

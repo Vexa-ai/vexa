@@ -1,7 +1,6 @@
 apiVersion: v2
-appVersion: v1
-description: brain-api, brain-migrate, brain-verify. Generic; every
-  address and secret comes from values.
 name: brain
+description: The Brain in a cluster. The API with its Worker, Edge, and if wanted the Broker and a pooler. Every address and every Secret comes from the values
 type: application
-version: 0.2.47
+version: 0.3.0
+appVersion: v1

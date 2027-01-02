@@ -1,131 +1,61 @@
-"""One transaction as one caller, and the row readers that stand on it."""
+"""The road to the database. There is no other."""
 
 import contextlib
-import json
-import psycopg
-import time
-import uuid
+import threading
 
-from core.api.request import context
-from core.api.request import errors
-from core.api.request import postgres
-from core.api.request import statement_times
-from core.api.request import time_bound
+from core.api.request import pool, refusal, time_limit
+from core.api.request.forms import Caller
+from shared import postgres
 
-ALL = "00000000-0000-0000-0000-000000000001"   # everyone: the group each person is in, and the reader a public fact is read as
-SEE = "SELECT core_may_see(%s)"
+HERE = threading.local()    # .open: a write is open on this thread
 
-
-def U(x, what="id"):
-    try: return str(uuid.UUID(str(x)))
-    except Exception as exc: raise errors.Fail(400, "%s is not a uuid%s" % (what, errors.cut_hint(x))) from exc
+# Two settings of PostgreSQL go with it, in the same question, so they cost no time. lock_timeout: whoever waits for the write of
+# another hears "busy" before the time of the request is over. jit: to compile a statement takes longer than any of ours runs.
+BEGIN = """
+SELECT core_act_as(account => %s, through => %s, at_group => %s, until => %s, fresh => %s, session => %s, automation => %s,
+                   acts_for => %s, by_grant => %s, program => %s, tool => %s, only_look => %s, site => %s),
+       set_config('lock_timeout', %s, true) AS lock_timeout, set_config('jit', 'off', true) AS jit"""
 
 
-def as_id(made, v):
-    """a batch op's id field: a name an earlier op of this batch gave with as, with or without its leading $, -> the id it made;
-    anything else as it is"""
-    if isinstance(v, str):
-        if v in made: return made[v]
-        other = v[1:] if v.startswith("$") else "$" + v
-        if other in made: return made[other]
-    return v
-
-
-def R(made, v, what="id"):
-    """U of a batch op's id field after as_id; a name that is no uuid and no earlier op's as says so"""
-    v = as_id(made, v)
-    try: return U(v, what)
-    except errors.Fail:
-        if isinstance(v, str) and v and not errors.HEXISH.fullmatch(v):
-            raise errors.Fail(400, "%s is not a uuid, and no op earlier in this batch has as=%s" % (what, v[:100])) from None
-        raise
-
-
-def tx(caller):
-    """The way in: one transaction as `caller`, inside the request's bound (postgres.Slot). Its first statement tells the database, once and
-    in one piece, who acts and how they came in (context.acting), and the database decides by it. Nothing else in the API says it
-    (shared/checks/gates/codegate)"""
-    class T:
-        def __enter__(s):
-            # What is known of the caller is put together before a connection is held: it may open a transaction of its own
-            # (context.connector_files), and two connections held by one request could wait on each other when the pool is full.
-            acting = context.acting(caller)
-            context.AGENT.klass = (acting.get("caller"), acting["class"])
-            s.cm = postgres.Slot(); s.c = s.cm.__enter__()
-            s.t = s.c.transaction(); s.t.__enter__()
-            # jit is off: the access functions put the expected cost of nearly every statement past jit_above_cost once the tables
-            # are large, and compiling then takes longer than the statement. It goes with the caller, so it costs no round trip.
-            s.c.execute("SELECT core_act(%s::jsonb), set_config('lock_timeout', %s, true), set_config('jit', 'off', true)",
-                        (json.dumps(acting), time_bound.wait_ms()))
-            # The database's own timing, only for a signed-in caller whose request asks for it. The server's process id goes with it
-            # for the look at what a statement waits on: through a pooler the client's is another.
-            s.timed = getattr(context.AGENT, "timed", None) is not None and getattr(context.AGENT, "signed", False) is True
-            if s.timed: s.c._wait_pid = s.c.execute("SELECT set_config('core.timing', 'on', true), pg_backend_pid()").fetchone()[1]
-            return s.c
-        def __exit__(s, *a):
-            if getattr(s, "timed", False): s.c._wait_pid = None
-            if a[0] is None and getattr(s, "timed", False):   # read before the commit: the setting ends with the transaction
-                try: statement_times.db_timed(s.c.execute("SELECT current_setting('core.timing_acc', true)").fetchone()[0])
-                except psycopg.Error: pass                    # the commit below then answers for the transaction
-            t = time.monotonic()
-            try: return s.t.__exit__(*a)
-            finally:
-                statement_times.stmt_time("commit" if a[0] is None else "rollback", t)
-                s.cm.__exit__(None, None, None)
-    return T()
+def must_have_none():
+    """Said by whoever opens a write, or waits for that of another thread: one that is open here holds the connection the other may need."""
+    if getattr(HERE, "open", False): raise RuntimeError("one write inside another: hand the open one on")
 
 
 @contextlib.contextmanager
-def shared():
-    """a transaction in which nobody acts yet, for the uses that several callers write together: each is named by act_as in a
-    savepoint of its own. The way in for one caller is tx. A lock waited on is refused before the bound, and jit is off, as in tx"""
-    with postgres.Slot() as c, c.transaction():
-        c.execute("SELECT set_config('lock_timeout', %s, true), set_config('jit', 'off', true)", (time_bound.wait_ms(),))
-        yield c
+def as_caller(caller: Caller):
+    """Opens a write as this Account. All inside it sees with that Account's eyes; at the end all of it is written, or nothing."""
+    must_have_none()
+    HERE.open = True
+    try:
+        with pool.take_connection() as connection, on_connection(connection, caller) as base: yield base
+    except postgres.Error as error: raise _also(caller, refusal.from_database(error)) from error
+    except refusal.Refusal as no: raise _also(caller, no)
+    finally: HERE.open = False
 
 
-def act_as(c, who):
-    """from here the statements of this transaction are asked as `who`: the operator for what only it may write or read beside a
-    caller's own write, and back. The class and the marks tx set stay: they name their caller, so they count for nobody else"""
-    c.execute("SELECT set_config('core.caller', %s, true)", (str(who),))
+@contextlib.contextmanager
+def on_connection(connection, caller: Caller):
+    """The same on a connection that is not of the pool: changes/listener.py has one of its own."""
+    with connection.transaction():
+        base = Base(connection)
+        base.execute(BEGIN, (*caller, "%dms" % max(1, (time_limit.time_left() - 1) * 1000)))    # Caller has its fields in this order
+        yield base
 
 
-def through_confirm(c):
-    """marks this transaction as a person's own press on the confirm page; signin/confirm.py alone asks for it"""
-    c.execute("SELECT set_config('core.via', 'confirm', true)")
+class Base:
+    """The open write."""
+
+    def __init__(self, connection): self._connection = connection
+
+    def execute(self, sql: str, values: tuple = ()) -> list:
+        """The rows, each read by place or by name, so no two columns may have one name. After a refusal nothing more can be done in this write."""
+        try: return self._connection.execute(sql, values).fetchall()
+        except postgres.Error as error: raise refusal.from_database(error) from error
 
 
-_BOUNDED_CORE = False                       # True once the database is seen to carry core_bounded_until()
-
-
-def bounded_core():
-    """-> whether the database reads core.bounded. A task token is refused until it does, so a task never runs with the
-    mark set on a core that ignores it. Only a True answer is cached (a migration can land while this process runs)."""
-    global _BOUNDED_CORE
-    if not _BOUNDED_CORE:
-        with postgres.Slot() as c:
-            _BOUNDED_CORE = bool(c.execute("SELECT to_regprocedure('public.core_bounded_until()') IS NOT NULL").fetchone()[0])
-    return _BOUNDED_CORE
-
-
-def may_see(caller, node):
-    with tx(caller) as c: return c.execute(SEE, (node,)).fetchone()[0]
-
-
-def refused(caller, n):
-    """a write the caller may not make on n: 403 naming the end when its change grant, its member link to a group with change, or
-    (when it sees nothing) its own grant on n ended (core_grant_ended); else 404 when it may not see n, 403 when it may"""
-    with tx(caller) as c: t = c.execute("SELECT core_grant_ended(%s)", (n,)).fetchone()[0]
-    if t: return errors.Fail(403, "may not change this node: the caller's grant on it ended at %s" % t.isoformat(), id=n, reason="grant_ended", ended=t.isoformat())
-    if not may_see(caller, n): return errors.Fail(404, "not found", id=n, reason="not_found")
-    return errors.Fail(403, "may not change this node", id=n, reason="not_allowed")
-
-
-def _row(caller, nid):
-    """(body object, rev, by) of a node the caller may see, else None"""
-    with tx(caller) as c:
-        r = c.execute("SELECT body, rev, by FROM node WHERE id = %s AND core_may_see(id)", (nid,)).fetchone()
-    if not r: return None
-    try: b = json.loads(r[0])
-    except (ValueError, TypeError): b = None
-    return (b if isinstance(b, dict) else {}, r[1], str(r[2]))
+def _also(caller, no):
+    """A program sees less than its person, so "not there" may mean that it was not let see it."""
+    if no.why == "not_found" and caller.through in ("program", "job"):
+        no.say = "%s Or it was not given to you: ask the person." % no.say
+    return no

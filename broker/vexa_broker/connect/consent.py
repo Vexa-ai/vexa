@@ -2,7 +2,7 @@
 
 The routes (`accounts.py`, `../own_caller/routes_setup.py`) say what differs: the consent link, the exchange of the code, the
 account's name and the permissions a grant carries. Here is what must not differ: a state is used once, by the person and the
-session that began it, within ten minutes; and a grant is stored before its connection says it is ready.
+session that began it, within `connect_minutes`; and a grant is stored before its connection says it is ready.
 """
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from typing import Callable
 
 from fastapi import HTTPException
 
+from .sign_in import STATE_PREFIX
 from ..broker import Broker
+from ..connections.limits import connect_seconds
 from ..outside.faults import ProviderError, UpstreamFault
 
 #: An unfinished setup — awaiting the person, no credential stored, no OAuth application saved —
@@ -22,8 +24,8 @@ from ..outside.faults import ProviderError, UpstreamFault
 PENDING_SETUP_TTL = 24 * 3600
 #: The SQL condition for an unfinished setup. A saved credential or OAuth application never matches.
 PENDING = "status='awaiting_user' AND version=0 AND oauth_app_version=0"
-STATE_SECONDS = 600
-CALLBACK = "/api/auth/callback/google"
+#: where the brain brings what came back from any sign-in; it says by its state whose it is
+CALLBACK = "/api/auth/callback"
 
 
 def same_label(a: str, b: str) -> bool:
@@ -35,8 +37,8 @@ def stale_before() -> float:
 
 
 def live_pending(b: Broker, actor: str, provider: str) -> list:
-    return b.sql("SELECT id,label,session,setup_spec FROM connections WHERE actor=? AND provider=?"
-                 " AND status='awaiting_user' AND version=0 AND oauth_app_version=0"           # PENDING
+    return b.sql("SELECT id,label,session,setup_spec FROM connections WHERE actor=? AND provider=?"  # nosec B608: PENDING is a constant
+                 f" AND {PENDING}"
                  " AND MAX(created,touched)>=? ORDER BY created DESC", (actor, provider, stale_before()), rows=True)
 
 
@@ -59,12 +61,12 @@ def set_up(b: Broker, who: dict, provider: str, label: str) -> dict:
 def begin(b: Broker, who: dict, cid: str, link: Callable[[str, str], str], grant: str = "") -> dict:
     """The consent link, ``link(state, challenge)``. Its state is kept as a hash, bound to this person and session; one begun
     earlier for the connection ends."""
-    state = "vxc_" + secrets.token_urlsafe(32)
+    state = STATE_PREFIX + secrets.token_urlsafe(32)
     _, challenge = b.pkce(state)
     url = link(state, challenge)
     b.sql("DELETE FROM oauth_states WHERE connection=? OR expires<?", (cid, time.time()))
     b.sql("INSERT INTO oauth_states(state_hash,actor,session,connection,expires,grant_name) VALUES (?,?,?,?,?,?)",
-          (hashlib.sha256(state.encode()).hexdigest(), who["actor"], who["session"], cid, time.time() + STATE_SECONDS, grant))
+          (hashlib.sha256(state.encode()).hexdigest(), who["actor"], who["session"], cid, time.time() + connect_seconds(), grant))
     b.audit(who, cid, "oauth.authorize", "requested")
     return {"authorize_url": url}
 
@@ -82,10 +84,10 @@ def _taken(b: Broker, who: dict, state: str) -> dict:
 
 
 def finish(b: Broker, who: dict, state: str, code: str, error: str, *, exchange: Callable, describe: Callable,
-           refusals: tuple = ()) -> dict:
+           refusals: tuple = (), route: str = CALLBACK) -> dict:
     """The provider's page sent the person back. ``exchange(row, verifier, grant)`` turns the code into the grant to keep;
     ``describe(row, value)`` says whose it is and the permissions it carries. ``refusals`` are the caller's own errors that mean
-    the consent did not hold."""
+    the consent did not hold; ``route`` is the address it came back to, for the log."""
     pending = _taken(b, who, state)
     cid = pending["connection"]
     refused = {"connection_id": cid, "status": "refused"}
@@ -105,14 +107,14 @@ def finish(b: Broker, who: dict, state: str, code: str, error: str, *, exchange:
                       ("ready", saved.version, account, permissions, cid))
         except HTTPException as exc:
             if exc.status_code < 500:
-                b.refused("oauth", "exchange_refused", CALLBACK)
+                b.refused("oauth", "exchange_refused", route)
                 b.audit(who, cid, "oauth.authorize", "refused")
                 return refused
             # The store failed (503, store_unavailable), or the callback address is not set (503): an outage, answered as one.
             b.audit(who, cid, "oauth.authorize", "failed")
             raise
         except (ProviderError, *refusals):
-            b.refused("oauth", "exchange_refused", CALLBACK)
+            b.refused("oauth", "exchange_refused", route)
             b.audit(who, cid, "oauth.authorize", "refused")
             return refused
         except UpstreamFault:

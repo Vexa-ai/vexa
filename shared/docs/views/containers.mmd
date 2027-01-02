@@ -33,6 +33,7 @@ flowchart LR
   end
   subgraph brain["brain"]
     brain_api["brain-api"]
+    brain_edge["brain-edge"]
     brain_broker["brain-broker"]
     brain_pkg["brain-pkg"]
   end
@@ -86,6 +87,8 @@ flowchart LR
   admin_api -->|"HTTP"| meeting_api
   gateway -->|"HTTP"| flows_api
   meeting_api -->|"HTTPS"| customer_webhook
+  brain_edge -->|"HTTP"| brain_api
+  brain_edge -->|"HTTP"| brain_broker
   brain_api -->|"HTTP"| brain_broker
   brain_pkg -->|"HTTP"| brain_api
   dashboard -->|"HTTP"| admin_api

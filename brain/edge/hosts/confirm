@@ -1,0 +1,24 @@
+# The host where a person says yes: an origin of its own, so no page of the Brain can press the button for them.
+# It lets through only what is named here. `EDGE_CONFIRM` is `on` or `off`.
+
+(confirm_off) {
+}
+
+(confirm_on) {
+	http://{$EDGE_CONFIRM_HOST:confirm.example.test} {
+		import to_https
+	}
+
+	https://{$EDGE_CONFIRM_HOST:confirm.example.test} {
+		import every_host
+		request_body {
+			max_size 8KB
+		}
+		route {
+			import only_paths
+			@allowed path /r/* /v1/confirm /api/auth/signin/* /api/auth/callback/* /api/auth/link /api/auth/signout
+			reverse_proxy @allowed {$EDGE_CORE_CONFIRM:core:8082}
+			respond 404
+		}
+	}
+}

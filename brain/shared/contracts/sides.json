@@ -1,0 +1,14 @@
+{
+ "says": "Who stands on each side of a contract, and what stands in for a side in the tests of the other. A side is a folder: one of its tests runs the examples, or holds what the side really wrote against the form. shared/checks/examples asks for all of it.",
+ "contracts": {
+  "api":      {"between": ["core/api/server", "edge"], "double": "shared/stand/brain", "the other side": "whoever calls: a page of a Package, a program of somebody. None of them stands here, so the double is tried in their place"},
+  "broker":   {"between": ["core/api/connections", "core/api/server"], "double": "shared/stand/service.py", "the other side": "the Broker, a program of its own beside brain/: its tests in broker/tests run the examples by the names of their files, so one that is renamed here is mended there",
+               "run by the other side": ["request", "stream", "bytes", "connection", "response", "asked_of_the_brain"]},
+  "database": {"between": ["core/api/request", "core/sql/create", "shared/deploy/run"], "double": "shared/stand/database"},
+  "fact":     {"between": ["core/sql/create", "core/api/steps"], "double": "shared/stand/nodes.py", "the other side": "whoever reads the history: a page, a program of somebody. In their tests the double gives each Fact once"},
+  "jobs":     {"between": ["core/api/tools", "installer"], "double": "shared/stand/brain", "the other side": "an Agent, a program of its own, of whoever wrote it. None stands here: shared/stand/agent.py does a job by the contract in its place", "run by the other side": ["job"]},
+  "language": {"between": ["core/api/language", "core/api/steps", "core/sql/reading", "installer"], "double": "none: it would be a second engine that runs such a text, beside the one it stands in for. One side writes the text and the other reads it, and both run the examples"},
+  "package":  {"between": ["installer", "core/sql/packages/install"], "double": "shared/stand/brain"},
+  "page":     {"between": ["installer"], "double": "none: it would be a second panel that draws, and the panel is a Package's", "the other side": "the panel, which reads what an install wrote. It is a Package and does not stand here, so nothing here runs the examples for it"}
+ }
+}

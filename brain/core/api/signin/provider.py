@@ -1,175 +1,135 @@
-"""The sign-in providers, as data (OpenID Connect issuers).
+"""The services one can sign in with. Each is described by data.
 
-Two sources: the declared provider (outside the core: shared/deploy/signin/<id>.json; load), and the ones the operator adds in its
-settings (added).
-
-The core keeps the generic primitive (round_trip.py and session.py: state, PKCE S256, nonce, the code exchange at the pinned token door,
-the claim checks, admission, sessions); which issuer it talks to, under which environment names, is read from one declaration:
-
-  {"id": "<a-z0-9->", "name": "<shown to people>", "type": "oauth",
-   "auth_url": "https://...", "token_url": "https://...", "jwks_uri": "https://...", "issuers": ["https://...", ...],
-   "scope": "openid ...", "env": "BRAIN_<X>_", "domain_claim": "<claim>", "domain_hint": "<auth parameter>", "picture_host": "<domain>"}
-
-load(path) -> P, frozen. Refused (ValueError, said plainly): a file that is not one JSON object with exactly these fields; an auth or token
-URL that is not https (no userinfo, no fragment, a host); no issuers; a bad id; more than one provider (a directory with more than
-one declaration, or a list): the declared provider's ids are not scoped by issuer, so two could map two people to one id.
-The token door is trusted as the source of the id token (OIDC Core 3.1.3.7: straight from it over TLS, no proxy, no redirect);
-jwks_uri is declared, not used.
-
-added(text, declared, readable) -> {id: Added}: the providers the operator adds beside the declared one, a JSON list in the settings
-(BRAIN_SIGNIN_PROVIDERS; unset or empty: none). Each entry has its own client and exactly one issuer, which no other provider here
-shares: a person who signs in through it is a person of that issuer and its subject (admit.open_id), never of an address. An entry:
-
-  {"id": "<a-z0-9->", "name": "<shown to people>", "issuer": "https://...", "auth_url": "https://...", "token_url": "https://...",
-   "client_id": "...", "secret_file": "/path/of/the/client/secret",
-   "scope": "openid email profile", "domains": ["example.com"], "domain_claim": "<claim>"}      (the last line: may be left out)
-
-domains: only a verified address in one of them is admitted, and it is admitted whatever the open sign-in mode; left out, the open
-sign-in mode alone decides. domain_claim: the id token must also name that domain in this claim."""
+Where a service is, and its secret, stand on the machine: whoever could change them from inside could come in as anybody. Which of them
+are on, in what order and under what name, the Keepers set from inside.
+"""
 
 import json
 import os
 import re
-import typing
 import urllib.parse
+from dataclasses import dataclass, field
 
-FIELDS = ("id", "name", "type", "auth_url", "token_url", "jwks_uri", "issuers", "scope", "env", "domain_claim", "domain_hint", "picture_host")
-ID = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
-ENV = re.compile(r"BRAIN_[A-Z][A-Z0-9]{0,31}_\Z")
-DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+\Z")
-WORD = re.compile(r"[a-z_]{1,32}\Z")
-VARS = ("CLIENT_ID", "SECRET_FILE", "ALLOW", "HD", "OPERATOR", "TOKEN_URL", "TEST", "STEPUP")   # the only names a declaration's env prefix opens
-DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "deploy", "signin")
+from core.api.nodes.settings import value_of
+from core.api.request import outside
+from core.api.request.refusal import Refusal
+from core.api.signin.host import Host
 
 
-ENTRY = ("id", "name", "issuer", "auth_url", "token_url", "client_id", "secret_file")   # what an added provider's entry must say
-ENTRY_MAY = {"scope": "openid email profile", "domains": [], "domain_claim": ""}        # and what it may
-RESERVED = ("own",)   # /api/auth/callback/own is another door
-
-
-class P(typing.NamedTuple):
+@dataclass(frozen=True)
+class Service:
+    """One service, by OpenID Connect. The page of this folder says how its file is written."""
     id: str
     name: str
-    type: str
+    issuers: tuple[str, ...]        # the names it may sign its answers with. By the first one its people are known
     auth_url: str
     token_url: str
-    jwks_uri: str
-    issuers: tuple
-    scope: str
-    env: str
-    domain_claim: str
-    domain_hint: str
-    picture_host: str
-
-    def var(self, k):
-        """the environment name of setting k (one of VARS): the declaration's prefix and k"""
-        if k not in VARS: raise KeyError(k)
-        return self.env + k
-
-
-def https(v, what):
-    u = urllib.parse.urlsplit(v) if isinstance(v, str) else None
-    if not u or u.scheme != "https" or not u.hostname or "@" in u.netloc or u.fragment or any(c.isspace() for c in v):
-        raise ValueError("%s must be an https address (a host, no userinfo, no fragment)" % what)
-    return v
-
-
-def _check_names(d):
-    if not isinstance(d["id"], str) or not ID.match(d["id"]): raise ValueError("id is 1-32 of a-z 0-9 -, starting with a letter")
-    for k in ("name", "scope"):
-        if not isinstance(d[k], str) or not 0 < len(d[k]) <= 200 or any(ord(c) < 32 for c in d[k]): raise ValueError("%s is 1-200 plain characters" % k)
-    if d["type"] != "oauth": raise ValueError("type is oauth")
-    if "openid" not in d["scope"].split(): raise ValueError("scope includes openid")
-
-
-def _check_claims(d):
-    if not isinstance(d["env"], str) or not ENV.match(d["env"]): raise ValueError("env is a prefix BRAIN_<X>_")
-    for k in ("domain_claim", "domain_hint"):
-        if not isinstance(d[k], str) or not WORD.match(d[k]): raise ValueError("%s is a claim or parameter name" % k)
-    if not isinstance(d["picture_host"], str) or not DOMAIN.match(d["picture_host"]): raise ValueError("picture_host is a domain")
-
-
-def check(d):
-    """one declaration (a dict) -> P, or ValueError"""
-    if not isinstance(d, dict): raise ValueError("a declaration is one JSON object")
-    if set(d) != set(FIELDS): raise ValueError("a declaration has exactly the fields %s" % ", ".join(FIELDS))
-    _check_names(d)
-    for k in ("auth_url", "token_url", "jwks_uri"): https(d[k], k)
-    iss = d["issuers"]
-    if not isinstance(iss, list) or not iss or not all(isinstance(x, str) and x and not any(c.isspace() for c in x) for x in iss):
-        raise ValueError("issuers is a list of one or more issuers")
-    _check_claims(d)
-    return P(**dict(d, issuers=tuple(iss)))
-
-
-def load(path=None):
-    """the one provider declared at path (a file, or a directory of <id>.json files; default shared/deploy/signin) -> P. ValueError when
-    it is not exactly one well-formed declaration, or a file's name is not its id"""
-    path = path or DEFAULT
-    files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.endswith(".json")) if os.path.isdir(path) else [path]
-    if not files: raise ValueError("no sign-in provider is declared in %s" % path)
-    if len(files) > 1: raise ValueError("more than one sign-in provider is declared in %s (one only: open_id is not scoped by issuer)" % path)
-    with open(files[0], encoding="utf-8") as f: d = json.load(f)
-    if isinstance(d, list):
-        if len(d) != 1: raise ValueError("more than one sign-in provider is declared in %s (one only: open_id is not scoped by issuer)" % files[0])
-        d = d[0]
-    p = check(d)
-    if os.path.basename(files[0]) != p.id + ".json" and os.path.isdir(path): raise ValueError("%s declares id %s: its file is %s.json" % (files[0], p.id, p.id))
-    return p
-
-
-class Added(typing.NamedTuple):
-    """a provider the operator added: its declaration, its client, and its domain rule"""
-    p: P
     client_id: str
-    secret_file: str
-    domains: tuple
+    secret: str = field(repr=False)
+    scope: str = "openid email profile"
+    trusted: bool = False           # its word on an address also counts for others: what waits for that address is given out by it
+    domains: tuple[str, ...] = ()   # only addresses in one of these, and all of them, whoever else may come in
+    domain_claim: str = ""          # where it says that a domain is really theirs
+    domain_hint: str = ""           # how it is told which domain we expect
+    picture_host: str = ""          # pictures are taken from there alone
 
 
-def bare(iss):
-    """an issuer as it is compared with another: no scheme, no closing slash, lower-case"""
-    return iss.split("://")[-1].rstrip("/").lower()
+def providers(host: Host) -> list[dict]:
+    """The services one can sign in with here, without anything secret. None: people come in by a link."""
+    return [{"id": service.id, "name": name, "address": "%s/api/auth/signin/%s" % (host.origin, service.id)} for service, name in _on(host)]
 
 
-def _check_domains(d):
-    if not isinstance(d["domains"], list) or any(not isinstance(x, str) or not DOMAIN.fullmatch(x) for x in d["domains"]):
-        raise ValueError("domains is a list of domains, lower-case (no wildcard, no address)")
-    if d["domain_claim"] != "" and (not isinstance(d["domain_claim"], str) or not WORD.fullmatch(d["domain_claim"])): raise ValueError("domain_claim is a claim name")
-    if d["domain_claim"] and not d["domains"]: raise ValueError("domain_claim needs domains")
+def service_of(host: Host, id: str) -> Service:
+    for service, _ in _on(host):
+        if service.id == id: return service
+    raise Refusal(404, "no_such_service", "One cannot sign in with this service here.")
 
 
-def _entry(d, readable):
-    """one entry of the operator's list -> Added, or ValueError"""
-    if not isinstance(d, dict): raise ValueError("a provider is one JSON object")
-    if not set(ENTRY) <= set(d) <= set(ENTRY) | set(ENTRY_MAY):
-        raise ValueError("a provider has the fields %s and may have %s" % (", ".join(ENTRY), ", ".join(ENTRY_MAY)))
-    d = dict(ENTRY_MAY, **d)
-    _check_names(dict(d, type="oauth"))
-    if any(c in d["name"] for c in "<>&\"'"): raise ValueError("name holds no < > & or quote")
-    for k in ("issuer", "auth_url", "token_url"):
-        if "?" in https(d[k], k) or len(d[k]) > 512: raise ValueError("%s has no query and at most 512 characters" % k)
-    if not isinstance(d["client_id"], str) or not re.fullmatch(r"[!-~]{1,512}", d["client_id"]): raise ValueError("client_id is 1-512 plain characters")
-    if not isinstance(d["secret_file"], str) or not d["secret_file"] or not readable(d["secret_file"]): raise ValueError("secret_file must name a readable file")
-    _check_domains(d)
-    p = P(id=d["id"], name=d["name"], type="oauth", auth_url=d["auth_url"], token_url=d["token_url"], jwks_uri="", issuers=(d["issuer"],),
-          scope=d["scope"], env="", domain_claim=d["domain_claim"], domain_hint="", picture_host="")
-    return Added(p, d["client_id"], d["secret_file"], tuple(d["domains"]))
+def still_on(id: str, issuer: str) -> Service | None:
+    """The service somebody came in by, while it is on and is still the same one."""
+    return next((service for service, _ in _named() if service.id == id and service.issuers[0] == issuer), None)
 
 
-def added(text, declared, readable=lambda f: os.access(f, os.R_OK)):
-    """the operator's list (JSON text) beside the provider `declared` -> {id: Added}; ValueError, said plainly, for anything unsafe:
-    an id or an issuer used twice (the declared provider's included) would let two providers answer for one person"""
-    if not (text or "").strip(): return {}
-    try: ds = json.loads(text)
-    except ValueError: raise ValueError("it is not JSON") from None
-    if not isinstance(ds, list): raise ValueError("it is a JSON list of providers")
-    out: dict = {}
-    ids, issuers = {declared.id, *RESERVED}, {bare(x) for x in declared.issuers}
-    for n, d in enumerate(ds, 1):
-        try: a = _entry(d, readable)
-        except ValueError as e: raise ValueError("provider %d: %s" % (n, e)) from None
-        iss = bare(a.p.issuers[0])
-        if a.p.id in ids: raise ValueError("provider %d: the id %s is taken" % (n, a.p.id))
-        if iss in issuers: raise ValueError("provider %d: its issuer is another provider's" % n)
-        ids.add(a.p.id); issuers.add(iss); out[a.p.id] = a
-    return out
+def by_link(address: str = "") -> bool:
+    """Whether this address comes in by a link that is made on the machine. Everybody does while no service is described there. Beside one only a made-up
+    person does, where the machine says so: an address of `.test` belongs to nobody, so no service can ever confirm it."""
+    return not _described() or bool(outside.outside().settings.get("made_up_people")) and address.endswith(".test")
+
+
+def _on(host):
+    """On the host of the confirm page only the trusted service can say who somebody is."""
+    return [(service, name) for service, name in _named() if service.trusted or host.name == "main"]
+
+
+def _named():
+    """In the order of the Setting, with the names given there. Not set: all of them. A word that is not described on the machine is passed over."""
+    known = {service.id: service for service in _described()}
+    chosen = value_of("sign_in_services") if known else []
+    if chosen is None: return [(service, service.name) for service in known.values()]
+    return [(known[one["id"]], one["name"]) for one in chosen if one["id"] in known]
+
+
+def _described(): return outside.outside().settings["signin_services"]
+
+
+# ---- the files on the machine, read once at the start
+
+OURS = ("link", "own")           # what somebody came by when it was no service
+ID = re.compile(r"[a-z][a-z0-9-]{0,31}")
+DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
+WORD = re.compile(r"[a-z_]{1,32}")
+MUST = {"id", "name", "issuers", "auth_url", "token_url", "client_id"}
+MAY = {"scope", "trusted", "domains", "domain_claim", "domain_hint", "picture_host"}
+
+
+def services_from(folder: str) -> tuple[Service, ...]:
+    """`<id>.json` for each service, and its secret beside it in `<id>.secret`. A ValueError says which file is wrong and what is wrong
+    in it, never what stands in the secret; server/start.py then does not start."""
+    found, issuers = [], set()
+    for file in sorted(name for name in os.listdir(folder) if name.endswith(".json")):
+        try: service = _service(os.path.join(folder, file[:-len(".json")]))
+        except (OSError, ValueError, TypeError) as wrong: raise ValueError("%s: %s" % (file, wrong)) from wrong
+        same = issuers & {_bare(issuer) for issuer in service.issuers}
+        if same: raise ValueError("%s: its issuer is another service's, and two would then answer for one person" % file)
+        issuers |= {_bare(issuer) for issuer in service.issuers}
+        found.append(service)
+    if sum(service.trusted for service in found) > 1: raise ValueError("only one service may be trusted: it says who this Brain's own people are")
+    return tuple(found)
+
+
+def _service(path):
+    with open(path + ".json", encoding="utf-8") as file: said = json.load(file)
+    with open(path + ".secret", encoding="utf-8") as file: secret = file.read().strip()
+    if not isinstance(said, dict) or not MUST <= set(said) <= MUST | MAY:
+        raise ValueError("it must have %s and may have %s" % (", ".join(sorted(MUST)), ", ".join(sorted(MAY))))
+    service = Service(**{key: tuple(value) if isinstance(value, list) else value for key, value in said.items()}, secret=secret)
+    for right, wrong in (
+            (ID.fullmatch(service.id) and service.id == os.path.basename(path), "id is the name of the file: 1 to 32 of a-z 0-9 -"),
+            (service.id not in OURS, "id is a word of our own: %s" % ", ".join(OURS)),
+            (secret, "its secret is empty"),
+            (_plain(service.name, 200) and not set(service.name) & set("<>&\"'"), "name is 1 to 200 signs, none of < > & or a quote"),
+            (_plain(service.client_id, 512), "client_id is 1 to 512 signs"),
+            (_plain(service.scope, 200) and "openid" in service.scope.split(), "scope has openid in it"),
+            (_all(service.issuers, lambda one: _plain(one, 512)) and service.issuers, "issuers is a list, not an empty one"),
+            (_https(service.auth_url) and _https(service.token_url), "auth_url and token_url are https addresses without a query"),
+            (isinstance(service.trusted, bool), "trusted is true or false"),
+            (_all(service.domains, DOMAIN.fullmatch), "domains is a list of domains in small letters"),
+            (not service.domain_claim or WORD.fullmatch(service.domain_claim), "domain_claim is the name of a claim"),
+            (not service.domain_hint or WORD.fullmatch(service.domain_hint), "domain_hint is the name of a parameter"),
+            (not service.picture_host or DOMAIN.fullmatch(service.picture_host), "picture_host is a domain")):
+        if not right: raise ValueError(wrong)
+    return service
+
+
+def _plain(text, most): return isinstance(text, str) and 0 < len(text) <= most and text.isprintable()
+
+
+def _all(values, fits): return isinstance(values, tuple) and all(isinstance(value, str) and fits(value) for value in values)
+
+
+def _https(address):
+    parts = urllib.parse.urlsplit(address) if _plain(address, 512) else None
+    return bool(parts) and parts.scheme == "https" and bool(parts.hostname) and "@" not in parts.netloc and not parts.query and not parts.fragment
+
+
+def _bare(issuer): return issuer.split("://")[-1].rstrip("/").lower()

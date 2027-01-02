@@ -1,6 +1,0 @@
-{
- "title": "an empty window",
- "schema": "worker.schema.json#/$defs/window_answer",
- "verdict": "accept",
- "value": []
-}

@@ -1,0 +1,159 @@
+# What is in force once a Package is installed, and for whom. Dana keeps «all», Anna keeps Acme, Boris and Fay work in Acme Sales, which is inside it, Eve is in nothing. All is invented.
+
+who | what they do | what must come out
+
+# ---- what one Group installs is for that Group and those below, and is trusted by nobody for it
+Anna | puts in Notes 1 at Acme | done
+Fay | asks for their Tools | add_memo, add_seal
+Eve | asks for their Tools | nothing
+Eve | opens tool:notes/add_memo | no such Node
+
+# ---- a Right that a Package gives ends with it; one that was given by hand stays
+Anna | gives Eve a look at tool:notes/add_seal by hand | yes
+Eve | opens tool:notes/add_seal | yes
+Eve | asks for their Tools | nothing
+Anna | puts in Notes 2 at Acme | done
+Fay | asks for their Tools | add_seal
+Eve | opens tool:notes/add_seal | yes
+
+# ---- what its own Tools alone write: the Nodes of a Kind, with all that is said of them
+Boris | writes Wax, a Seal with line, in Acme Sales, by a key | no: add_seal
+Boris | writes Wax, a Seal with line, in Acme Sales, by the Tool add_seal | yes
+Boris | writes Milk, a Memo with words, in Acme Sales | yes
+Boris | stamps Wax by a key | no: add_seal
+Boris | stamps Wax by the Tool add_seal | yes
+Boris | stamps Milk by a key | yes
+
+# ---- every Group has its own of a Collection that says so, and one does not see into that of another
+Fay | asks for the Memos of their Group | that of Acme Sales
+Eve | opens the Memos of the Group of Fay | no such Node
+Eve | asks for the Memos of their Group | the shared one
+
+# ---- what is made into a Collection stands in the Group of that Collection: whoever is in it sees it, and nobody else. A name of another Group does not go with it
+Fay | makes the Collection Leads in Acme Sales | yes
+Fay | makes Rye into Leads | that of Acme Sales
+Boris | looks for Rye | yes
+Eve | looks for Rye | no such Node
+Anna | looks for Rye | no such Node
+Eve | makes Oat into Leads | no: no such thing
+Fay | makes Bran into Leads, by a name of Acme Sales | that of Acme Sales
+Anna | makes the Collection Offers in Acme | yes
+Fay | makes Malt into Offers | no: it needs change there
+Fay | makes Malt into Leads, by a name of Acme | no: stands in another
+Boris | makes Malt into Leads and Offers | no: several Groups
+Fay | makes Malt into the Memos of their Group | that of Acme Sales
+Eve | makes Hops | their own
+
+# ---- an Automation of a Group's own Package goes outside for nobody; at «all» it does, by the Account made for it, once a Keeper gave that Account a Right there
+Anna | puts in Asker 1 at Acme | done
+Anna | asks why the Automations of Acme do not run | it asks a service for nobody: at a Group a person agrees to it first
+Anna | puts in Caller 1 at Acme | no: in_the_way
+Dana | puts in Caller 1 at all | done
+Dana | asks why the Automations of all do not run | it runs
+Dana | asks whether the Account caller sees connection:made-up | no
+Dana | asks whether the Account caller makes something | no: it needs change there
+Dana | lets the Account caller change in all | yes
+Dana | asks whether the Account caller sees connection:made-up | yes
+Dana | asks whether the Account caller makes something | yes
+Dana | opens connection:made-up | yes
+
+# ---- what a Package brings to «all» stands there, and what its Automation makes there too: everybody in «all» sees it. One that a version drops ends, whatever people tied to it
+Dana | opens automation:caller/ask | yes
+Eve | opens automation:caller/ask | yes
+Eve | opens what the Account caller made | yes
+Dana | ties a Journey of theirs to automation:caller/ask | yes
+Dana | switches automation:caller/ask off | yes
+Dana | asks why the Automations of all do not run | this Group switched it off
+Dana | puts in Caller 2 at all | done
+Dana | asks whether automation:caller/ask is there | no
+Eve | opens connection:made-up | yes
+
+# ---- a Group that a Package brings is closed: its Automations alone have a Right there. Whoever keeps the Group around it has none, and lets nobody in
+Anna | puts in Crew 1 at Acme | done
+Anna | opens group:crew/helpers | no such Node
+Anna | keeps group:crew/helpers | no
+Boris | opens group:crew/helpers | no such Node
+Anna | asks Boris into group:crew/helpers | no
+Dana | puts in Staff 1 at all | done
+Dana | keeps group:staff/helpers | no
+Dana | keeps group:staff/helpers, signed in again | no
+
+# ---- an Automation of «all» may lie in such a Group, in one at most. Then it works there, or where its Node stands, whichever is the narrower. Whoever keeps «all» still sees it and switches it off
+the worker | asks which is the narrower, all or Acme Sales | Acme Sales
+the worker | asks which is the narrower, Acme Sales or all | Acme Sales
+the worker | asks which is the narrower, all or all | all
+Dana | puts in Hounds 1 at all | done
+the worker | asks where automation:hounds/bark works, begun in all | group:hounds/yard
+the worker | asks where automation:hounds/bark works, begun in group:hounds/yard | group:hounds/yard
+the worker | asks where automation:hounds/bark works, begun in Acme Sales | nowhere
+Dana | puts in Hounds 2 at all | done
+the worker | asks where automation:hounds/bark works, begun in all | group:hounds/barn
+Dana | puts in Hounds 3 at all | no: an Automation lies in one Group at most beside the one where it stands
+Anna | asks which is the narrower, all or Acme | no: by the key they came by nobody does this
+Dana | opens group:hounds/barn | no such Node
+Dana | opens automation:hounds/bark | yes
+Dana | switches automation:hounds/bark off | yes
+Dana | asks why the Automations of all do not run | this Group switched it off
+
+# ---- a picture that nobody has ends after a day, and goes a day later; one that somebody has stays, whatever becomes of it
+Dana | puts in Album 1 at all | done
+Boris | writes Loose, a Portrait with line | yes
+Boris | writes Worn, a Portrait with line | yes
+Boris | writes Nils, a Sitter with the picture Worn | yes
+the worker | looks whether Loose is there | yes
+the worker | goes 1 round, a day apart | yes
+the worker | looks whether Loose is there | ended
+the worker | goes 2 rounds, a day apart | yes
+the worker | looks whether Loose is there | gone
+the worker | looks whether Worn is there | yes
+Boris | writes Newer, a Portrait with line | yes
+Boris | writes Nils, a Sitter with the picture Newer | yes
+the worker | goes 3 rounds, a day apart | yes
+the worker | looks whether Worn is there | gone
+the worker | looks whether Newer is there | yes
+Dana | puts in Album 2 at all | done
+Boris | writes Late, a Portrait with line | yes
+the worker | goes 3 rounds, a day apart | yes
+the worker | looks whether Late is there | yes
+the worker | looks whether Newer is there | yes
+
+# ---- how long, a Setting says. A shorter time holds from a day after it was set
+Dana | looks at Shelf 2 at all | new 2, in the way: miswritten
+Dana | looks at Shelf 3 at all | new 2, in the way: miswritten
+Dana | puts in Shelf 1 at all | done
+Boris | writes Oak, a Leaf with line | yes
+Boris | ends Oak | yes
+the worker | goes 2 rounds, a day apart | yes
+Dana | sets shelf.kept to 0 | no
+Dana | sets shelf.kept to 1 | yes
+the worker | goes its round | yes
+the worker | looks whether Oak is there | ended
+the worker | goes 1 round, a day apart | yes
+the worker | looks whether Oak is there | gone
+
+# ---- links that a version turns: what was there goes the other way, once, and whose it is stays; what is written after it stays as it is written
+Dana | puts in Talks 1 at all | done
+Boris | writes Tea, a Talk with line | yes
+Eve | writes Gil, a Visitor with line | yes
+Eve | writes Ida, a Visitor with line | yes
+Boris | gives Eve a look at Tea, their own | yes
+Eve | ties Gil to Tea by the link 452 | yes
+Dana | writes Rum, a Talk with line | yes
+Dana | writes Una, a Visitor with line | yes
+Dana | ties Una to Rum by the link 452 | yes
+Dana | looks at Talks 2 at all | changed 1, turns 1
+Dana | puts in Talks 2 at all | done
+Eve | ties Ida to Tea by the link 452 | yes
+the worker | turns Nodes to the new form until nothing is left | yes
+Eve | asks how Gil and Tea are tied | from Tea, by Eve
+Eve | asks how Ida and Tea are tied | from Ida, by Eve
+the worker | turns Nodes to the new form until nothing is left | yes
+Eve | asks how Ida and Tea are tied | from Ida, by Eve
+Dana | puts in Talks 3 at all | done
+the worker | turns Nodes to the new form until nothing is left | yes
+Eve | asks how Gil and Tea are tied | from Gil, by Eve
+
+# ---- a link of another Package tells of a Node, and changes nothing of it: the Tools of its Kind do not stand before it
+Boris | ties Wax to Milk by the link 451, by a key | no: add_seal
+Dana | puts in Lands 1 at all | done
+Boris | ties Wax to Milk by the link 451, by a key | yes

@@ -169,14 +169,14 @@ def test_no_token_is_failed_not_refused(kube):
 
 def test_the_key_and_token_are_in_no_log_line(kube, capsys):
     r, api, _ = kube
-    api.secrets["e2e-key-" + RID] = answer({"key": b64(KEY), "user_id": b64("4242")})
+    api.secrets["e2e-key-" + RID] = answer({"key": b64(KEY), "user_id": b64("424242424")})
     api.status[("DELETE", "/api/v1/namespaces/%s/secrets/e2e-key-%s" % (NS, RID))] = 500
     r.reply(RID, TP)
     api.status[("POST", "/api/v1/namespaces/%s/configmaps" % NS)] = 403
     with pytest.raises(Refused):
         r.ask_create(RID, TP)
     out = capsys.readouterr()
-    for s in (KEY, TOKEN, RID, "4242", TP):
+    for s in (KEY, TOKEN, RID, "424242424", TP):
         assert s not in out.out + out.err
 
 

@@ -6,7 +6,7 @@
                     "hook": "182fddde5d8369691f6cd3253a2157c95fc7010bfd14290d7d857df7dc81086f",
                     "relay": {"transcript.live": "/ws", "transcript.get": "/transcripts/{platform}/{native_meeting_id}",
                               "recording.media": "/recordings/{recording_id}/media/{media_file_id}/raw"},
-                    "unkept": ["recap.words", "recap.still_there", "call.link", "call.join"],
+                    "unkept": ["transcript.by_id", "recap.words", "recap.still_there", "call.link", "call.join"],
                     "calls": {"meetings.list": "48efd42082e8d2b682afc5804b83e2fd7e486ec462e6dcf1e037dd5fda9540fa",
                               "meeting.get": "33ff8497522b35b238e5bfdfe0878440f272f9866f2d3649c3b7c694b83995c6",
                               "meeting.auto_join": "25a9fff5c150bba97069b7d21c2b549f3307fc9517a3f4d50435f73fe761bb93",

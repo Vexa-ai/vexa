@@ -18,10 +18,9 @@ to read what is kept here.
 
 | Direction | Neighbour | Via | What crosses |
 |---|---|---|---|
-| consumes | brain-api (`brain/core/api/connections.py`) | `credential-broker.v1`, role `human` | connections started, listed, disconnected, deleted; a person's leave for a sensor |
+| consumes | brain-api (`brain/core/api/connections/broker.py`) | `credential-broker.v1`, role `human` | connections started, listed, disconnected, deleted |
 | consumes | brain-api and the worker | `broker.v1`, signed with the core's key | a call of a Connection under a person's Grant: the answer only |
-| consumes | brain-api (off by default) | `recap.v1`, signed with the core's key | the words of one call; the recap made of them with the operator's own model key |
-| consumes | brain-api, for an automation | `credential-broker.v1`, role `sensors` | the changes of a calendar a person gave leave for |
+| consumes | the brain-api that runs in production until this core takes its place; the core of this repository never | `credential-broker.v1`, role `sensors`, and `human` for a person's leave | the changes of a calendar a person gave leave for, the list and events of their hooks |
 | consumes | a service that keeps keys here | `held-connections.v1`, signed; a launched program's ticket | the kept key, to the service or program it belongs to |
 | consumes | another service, through the brain's edge | `POST /hooks/{hook}`, signed with that hook's secret | an event |
 | consumes | meeting-api (`bots/bot_accounts/`) | `credential-broker.v1`, role `bots` | bot accounts (ADR-0049): list by owner, get, put, state, delete, and the default per platform; a person's own LiveKit server: save, read without its secret, delete, and a listener's token for one room signed with it, all but delete switched off unless `VEXA_CONNECTIONS_LIVEKIT_SERVERS=on` |
@@ -49,7 +48,8 @@ What the callers' keys do and do not allow:
   `/api/internal/default-credential` and `/api/internal/livekit-server` (switched off unless `VEXA_CONNECTIONS_LIVEKIT_SERVERS=on`; until then it takes delete alone), and nothing else, through a door of their own ([`vexa_broker/bots`](vexa_broker/bots/README.md)).
   Without the key these routes do not exist.
 
-The inside, folder by folder: [`vexa_broker/README.md`](vexa_broker/README.md). Beside it, `guard.v1.json` holds the settings of the
+The inside, folder by folder: [`vexa_broker/README.md`](vexa_broker/README.md). Beside it, `Dockerfile` makes the image, `pyproject.toml` says which Python packages it needs and how its tests
+are run, `guard.v1.json` holds the settings of the
 request guard that may stand in front (its limits and bans are off here), and `uv.lock` every Python package by version and hash, so
 that each install gets the same ones. The flows, the two stores and the rules this
 service meets: [`shared/docs/docs/connections.mdx`](../shared/docs/docs/connections.mdx).

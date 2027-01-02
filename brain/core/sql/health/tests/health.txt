@@ -1,0 +1,74 @@
+# Is this Brain well, and is it seen when it is not. Dana keeps «all», Anna and Carl keep Acme. Whatever is spoiled here is spoiled past the guards, as a fault of ours would.
+
+who | what they do | what must come out
+
+# ---- people worked, and all is well
+Anna | makes the collection Archive | yes
+Anna | makes the collection Deals | yes
+Anna | makes the collection Contracts | yes
+Anna | puts Deals into Archive | yes
+Anna | puts Contracts into Archive | yes
+Anna | writes Offer | yes
+Anna | puts Offer into Deals | yes
+Anna | puts Offer into Contracts | yes
+Anna | writes Alone | yes
+Anna | writes Old | yes
+Anna | ends Old | yes
+the machine | compares with the truth | nothing differs
+the machine | asks what must be nought | nothing
+Dana, signed in again | switches the Worker false | yes
+the machine | asks what must be nought | worker_is_off
+Dana, signed in again | switches the Worker true | yes
+the machine | asks what must be nought | nothing
+
+# ---- each of the three is seen when it is wrong, and made again. `holders` is made from the two others and the links: it differs where one of them does
+the machine | spoils inside: a row gone | yes
+the machine | compares with the truth | holders, inside
+the machine | makes it again | inside 1
+the machine | spoils inside: a row too many | yes
+the machine | compares with the truth | holders, inside
+the machine | makes it again | inside 1
+the machine | spoils inside: the ways counted wrong | yes
+the machine | compares with the truth | inside
+the machine | makes it again | inside 1
+the machine | spoils ended | yes
+the machine | compares with the truth | ended
+the machine | makes it again | ended 1
+the machine | spoils holders | yes
+the machine | compares with the truth | holders
+the machine | makes it again | holders 1
+the machine | compares with the truth | nothing differs
+the machine | makes it again while Anna is connected | no: nobody else
+
+# ---- what must never be
+the machine | plants the Worker in Acme | yes
+the machine | asks what must be nought | groups_the_worker_got_into
+the machine | plants a name in a place that is gone | yes
+the machine | asks what must be nought | groups_the_worker_got_into, names_that_lead_nowhere
+the machine | takes from Acme Sales its only Keeper | yes
+the machine | asks what must be nought | groups_nobody_keeps, groups_the_worker_got_into, names_that_lead_nowhere
+# the move found it so in the older Brain and wrote it on the Group: no fault of this one, and still told
+the machine | says of Acme Sales that nobody kept it before | yes
+the machine | asks what must be nought | groups_the_worker_got_into, names_that_lead_nowhere
+the machine | asks how many Groups came without a Keeper | 1
+the machine | compares with the truth | holders, links
+
+# ---- what should have gone and did not
+the machine | asks what is late | nothing
+the machine | keeps a code that ran out long ago | yes
+the machine | asks what is late | late_passes
+the machine | keeps an answer from long ago | yes
+the machine | asks what is late | late_answers, late_passes
+
+# ---- what was left out is never nought
+the machine | asks for the report while the links are held | groups_the_worker_got_into: left out
+
+# ---- what went wrong in the Worker is told to who keeps the Brain
+the Worker | tells that changes were lost | yes
+Dana | asks what went wrong | changes_lost
+Dana | asks what went wrong while the disk is full | changes_lost, disk_full
+Anna | asks what went wrong | nothing
+
+# ---- nobody else asks
+Dana | asks for the report by hand | no
+Dana | makes everything again by hand | no

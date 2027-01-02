@@ -1,9 +1,0 @@
-{
- "title": "not a limits node",
- "schema": "limits.schema.json#",
- "verdict": "refuse",
- "value": {
-  "kind": "Settings",
-  "values": {}
- }
-}

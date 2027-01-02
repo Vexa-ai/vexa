@@ -1,0 +1,81 @@
+{
+ "title": "a Connection that takes a key of one's own beside the sign-in, and sets the person's own address for events",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "accept",
+ "value": {
+  "kind": "Connection",
+  "name": "example-feed",
+  "title": "An example",
+  "host": "api.example.com",
+  "auth": "person",
+  "key_header": "X-API-Key",
+  "grant_days": 365,
+  "sign_in": {
+   "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+   "key": {
+    "call": "connect",
+    "field": "key",
+    "account": "user_id"
+   },
+   "own_key": {
+    "call": "whose",
+    "account": "user_id",
+    "refused": [
+     "is_admin"
+    ],
+    "says": "With it one may do all that you may. You end it where you made it."
+   }
+  },
+  "hook": {
+   "scheme": "hmac",
+   "spec": {
+    "format": "sha256-ts",
+    "signature_header": "x-webhook-signature",
+    "timestamp_header": "x-webhook-timestamp",
+    "id_field": "event_id"
+   },
+   "keep": [
+    "event_type",
+    "data.item.id"
+   ]
+  },
+  "calls": {
+   "whose": {
+    "method": "GET",
+    "path": "/auth/me",
+    "money": false,
+    "keep": [
+     "user_id",
+     "is_admin"
+    ]
+   },
+   "webhook.set": {
+    "method": "PUT",
+    "path": "/user/webhook",
+    "money": false,
+    "body": {
+     "webhook_url": "{hook.url}",
+     "webhook_secret": "{hook.token}",
+     "webhook_events": {
+      "item.done": true
+     }
+    },
+    "keep": [
+     "webhook_url"
+    ]
+   },
+   "connect": {
+    "method": "POST",
+    "path": "/connect",
+    "args": [
+     "id_token"
+    ],
+    "money": false,
+    "keep": [
+     "user_id",
+     "key"
+    ]
+   }
+  }
+ }
+}

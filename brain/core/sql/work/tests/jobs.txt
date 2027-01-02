@@ -1,0 +1,374 @@
+# Jobs, with core/sql up to this folder. One file, longer than most: one story, in which each line rests on those before it.
+
+who | what they do | what must come out
+# ---- who asked for a job: the person who pressed, and nobody who wrote into it later
+Anna | asks for the job Letter | yes
+an agent | asks what waits | Letter for Anna
+Anna | asks what waits | no: by the key they came by nobody does this
+Anna | lets Boris change Letter | yes
+Boris | writes other words into Letter | yes
+an agent | asks what waits | nothing
+helper-0 for Boris | takes Letter | no: you did not ask for this job
+helper-1 for Anna | takes Letter | no: you did not ask for this job
+# an agent works in the Group where the job stands, and could write nothing into what somebody outside sees: so it says at once why it would wait for ever
+Anna | asks for Letter anew | no: somebody would see it who may not
+Anna | takes Letter back from Boris | yes
+Anna | asks for Letter anew | yes
+an agent | asks what waits | Letter for Anna
+Anna | asks for a job that names nothing | no: names what was asked for
+
+# ---- a program takes its person's jobs only
+Carl | lets in Clerk | yes
+Clerk | asks what waits | nothing
+Carl | asks for the job Invoice | yes
+Clerk | asks what waits | Invoice for Carl
+Carl | ends Invoice | yes
+
+# ---- one has it at a time, and the next goes on where it stopped
+helper-1 for Anna | takes Letter | yes
+an agent | asks what waits | nothing
+an agent | asks about Letter | Letter for Anna
+helper-2 for Anna | takes Letter | taken
+helper-1 for Anna | is at page 3 | yes
+helper-1 for Anna | is silent for too long | yes
+helper-1 for Anna | is at page 4 | no: silent for too long
+helper-2 for Anna | takes Letter | yes, from page 3
+helper-1 for Anna | is at page 4 | taken
+helper-2 for Anna | puts it down | yes
+helper-2 for Anna | is at page 5 | no: put down
+Anna | asks for the job Errand | yes
+helper-3 for Anna | and helper-4 for Anna take Errand at the same moment | one of them
+Anna | says that Errand is done | yes
+helper-5 for Anna | takes Errand | no: this job is over
+
+# ---- what its person agreed to stays as it was
+Anna | asks for the job Study | yes
+Anna | writes 500 cents into what was asked for with Study | no: stays as it was made
+Anna | asks for Study with 500 cents | yes
+an agent | asks about Study | Study for Anna
+helper-8 for Anna | takes Study | yes
+helper-8 for Anna | says in Study how it goes | yes
+helper-8 for Anna | is at page 2 | yes
+Anna | ties Study to Letter | yes
+helper-8 for Anna | is at page 2 | yes
+# the yes is for what was asked for, that one Node and no other: whoever names another ends it, the agent that has the job too, and it gives itself none
+helper-8 for Anna | writes 900 cents into what was asked for with Study | no: stays as it was made
+helper-8 for Anna | asks for Study with 900 cents | yes
+helper-8 for Anna | is at page 3 | no: no longer what was asked for
+an agent | asks about Study | nothing
+Anna | asks for Study anew | yes
+an agent | asks about Study | Study for Anna
+Anna | asks for the job Survey | yes
+an agent | asks about Survey | Survey for Anna
+Anna, in helper-8 | ties Survey to Letter | yes
+an agent | asks about Survey | nothing
+
+# ---- how long the Facts of the edits are kept changes nothing: a yes that stands goes on, and one that ended does not come back
+the upkeep | takes out what Survey said before | yes
+an agent | asks about Survey | nothing
+Anna | asks for the job Digest | yes
+Anna | asks for Digest anew | yes
+helper-9 for Anna | takes Digest | yes
+the upkeep | takes out what Digest said before | yes
+helper-9 for Anna | is at page 3 | yes
+
+# ---- done once more it begins from the beginning, also long after
+helper-9 for Anna | says that Digest is done | yes
+helper-9 for Anna | puts it down | yes
+the clock | goes on 9 days for Digest | yes
+helper-10 for Anna | takes Digest | no: this job is over
+Anna | asks for Digest anew | yes
+helper-10 for Anna | takes Digest | yes
+helper-10 for Anna | is at page 1 | yes
+
+# ---- what its model has cost stays with the job, whoever has it, until it is over and asked for again
+helper-10 for Anna | hears an answer of its model for 300 | yes
+helper-10 for Anna | hears an answer of its model for 200 | yes
+helper-10 for Anna | is silent for too long | yes
+helper-13 for Anna | takes Digest | yes, from page 1
+helper-13 for Anna | hears what the job has cost | 500
+helper-13 for Anna | is at page 2 | yes
+helper-13 for Anna | puts it down | yes
+Anna | asks for Digest anew | yes
+helper-14 for Anna | takes Digest | yes, from page 2
+helper-14 for Anna | hears what the job has cost | 500
+helper-14 for Anna | says that Digest is done | yes
+helper-14 for Anna | puts it down | yes
+Anna | asks for Digest anew | yes
+helper-15 for Anna | takes Digest | yes
+helper-15 for Anna | hears what the job has cost | 0
+
+# ---- one press gives it to somebody else in the middle: who had it has it no more at once, and the next goes on from its place
+Anna | asks for the job Talk | yes
+helper-16 for Anna | takes Talk | yes
+helper-16 for Anna | is at page 4 | yes
+helper-16 for Anna | hears an answer of its model for 300 | yes
+Anna | keeps Talk for an agent of their own | yes
+helper-16 for Anna | hears an answer of its model for 200 | no: no longer what was asked for
+an agent | asks about Talk | nothing
+Anna | asks who has Talk | nobody
+helper-16 for Anna | is at page 5 | no: no longer what was asked for
+Anna, in chat-3 | takes Talk | yes, from page 4
+helper-16 for Anna | is at page 5 | taken
+Anna, in chat-3 | says in Talk how it goes | yes
+Anna, in chat-3 | is at page 6 | yes
+Anna | lets the Brain do Talk | yes
+Anna, in chat-3 | is at page 7 | no: no longer what was asked for
+an agent | asks about Talk | Talk for Anna
+helper-17 for Anna | takes Talk | yes, from page 6
+helper-17 for Anna | hears what the job has cost | 500
+Anna, in chat-3 | is at page 8 | taken
+helper-17 for Anna | is at page 7 | yes
+
+# ---- what its person is asked first, and what they switch off in the middle. They say it by their own hand, and only of what they were shown
+Anna | asks for the job Reply, which needs their word first | yes
+helper-18 for Anna | takes Reply | no: has not said yes
+Anna, in chat-3 | allows Reply | no
+Boris | allows Reply | yes
+helper-18 for Anna | takes Reply | no: has not said yes
+Anna | allows Reply | yes
+helper-18 for Anna | takes Reply | yes
+helper-18 for Anna | is at page 1 | yes
+Anna | forbids Reply | yes
+helper-18 for Anna | is at page 2 | no: no longer what was asked for
+Anna | allows Reply | yes
+helper-18 for Anna | is silent for too long | yes
+helper-19 for Anna | takes Reply | yes, from page 1
+helper-19 for Anna | puts it down | yes
+# what they take back says nothing, and nor does what they said before it
+Anna | allows Reply | yes
+Anna | takes back what was said of Reply last | yes
+helper-28 for Anna | takes Reply | no: has not said yes
+# and their own agent waits for their word as ours does
+Anna | keeps Reply for an agent of their own | yes
+Anna, in chat-3 | takes Reply | no: has not said yes
+Anna | lets the Brain do Reply | yes
+# asked for anew, it is asked of them anew
+Anna | asks for Reply with 300 cents | yes
+helper-20 for Anna | takes Reply | no: has not said yes
+
+# ---- a chat has its job as a key does: nobody else gets it, and the yes stays
+Anna | asks for the job Visit | yes
+Anna, in chat-1 | takes Visit | yes
+helper-11 for Anna | takes Visit | taken
+Anna | asks who has Visit | Anna
+Anna, in chat-1 | says in Visit how it goes | yes
+# the same person goes on with it in a new chat, from where it got to, and the older one hears so
+Anna, in chat-1 | is at page 2 | yes
+Anna, in chat-2 | takes Visit | yes, from page 2
+Anna, in chat-1 | is at page 3 | taken
+Anna, in chat-2 | says in Visit how it goes | yes
+Anna, in chat-1 | puts it down | yes
+Anna, in chat-2 | says in Visit how it goes | yes
+Anna, in chat-1 | takes Visit | yes, from page 2
+Anna, in chat-1 | puts it down | yes
+Anna | asks who has Visit | nobody
+an agent | asks about Visit | Visit for Anna
+Anna | asks for the job Parcel | yes
+Anna, in chat-1 | takes Parcel | yes
+# each call is a sign of life, whatever it asks for
+Anna, in chat-1 | has a moment left | yes
+Anna, in chat-1 | calls anything | has the job for longer
+Anna, in chat-1 | is silent for too long | yes
+Anna, in chat-1 | is at page 1 | no: silent for too long
+helper-12 for Anna | takes Parcel | yes
+Anna, in chat-1 | is at page 1 | taken
+helper-12 for Anna | is at page 1 | yes
+Anna, in chat-2 | asks for the job Chore | yes
+an agent | asks about Chore | nothing
+Anna, in chat-2 | takes Chore | yes
+
+# ---- the agent beside the core is told only of what is paid for: by the job itself, or by what its person said beforehand
+Fay | asks for the job Poem | yes
+an agent | asks what waits that is paid for | nothing
+Fay | asks for Poem with a model | yes
+an agent | asks what waits that is paid for | Poem for Fay
+Fay | asks for the job Song | yes
+an agent | asks what waits that is paid for | Poem for Fay
+Fay | says in Wish which model does their jobs | yes
+an agent | asks what waits that is paid for | Poem for Fay, Song for Fay
+# ---- a job that names a model which is no longer offered waits. It is not done by another in its place, though its person chose one for all their jobs
+Fay | asks for Song with a model that is no longer offered | yes
+an agent | asks what waits that is paid for | Poem for Fay
+Fay | asks for Song with a model | yes
+an agent | asks what waits that is paid for | Poem for Fay, Song for Fay
+Fay | says no more in Wish which model | yes
+an agent | asks what waits that is paid for | Poem for Fay, Song for Fay
+# ---- while the Brain pays: for whoever agreed and names no model. One that names a model is never paid so, also when nobody offers it any more
+Fay | asks for the job Rhyme | yes
+an agent | asks what waits while the Brain pays | Poem for Fay, Song for Fay
+Fay | agrees in Wish that the Brain pays | yes
+an agent | asks what waits while the Brain pays | Poem for Fay, Song for Fay, Rhyme for Fay
+an agent | asks what waits that is paid for | Poem for Fay, Song for Fay
+Fay | asks for Rhyme with a model that is no longer offered | yes
+an agent | asks what waits while the Brain pays | Poem for Fay, Song for Fay
+
+# ---- at a job one works in one Group, that in which the job stands: it reads what everybody there sees, and writes what nobody else sees
+Anna | writes Secret | yes
+Anna | writes Board | yes
+Anna | lets Carl see Board | yes
+Anna | asks for the job Report | yes
+helper-6 for Anna | takes Report | yes
+helper-6 for Anna | reads Secret | yes
+helper-6 for Anna | reads Board | yes
+helper-6 for Anna | writes other words into Secret | yes
+helper-6 for Anna | writes other words into Board | nothing was changed
+helper-6 for Anna | says something about Board | no
+helper-6 for Anna | shares Secret with Acme | no
+helper-6 for Anna | writes Draft | yes
+helper-6 for Anna | writes other words into Draft | yes
+helper-6 for Anna | says in Report how it goes | yes
+Anna | writes other words into Board | yes
+helper-6 for Anna | puts it down | yes
+# an agent in a chat too, and only while it has the job
+Anna, in chat-6 | writes other words into Board | yes
+Anna, in chat-6 | takes Report | yes
+Anna, in chat-6 | reads Secret | yes
+Anna, in chat-6 | writes other words into Board | nothing was changed
+Anna, in chat-6 | puts it down | yes
+Anna, in chat-6 | writes other words into Board | yes
+
+# ---- a job that stands in a Group of several is done for all of them, and does not read what its person alone sees
+Boris | makes the Collection Records in Acme Sales | yes
+Boris | writes Mail | yes
+Boris | asks in Acme Sales for the job Minutes | yes
+helper-21 for Boris | takes Minutes | yes
+helper-21 for Boris | reads Mail | not there
+helper-21 for Boris | writes Mila into the Collection Records | yes
+helper-21 for Boris | writes other words into Mila | yes
+
+# ---- others who may change the job there do not give the yes of its person, and do not keep it
+Boris | asks in Acme Sales for the job Basket | yes
+an agent | asks about Basket | Basket for Boris
+# ended and brought back: by the person themselves it goes on, by anybody else it waits for nobody until it is asked for anew
+Boris | ends Basket | yes
+an agent | asks about Basket | nothing
+Boris | brings Basket back | yes
+an agent | asks about Basket | Basket for Boris
+Fay | ends Basket | yes
+Fay | brings Basket back | yes
+an agent | asks about Basket | nothing
+Boris | asks for Basket anew | yes
+helper-26 for Boris | takes Basket | yes
+Boris | ends what was asked for with Basket | yes
+helper-26 for Boris | is at page 1 | no: no longer what was asked for
+Fay | brings back what was asked for with Basket | yes
+helper-26 for Boris | is at page 1 | no: no longer what was asked for
+an agent | asks about Basket | nothing
+Boris | asks for Basket anew | yes
+Boris | ends what was asked for with Basket | yes
+Boris | brings back what was asked for with Basket | yes
+an agent | asks about Basket | Basket for Boris
+# an agent of somebody else takes it in a chat: what it writes is not by the yes of Boris
+Fay, in chat-7 | takes Basket | yes
+Fay, in chat-7 | says in Basket how it goes | yes
+Fay, in chat-7 | puts it down | yes
+an agent | asks about Basket | nothing
+# who does the job writes in its text, and does not tie it to something else
+Boris | asks for Basket anew | yes
+helper-27 for Boris | takes Basket | yes
+helper-27 for Boris | says in Basket how it goes | yes
+helper-27 for Boris | is at page 1 | yes
+helper-27 for Boris | ties Basket to Records | yes
+helper-27 for Boris | is at page 2 | no: no longer what was asked for
+# a Package of this Group alone does not loosen what stays everywhere, and a yes is for the version it was given for
+an install at Acme Sales | brings a Kind of its own for what is asked for, which may be changed | yes
+Boris | asks for Basket anew | yes
+Fay | writes 900 cents into what was asked for with Basket | no: stays as it was made
+an agent | asks about Basket | Basket for Boris
+the upkeep | gives what was asked for with Basket a new form, with 900 cents | yes
+an agent | asks about Basket | nothing
+Boris | asks for Basket anew | yes
+an agent | asks about Basket | Basket for Boris
+
+# ---- and where every Group has its own of a Collection, it files in that of this Group
+an install at all | brings the Collection People, of which every Group has its own | yes
+helper-21 for Boris | writes Bea into People | in that of Acme Sales
+Eve | writes Lunch | yes
+Eve | asks for the job Tidy | yes
+helper-25 for Eve | takes Tidy | yes
+helper-25 for Eve | writes Dov into People | in that of Eve
+
+# ---- there it ties, files and ends as an agent of its person does, and what ended comes back
+Eve | makes the Collection Drawer | yes
+helper-25 for Eve | writes Ida into the Collection Drawer | yes
+helper-25 for Eve | ties Ida to Lunch | yes
+helper-25 for Eve | unties Ida from Lunch | yes
+helper-25 for Eve | takes Ida out of Drawer | yes
+helper-25 for Eve | ends Ida | yes
+
+# ---- what an Automation asks for by the Grant of a person it makes in several writes, and the yes lasts through all of them
+an install at all | brings the Package Watch, whose Automation stands in the Group Desk | yes
+an install at all | brings the Package Post, whose Automation stands in the Group Gate | yes
+Eve | gives a Grant to the Automation of Watch | yes
+Eve | keeps Round for later | yes
+Eve | keeps Lap for later | yes
+the database | lets the Automation of Watch change Round too | yes
+the database | lets the Automation of Post change Round too | yes
+the database | lets the Automation of Watch change Lap too | yes
+an Automation of Watch for Eve | lets the Brain do Round | yes
+an agent | asks about Round | Round for Eve
+an Automation of Watch | writes other words into Round | yes
+an agent | asks about Round | Round for Eve
+# not through one that has it name what was asked for with another job, nor one by another Automation, nor one after the Grant was taken back
+an Automation of Watch | has Round name what was asked for with Lap | yes
+an agent | asks about Round | nothing
+Eve | keeps Round for an agent of their own | yes
+Eve | has Round name what was asked for with Round | yes
+an Automation of Watch for Eve | lets the Brain do Round | yes
+an agent | asks about Round | Round for Eve
+an Automation of Post | writes other words into Round | yes
+an agent | asks about Round | nothing
+an Automation of Watch for Eve | lets the Brain do Lap | yes
+an agent | asks about Lap | Lap for Eve
+Eve | takes the Grant back | yes
+an Automation of Watch | writes other words into Lap | yes
+an agent | asks about Lap | nothing
+
+# ---- it ties a job before it names what was asked for: until then nobody has asked, and nobody takes it
+Eve | gives a Grant to the Automation of Watch | yes
+an Automation of Watch for Eve | makes the job Nap, which names nothing yet | yes
+an agent | asks about Nap | nothing
+Eve, in chat-20 | takes Nap | no: does not say what is asked for
+an Automation of Watch for Eve | ties Nap to Lunch | yes
+Eve | writes other words into Nap | yes
+an agent | asks about Nap | nothing
+an Automation of Watch for Eve | says what Nap asks for | yes
+an agent | asks about Nap | Nap for Eve
+an Automation of Watch for Eve | has Nap name nothing | yes
+an agent | asks about Nap | nothing
+# by the Grant too it names one of the same Group, or none
+an Automation of Watch for Eve | has Nap name what was asked for with Basket | no: names what was asked for
+Eve | takes the Grant back | yes
+
+# ---- two runs of one Automation for one person at the same moment: neither is refused
+Eve | gives a Grant to the Automation of Watch | yes
+# there is no such Collection of theirs yet
+an install at all | brings the Collection Trips, of which every Group has its own | yes
+an Automation of Watch for Eve | is let into their own of Trips in two runs at once | Eve, Eve
+# it is there, and this Automation comes to it for the first time
+an Automation of Watch for Eve | is let into their own of People in two runs at once | Eve, Eve
+# it comes by a new Grant
+Eve | takes the Grant back | yes
+Eve | gives a Grant to the Automation of Watch | yes
+an Automation of Watch for Eve | is let into their own of People in two runs at once | Eve, Eve
+
+# ---- a job that lasts follows what is there for its person, whoever made it: a meeting out of a calendar is made by a Package. What they do not see, and what ended, gives no key
+an Automation of Watch for Eve | makes the job Call, which names nothing yet | yes
+Eve | asks for the job Listen | yes
+helper-31 for Eve | takes Listen, which follows Call | yes
+helper-31 for Eve | is at page 1 | yes
+Eve | asks for the job Overhear | yes
+helper-32 for Eve | takes Overhear, which follows Secret | no: is not there for you
+Eve | ends Call | yes
+helper-31 for Eve | is at page 2 | no: no longer what was asked for
+
+# ---- a job ends with the Account of whoever asked for it, for nobody could take it any more; what was done already stays
+Eve | asks for the job Kite | yes
+Eve | asks for the job Jug | yes
+Eve | says that Jug is done | yes
+Anna | asks for the job Oar | yes
+Eve | ends their own Account | yes
+the database | looks how Kite stands | it has ended, and has no row
+the database | looks how Jug stands | it lives, and has no row
+the database | looks how Oar stands | it lives, and its row is there

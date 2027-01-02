@@ -1,0 +1,934 @@
+who | what they do | what must come out
+# Dana keeps «all». Anna and Carl keep Acme, which stands in «all». Acme Sales stands in Acme and sees there; Boris keeps it, and Fay may change what is in it. Both are closed. Eve is in no Group
+# but «all» and her own. All of them are made up.
+
+# ---- what one has for oneself, nobody else sees, and it is not told that it is there
+Anna | writes Plan | yes
+Anna | opens Plan | opened
+Boris | opens Plan | not there
+Eve | opens Plan | not there
+Eve | changes Plan | nothing was changed
+Anna | changes Plan | yes
+Anna | changes Plan | yes
+Anna | changes Plan as it was at the beginning | no: changed meanwhile
+
+# ---- a Right in a Group is one on all that stands there. To see is not to change, and to change is not to let others in
+Carl | writes Offer in Acme | yes
+Anna | changes Offer | yes
+Fay | opens Offer | opened
+Fay | changes Offer | nothing was changed
+Fay | writes Bid in Acme | no
+Eve | opens Offer | not there
+Fay | lets Fay change in Acme | no
+Boris | lets Fay change in Acme | no
+Boris | reads what the Brain says of Offer | nothing
+Anna | reads what the Brain says of Offer | it is told
+
+# ---- into a closed Group no Right comes from outside
+Boris | writes Target in Acme Sales | yes
+Fay | changes Target | yes
+Anna | opens Target | not there
+Dana | opens Target | not there
+Dana | opens Offer | not there
+
+# ---- a Node in one more Group is the same one there
+Boris | shares Target with Acme | no
+Anna | asks Boris to change in Acme | yes
+Boris | says yes to Acme | yes
+Fay | shares Target with Acme | no
+Boris | shares Target with Acme | yes
+Anna | changes Target | yes
+Eve | opens Target | not there
+Fay | takes Target out of Acme | no
+Anna | takes Target out of Acme | yes
+Anna | opens Target | not there
+Boris | opens Target | opened
+Anna | takes from Boris to change in Acme | yes
+Boris | opens Offer | opened
+Boris | changes Offer | nothing was changed
+
+# ---- who is not in a closed Group knows nothing of it, not that it is there; and only its own Keeper edits it
+Fay | opens the Group Acme | opened
+Eve | opens the Group Acme | not there
+Anna | opens the Group Acme Sales | not there
+Boris | changes the Group Acme | nothing was changed
+Anna | changes the Group Acme | yes
+
+# ---- a limit for a Group holds for everybody in it, in that Group too, and what it held back is there again without it
+Anna | limits Acme Sales in Acme to nothing | yes
+Fay | opens Offer | not there
+Fay | opens Target | not there
+Boris | ends the limit to nothing of Acme Sales in Acme | nothing was changed
+Boris | reads the limit of Acme Sales in Acme | nothing
+Anna | reads the limit of Acme Sales in Acme | it is told
+Anna | ends the limit to nothing of Acme Sales in Acme | yes
+Fay | opens Offer | opened
+Fay | opens Target | opened
+
+# ---- nobody gives to a stranger, and nobody brings in the people of a Group they do not keep. Boris is in Acme by Acme Sales alone, into which Anna does not see
+Anna | lets Eve see in Acme | no
+Anna | lets Boris change in Acme | no
+Anna | lets all see in Acme | no
+Eve | makes the Group Choir | yes
+Eve | keeps Choir | yes
+Eve | lets Acme see in Choir | no
+Fay | opens Choir | not there
+
+# ---- what stands in «all» everybody sees, and only its Keeper lets others write there
+Dana | writes Notice in all | yes
+Eve | opens Notice | opened
+Eve | changes Notice | nothing was changed
+Anna | writes Poster in all | no
+Dana | lets Anna change in all | no
+a run of Dana's | lets Anna change in all | no
+Dana, signed in again | lets Anna change in all | no
+Dana | makes the Group Hall | yes
+Dana | asks Anna to see in Hall | yes
+Anna | says yes to Hall | yes
+# now Dana sees Anna; and whoever is in a Group already said yes to it, so there they get more without being asked again
+Dana, signed in again | lets Anna change in all | yes
+Anna | writes Poster in all | yes
+# what a service sent is read by the Broker, which brought it, wherever it sees the Connection: those of the Packages stand here. Nobody else who sees the Connection reads it
+Anna | makes the Connection Mail | yes
+Anna | shares Mail with all | yes
+the Broker | says that something came to Mail | yes
+the Broker | asks how much came to Mail | 1
+Eve | asks how much came to Mail | 0
+Anna | ends Mail | yes
+Eve | opens Poster | opened
+# a Tool written by hand is nobody's word for others, not even that of whoever keeps «all»; and by one that no Package brought nobody does anything, whoever wrote in it and whoever presses it
+Dana | writes the Tool Lever in all | yes
+Dana | looks whether Lever counts as a Keeper's | nobody vouches for it
+Anna | changes Lever | yes
+Dana | looks whether Lever counts as a Keeper's | nobody vouches for it
+Anna, by a Tool of Lever | lets Fay keep in all | no
+Anna, by a Tool of Lever | writes Scrap in all | no
+Dana, by a Tool of Lever | writes Scrap in all | no
+Dana, signed in again | takes from Anna to change in all | yes
+Anna | leaves Hall | yes
+
+# ---- a Right that runs out is over at that moment, and whoever had it is told so
+Anna | asks Fay to change in Acme | yes
+Fay | says yes to Acme | yes
+Fay | changes Offer | yes
+Anna | lets Fay change in Acme for a moment more | yes
+Fay | changes Offer | yes
+Fay | waits for a moment | yes
+Fay | changes Offer | nothing was changed
+the Worker | ends what time has ended | 1
+Fay | asks when their Right to Offer ended | it is told
+Eve | asks when their Right to Offer ended | nothing
+
+# ---- an Account is a Node too: its name, its picture and its address. Whoever sees in a Group in which it was given a Right sees that, but for «all», and only it changes that
+Boris | opens Anna | opened
+Fay | opens Anna | opened
+Boris | opens Fay | opened
+Anna | opens Boris | not there
+Anna | opens Fay | not there
+Eve | opens Anna | not there
+Eve | opens Dana | not there
+Eve | opens Eve | opened
+Boris | changes Fay | nothing was changed
+Boris | changes Boris | yes
+Boris | proves the address boris@example.test | yes
+Boris | reads the address of Boris | boris@example.test
+Fay | reads the address of Boris | boris@example.test
+Boris | reads the address of Fay | none
+Anna | reads the address of Boris | none
+# by which address they came, they do not say themselves
+Fay | says as a sign-in that the address boris@example.test is theirs | no: this source is written by the Brain alone
+
+# ---- nobody is brought into a Group: they are asked, by an address too, and until they say yes nothing of it is there. Whoever asked by an address hears no more than that address until they came in
+Eve | proves the address eve@example.test | yes
+Anna | asks eve@example.test into Acme | yes
+Anna | asks nobody@example.test into Acme | yes
+# Fay sees there already. They are asked nothing, and Anna hears of that address what she hears of one that nobody has
+Fay | proves the address fay@example.test | yes
+Anna | asks fay@example.test into Acme | yes
+Fay | asks what waits for them | nothing
+Eve | opens Offer | not there
+Eve | asks what waits for them | Anna: see Acme
+Boris | asks what waits for them | nothing
+Dana | says yes to Acme | no
+Eve | says no to Acme | yes
+Eve | says no to Acme | no: no such thing
+# that they said no, Anna does not hear
+Anna | asks whom they asked into Acme | eve@example.test: sent, fay@example.test: sent, nobody@example.test: sent
+Anna | asks eve@example.test into Acme | yes
+Eve | asks what waits for them | nothing
+Anna | asks whom they asked into Acme | eve@example.test: sent, fay@example.test: sent, nobody@example.test: sent
+Anna | opens Eve | not there
+Eve | says yes to Acme | yes
+Eve | opens Offer | opened
+Eve | changes Offer | nothing was changed
+Anna | opens Eve | opened
+Anna | asks whom they asked into Acme | fay@example.test: sent, nobody@example.test: sent
+Eve | leaves Acme | yes
+Anna | opens Eve | not there
+Eve | opens Offer | not there
+Eve | says yes to Acme | no
+
+# ---- an invitation from before lets nobody in again who was taken out. Asked anew, they come
+Oleg | comes from outside by oleg@example.test | yes
+Anna | asks oleg@example.test into Acme | yes
+Oleg | says yes to Acme | yes
+Anna | asks oleg@example.test into Acme | yes
+Anna | takes from Oleg to see in Acme | yes
+Oleg | asks what waits for them | nothing
+Oleg | says yes to Acme | no
+Oleg | opens Offer | not there
+Anna | asks oleg@example.test into Acme | yes
+Oleg | says yes to Acme | yes
+Oleg | opens Offer | opened
+Oleg | leaves Acme | yes
+
+# ---- whoever joins a Group gives it nothing of their own
+Eve | writes Diary | yes
+Anna | asks Eve to change in Acme | yes
+Eve | says yes to Acme | yes
+Eve | changes Offer | yes
+Anna | opens Diary | not there
+Anna | takes from Eve to change in Acme | yes
+Eve | opens Offer | not there
+
+# ---- who came from outside sees what is in the Groups they are let into, and nothing of «all»
+Gus | comes from outside by gus@example.test | yes
+Gus | opens Notice | not there
+Anna | asks gus@example.test into Acme | yes
+Gus | says yes to Acme | yes
+Gus | opens Offer | opened
+Gus | opens Notice | not there
+Anna | opens Gus | opened
+Gus | leaves Acme | yes
+Gus | opens Offer | not there
+Gus | opens Gus | opened
+Anna | opens Gus | not there
+
+# ---- a name among those of a Group is one for all in it, and outside nobody hears that it is there
+Carl | writes Turku in Acme | yes
+Anna | writes Turku in Acme | it is there
+Fay | opens Turku | opened
+Eve | writes Turku in Acme | no: no such thing
+Eve | writes Oslo in Acme | no: no such thing
+
+# ---- a name by which the Brain finds what it made itself is given by nobody else, to a new Node and to one that is there
+Anna | makes something at the name connected-group:x | no: the Brain's own
+Anna's helper | makes something at the name tried-group:x | no: the Brain's own
+Anna | makes something at the name account-group:x | no: the Brain's own
+Carl | makes something at the name setup:x in Acme | no: the Brain's own
+Carl | makes something at the name release:x@1 in Acme | no: the Brain's own
+Carl | makes something at the name box:x in Acme | no: the Brain's own
+Anna | also calls Plan by the name connected-group:x | no: the Brain's own
+Anna | makes something at the name my-setup:x | yes
+
+# ---- a Fact stays as it was written, and nobody passes for the Brain, an Automation or the Broker
+Anna | says something about Plan as made-up | yes
+Fay | says something about Offer as made-up | no
+Anna | says something about Plan as core | no: the Brain alone
+Anna | says something about Plan as Co-Re | no: the Brain alone
+Anna | says something about Plan as switch | no: the Brain alone
+Anna | says something about Plan as automation:mine | no: only an Automation
+Anna | says something about Plan as broker:Mail | no: only the Broker
+Anna | says something about Plan as held:Mail | no: only the Broker
+Anna | writes anew what was said about Plan | no
+the database itself | writes anew what was said about Plan | no: stays as it was written
+
+# ---- a program sees what it was let see, and its person sees too. It does nothing that needs keep
+Anna | lets in Reader, which only looks in all their Groups | yes
+Reader | opens Plan | opened
+Reader | changes Plan | nothing was changed
+Reader | writes Memo | no: it needs change
+Anna | reads keepers_sign_in_again at Acme | it is told
+Reader | reads keepers_sign_in_again at Acme | no: only a person who keeps Acme sees this: open it yourself
+Reader | opens Target | not there
+Reader | opens the Group Acme | opened
+Reader | opens Carl | opened
+Reader | opens Boris | not there
+Anna | lets in Clerk, which works in Acme | yes
+Clerk | changes Offer | yes
+Clerk | opens Plan | not there
+Clerk | writes Memo in Acme | yes
+Fay | opens Memo | opened
+Clerk | writes Memo | no
+Clerk | lets Carl see in Acme | no: only a person does this
+Clerk | keeps Acme | no
+# and it is seen where it was let in, by its name alone
+Fay | reads the name of Clerk | Clerk
+Fay | reads the given of Clerk | none
+Eve | opens Clerk | not there
+Anna | lets in Clerk, which only looks in Acme | yes
+Clerk | opens Memo | opened
+Clerk | changes Memo | nothing was changed
+Anna | lets in Clerk, which works in Acme | yes
+Clerk | changes Memo | yes
+# one that was let in everywhere comes along where its person joins, and is out again with them
+Boris | asks Anna to change in Acme Sales | yes
+Anna | says yes to Acme Sales | yes
+Reader | opens Target | opened
+Clerk | opens Target | not there
+Boris | takes from Anna to change in Acme Sales | yes
+Anna | opens Target | not there
+Reader | opens Target | not there
+# and it gives up nothing by itself: its person takes it out
+Clerk | takes from Clerk to change in Acme | no: only a person does this
+Anna | takes from Clerk to change in Acme | yes
+Clerk | opens Memo | not there
+
+# ---- what was shared is taken back by whoever keeps where it stands, also when they see no more where it lies. What is not there and what they may not know of sound the same
+Boris | asks Anna to change in Acme Sales | yes
+Anna | says yes to Acme Sales | yes
+Anna | writes Tune | yes
+Anna | shares Tune with Acme Sales | yes
+Boris | takes from Anna to change in Acme Sales | yes
+Boris | opens Tune | opened
+Eve | takes Tune out of Acme Sales | nothing was changed
+Anna | takes Tune out of Acme Sales | yes
+Boris | opens Tune | not there
+Anna | takes Tune out of Acme Sales | nothing was changed
+
+# ---- the key of a job changes nothing before the job is taken. An agent at a job works in the one Group where the job stands: it sees what everybody there sees, and writes what nobody else sees
+Anna's helper | begins | yes
+Anna's helper | opens Plan | opened
+Anna's helper | writes Answer | no: by this key one only looks
+Anna's helper | takes the job Errand | yes
+Anna's helper | writes Answer | yes
+Anna's helper | is told of Answer | it may be changed
+Anna's helper | opens Offer | opened
+Anna's helper | changes Offer | nothing was changed
+Anna's helper | recalls Offer | yes
+Anna's helper | writes Oulu in Acme | no: somebody would see it who may not
+# it does nothing that needs keep, and is told so of a Group its person keeps
+Anna's helper | lets Carl see in Acme | no: an agent asks
+Anna's helper | changes Anna | nothing was changed
+Anna | is told of Acme | it may be changed
+Anna's helper | is told of Acme | it is only seen
+# a job in a Group of several people
+Anna's helper | begins | yes
+Anna's helper | takes the job Round in Acme | yes
+Anna's helper | opens Plan | not there
+Anna's helper | changes Offer | yes
+Anna's helper | writes Oulu in Acme | yes
+Fay | opens Oulu | opened
+
+# ---- what a service holds for a Node, whoever sees the Node reads; the recording hears whoever keeps the Group where it stands
+Anna | writes Talk | yes
+Anna | writes Chat | yes
+Anna | shares Talk with Acme | yes
+Boris | reads behind Talk | yes
+Boris | hears Talk | no: it needs keep
+Anna | hears Talk | yes
+Eve | reads behind Talk | no
+# what stood in it before, and what the Brain noted of it, whoever may change it reads; who works by itself, where everybody in its one Group may
+Anna | recalls Talk | yes
+Boris | recalls Talk | no: it needs change
+Anna's helper | recalls Talk | no: it needs change
+Anna's helper | reads behind Talk | yes
+Anna's helper | reads behind Chat | no
+Anna's helper | hears Talk | no: an agent asks
+
+# ---- what a key does is in one list, and what that does not name it does not do. To ask for a yes is all that this one does; and what is only tried is nobody's
+Anna, by asks | opens Plan | not there
+Anna, by asks | writes Wish | no: only a person does this
+Anna, by installer | writes Wish | no
+Anna, by machine | writes Wish | yes
+Anna, by machine | makes the Site Window | yes
+Anna, by machine | keeps Acme | no
+Anna, by tries | writes Wish | no: this was only tried
+
+# ---- the Broker sees of somebody what they let it read, and nothing else. By a Grant it sees that while the Grant lasts, in the middle of a write too
+Anna | makes the Connection Mail | yes
+Anna | gives a Grant at Mail | yes
+the Broker | opens Mail | not there
+Anna | lets the Broker read Mail | yes
+Anna | lets the Broker read the Grant | yes
+Boris | lets the Broker read Mail | no
+the Broker for Anna | opens Mail | opened
+the Broker for Anna | opens Plan | not there
+the Broker for Anna | opens Offer | not there
+the Broker for Anna | changes Mail | nothing was changed
+the Broker for Anna | says that something came to Mail | yes
+the Broker for Anna | says that something came to Plan | no
+Anna | asks for the Grants of Anna | there is one
+Reader | asks for the Grants of Anna | no
+# an event of a service does not say by whose account it came, so no person reads it: whoever described the Connection neither
+Boris | opens Mail | not there
+Anna | shares Mail with Acme | yes
+Boris | opens Mail | opened
+Boris | asks how much came to Mail | 0
+Anna | asks how much came to Mail | 0
+the Broker for Anna | opens Mail, and again when Anna has ended the Grant | opened, and then not there
+the Broker for Anna | opens Mail | no: can act no more
+# whoever ends a Connection of their own has disconnected it: the Broker reads it no more, also when it comes back
+the Broker | opens Mail | opened
+Anna | ends Mail | yes
+the Broker | opens Mail | not there
+Anna | brings back Mail | yes
+the Broker | opens Mail | not there
+Boris | opens Mail | opened
+# with the key that somebody gave goes out who may change there; where each signs in themselves, who sees it
+Anna | makes the Connection Till with a key in it | yes
+Anna | shares Till with Acme | yes
+Carl | may go out with the key of Till | yes
+Boris | may go out with the key of Till | no: it needs change
+Anna | gives Till a key | yes
+Anna, by machine | gives Till a key | no: only a person does this
+# whoever keeps a Group where it lies decides about it as its owner does
+Carl | gives Till a key | yes
+Boris | gives Till a key | no
+Eve | gives Till a key | no
+Anna | makes the Connection Calendar | yes
+Anna | shares Calendar with Acme | yes
+Boris | may go out through Calendar | yes
+Eve | may go out through Calendar | no
+
+# ---- a Package works in the Group where it was put on, for whoever gave its Automation a Grant, and nowhere else. What it makes there, that person keeps
+Carl | makes the Group Mill | yes
+Carl | makes the Group Kiln | yes
+Carl | asks Anna to change in Mill | yes
+Anna | says yes to Mill | yes
+Carl | asks Anna to change in Kiln | yes
+Anna | says yes to Kiln | yes
+an install at Mill | puts on the Package Watch | yes
+Anna | gives a Grant at Calendar to Watch | yes
+Carl | writes Flour in Mill | yes
+Carl | writes Clay in Kiln | yes
+Watch for Anna | changes Flour | yes
+Watch for Anna | opens Clay | not there
+Watch for Anna | changes Clay | nothing was changed
+Watch for Anna | makes the Group Sacks in Mill | yes
+Anna | keeps Mill | no
+Anna | keeps Sacks | yes
+# it goes out where everybody in that Group sees the Connection, and with a key where everybody may who works there
+Anna | shares Calendar with Mill | yes
+Watch for Anna | may go out through Calendar | yes
+Watch for Anna | may go out with the key of Till | no
+Anna | makes the Connection Loom with a key in it | yes
+Anna | shares Loom with Mill | yes
+Watch for Anna | may go out with the key of Loom | yes
+Anna | shares Loom with Acme | yes
+Watch for Anna | may go out with the key of Loom | yes
+Anna's helper | begins | yes
+Anna's helper | takes the job Weave in Mill | yes
+Anna's helper | may go out with the key of Till | yes
+Carl | asks Boris to see in Mill | yes
+Boris | says yes to Mill | yes
+Anna's helper | may go out with the key of Till | yes
+Carl | lets Boris change in Mill | yes
+Boris | may go out with the key of Till | no: it needs change
+Anna's helper | may go out with the key of Till | no: it needs change
+Carl | takes from Boris to change in Mill | yes
+# a Tool that somebody presses is their own hand, where its Package was put on, and it never keeps
+Anna, by a Tool of Watch | changes Flour | yes
+Anna, by a Tool of Watch | changes Clay | nothing was changed
+Carl, by a Tool of Watch | lets Anna keep in Mill | no: it needs keep
+Carl, by a Tool of Flour | changes Flour | nothing was changed
+# and it reads nothing where its Package has no Right, though Anna sees all of it
+Anna | writes Purse | yes
+Anna, by a Tool of Watch | opens Purse | not there
+Anna, by a Tool of Watch | opens Clay | not there
+Anna, by a Tool of Watch | keeps Sacks | no
+
+# ---- into what a Site shows only a person writes, by their own hand
+Anna | writes Stall in Mill | yes
+Watch for Anna | changes Stall | yes
+Carl | makes the Site Fair | yes
+Anna | shows Stall in Fair | no
+Carl | shows Stall in Fair | yes
+Watch for Anna | changes Stall | nothing was changed
+Watch for Anna | changes Flour | yes
+Anna | changes Stall | yes
+Anna, by a Tool of Watch | changes Stall | yes
+Anna, by machine | changes Stall | nothing was changed
+# what was filled first and is filed afterwards goes out with all that is in it, so each of these is asked
+Anna | writes Shelf in Mill | yes
+Carl | shows Shelf in Fair | yes
+Anna | writes Basket | yes
+Anna | writes Crate | yes
+Anna | files Crate in Shelf | yes
+Anna | files Flour in Basket | yes
+Anna | files Basket in Shelf | no
+Anna | files Flour in Crate | no
+
+# ---- who keeps a Group, and who reads and sets its Settings
+Anna | keeps Acme | yes
+Boris | keeps Acme | no
+Dana | keeps all | no
+Dana, signed in again | keeps all | yes
+Boris | sets keepers_sign_in_again at Acme to true | no
+Anna | sets keepers_sign_in_again at Acme to true | yes
+Anna | keeps Acme | no
+Anna | lets Carl see in Acme | no: sign in again
+Anna, signed in again | keeps Acme | yes
+Anna, signed in again | sets keepers_sign_in_again at Acme to false | yes
+Anna | sets share_outside at all to false | no
+Anna | would set keepers_sign_in_again at Acme to true | it waits for a yes
+# a limit for a Group stands in the one around it, and whoever keeps that one sets it: the Keeper of the Group has one of its own, and does not touch this
+Dana, signed in again | limits Acme in all to 5 of for_each_nodes | yes
+Anna | limits Acme in all to 500 of for_each_nodes | no
+Anna | sets for_each_nodes at Acme to 50 | yes
+Boris | limits Anna in Acme to 1 of for_each_nodes | no
+Dana | reads own_people at all | it is told
+Anna | reads own_people at all | no
+Anna | reads keepers_sign_in_again at Acme | it is told
+Anna | reads own_people at Acme | nothing
+Boris | reads keepers_sign_in_again at Acme | no
+Boris | would set keepers_sign_in_again at Acme to true | no
+
+# ---- who keeps a Group opens it: then whoever has a Right around it has it here too. What somebody has for themselves nobody opens, and nobody else learns how a Group stands
+Anna | makes the Group Board in Acme | yes
+Anna | closes Board | yes
+Anna | writes Minutes in Board | yes
+Carl | opens Minutes | not there
+Carl | opens up Board | no: no such thing
+Fay | closes Board | no: no such thing
+Anna | opens up Board | yes
+Carl | opens Minutes | opened
+Eve | opens Minutes | not there
+Carl | closes Board | yes
+Carl | opens Minutes | not there
+Anna | opens Minutes | opened
+Anna | has the Group Home for themselves | yes
+Anna | opens up Home | no
+# nor does its name: to whoever does not see it, it is free
+Carl | makes something at the name Board in Acme | yes
+# nor does the history of what came out of it name it
+Anna | writes Sketch in Board | yes
+Anna | shares Sketch with Acme | yes
+Anna | reads among whose names Sketch was made | Board
+Carl | opens Sketch | opened
+Carl | reads among whose names Sketch was made | it is not told
+
+# ---- and into the Group somebody has for themselves they ask others like into any other
+Boris | opens Plan | not there
+Anna | asks Boris to see in Home | yes
+Boris | opens Plan | not there
+Boris | says yes to Home | yes
+Boris | opens Plan | opened
+Anna | takes from Boris to see in Home | yes
+Boris | opens Plan | not there
+
+# ---- a Group made only to share something is not one they are asked about when they make something
+Anna | is asked to choose from in Acme | Board
+Anna | makes the Group Leaflet in Acme | yes
+Anna | is asked to choose from in Acme | Board, Leaflet
+Anna | shares Plan with Leaflet | yes
+Anna | is asked to choose from in Acme | Board
+Anna | writes Draft in Leaflet | yes
+Anna | is asked to choose from in Acme | Board, Leaflet
+
+# ---- of the Groups of its person a program hears of those alone into which it was let
+Anna | writes Pick in Board | yes
+Anna | writes Pick in Leaflet | yes
+Anna | finds what is called Pick | no: say in which
+Anna | lets in Clerk, which works in Leaflet | yes
+Clerk | is asked to choose from in Acme | Leaflet
+Clerk | finds what is called Pick | Pick
+Clerk | reads keepers_sign_in_again at Leaflet | no: only a person who keeps Leaflet sees this
+Clerk | reads keepers_sign_in_again at Board | no: no such thing
+
+# ---- a Group that was deleted gives nobody a Right, and what stands in it nobody sees, wherever else it lies. Once it is back, all is as it was
+Anna | makes the Group Crew in Acme | yes
+Anna | asks Boris to change in Crew | yes
+Boris | says yes to Crew | yes
+Anna | writes Rota in Crew | yes
+Anna | shares Rota with Acme | yes
+Boris | changes Rota | yes
+Anna | ends Crew | yes
+Boris | opens Rota | not there
+Carl | opens Rota | not there
+Boris | opens the Group Crew | opened
+Fay | opens the Group Crew | opened
+Eve | opens the Group Crew | not there
+Boris | brings back Crew | no
+Carl | brings back Crew | yes
+Boris | changes Rota | yes
+Anna | takes from Boris to change in Crew | yes
+# who only knows of it from around knows that it was deleted too
+Anna | limits Fay in Crew to nothing | yes
+Fay | opens the Group Crew | opened
+Anna | ends Crew | yes
+Fay | opens the Group Crew | opened
+Anna | brings back Crew | yes
+
+# and of who works by itself it keeps nothing away that lies there too
+Carl | makes the Group Barn | yes
+Carl | asks Eve to see in Barn | yes
+Eve | says yes to Barn | yes
+Carl | shares Flour with Barn | yes
+Eve | opens Flour | opened
+Watch for Anna | changes Flour | nothing was changed
+Carl | asks Fay to see in Mill | yes
+Fay | says yes to Mill | yes
+Fay | writes Sieve | yes
+Fay | ties Sieve to its owner Flour | yes
+Carl | asks how many tied something of theirs to Flour | 0
+Carl | ends Barn | yes
+Watch for Anna | changes Flour | yes
+# nor does it make colleagues strangers: what one ties to it the others are told
+Fay | writes Scoop | yes
+Fay | ties Scoop to its owner Flour | yes
+Carl | asks how many tied something of theirs to Flour | 1
+
+# ---- the outermost Group is closed and opened as any other
+Dana, signed in again | closes all | yes
+Dana, signed in again | opens up all | yes
+
+# ---- a Group always has a Keeper, however many leave at once
+Boris | leaves Acme Sales | no: name another one first
+Boris | lets Fay keep in Acme Sales | yes
+Boris | leaves Acme Sales | yes
+Boris | opens Target | not there
+Boris | opens Fay | not there
+Fay | opens Boris | not there
+Fay | keeps Acme Sales | yes
+Anna | and Carl leave Acme at the same moment | one of them
+# nor does one end by which another is kept
+Fay | makes the Group Heads | yes
+Fay | makes the Group Vault | yes
+Fay | closes Vault | yes
+Fay | lets Heads keep in Vault | yes
+Fay | leaves Vault | yes
+Fay | ends Heads | no: name another one first
+Fay | lets Fay keep in Vault | yes
+Fay | ends Heads | yes
+Fay | keeps Vault | yes
+# one that had ended before keeps nothing any more, so what ends around it takes nobody's Keeper
+Fay | makes the Group Row | yes
+Fay | makes the Group Pew in Row | yes
+Fay | makes the Group Safe | yes
+Fay | closes Safe | yes
+Fay | lets Pew keep in Safe | yes
+Fay | ends Pew | yes
+Fay | ends Row | yes
+# nor does a limit that nobody could lift
+Fay | limits Fay in Safe to see | no: name another one first
+Fay | keeps Safe | yes
+Dana, signed in again | limits Dana in all to see | no: You alone keep this Brain. Let somebody else keep it first.
+Carl | makes the Group Hull | yes
+Carl | asks Fay to change in Hull | yes
+Fay | says yes to Hull | yes
+Fay | makes the Group Keel in Hull | yes
+Carl | limits Fay in Hull to see | yes
+Carl | ends the limit to see of Fay in Hull | yes
+Fay | closes Keel | yes
+# who alone keeps a closed Group inside is limited all the same: nobody keeps it for now, and whoever set the limit lifts it
+Carl | limits Fay in Hull to see | yes
+Fay | keeps Keel | no
+Carl | ends the limit to see of Fay in Hull | yes
+Fay | keeps Keel | yes
+# one that is limited as a whole is opened again by whoever keeps the one around it. In itself it is not limited
+Carl | limits Hull in Hull to see | no: a limit for a Group is set around it: here, give it less
+Carl | limits Keel in Hull to nothing | yes
+Fay | keeps Keel | no
+Carl | ends the limit to nothing of Keel in Hull | yes
+Fay | keeps Keel | yes
+
+# ---- nobody gets more than they said yes to, whoever gives it
+Carl | makes the Group Dock | yes
+Carl | asks Fay to see in Dock | yes
+Fay | asks Fay to see in Dock | yes
+Carl | lets Fay keep in Dock | no: one comes into a Group when both they and the Group have said yes
+Carl | lets Fay see in Dock | yes
+
+# ---- one has one Right in a Group: a new one takes the place of the old, and with it all is taken back
+Carl | writes Mast in Hull | yes
+Carl | asks Fay to change in Hull | yes
+Fay | says yes to Hull | yes
+Fay | changes Mast | yes
+Carl | takes from Fay to change in Hull | yes
+Fay | opens Mast | not there
+Carl | asks Fay to change in Hull | yes
+Fay | says yes to Hull | yes
+Carl | lets Fay see in Hull | yes
+Fay | changes Mast | nothing was changed
+Carl | takes from Fay to see in Hull | yes
+Fay | opens Mast | not there
+
+# ---- nobody gives more than they have, there and wherever that Group leads, nor for longer; and what was given while it might be stays
+Carl | makes the Group Pier | yes
+Carl | writes Buoy in Pier | yes
+Carl | asks Fay to keep in Pier | yes
+Fay | says yes to Pier | yes
+Fay | makes the Group Skiff | yes
+Fay | lets Skiff keep in Pier | yes
+Carl | takes from Fay to keep in Pier | yes
+Fay | changes Buoy | yes
+Fay | asks Anna to see in Skiff | yes
+Carl | limits Fay in Pier to see | yes
+Fay | changes Buoy | nothing was changed
+Fay | asks Boris to see in Skiff | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | says yes to Skiff | no
+Carl | ends the limit to see of Fay in Pier | yes
+Anna | says yes to Skiff | yes
+Carl | limits Fay in Pier to nothing | yes
+Anna | changes Buoy | yes
+Carl | asks Boris to keep in Dock | yes
+Boris | says yes to Dock | yes
+Carl | lets Boris keep in Dock for a moment more | yes
+Boris | asks Anna to see in Dock | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Boris | lets Boris keep in Dock | no: nobody gives more than they have, or for longer, there and wherever that one leads
+
+# ---- and whoever could not ask somebody in before something was limited or deleted cannot after it, whoever did that, for it may be undone. Whoever could still can
+Dana, signed in again | makes the Group Garden in all | yes
+Dana, signed in again | asks Anna to keep in Garden | yes
+Anna | says yes to Garden | yes
+Anna | makes the Group Court in Garden | yes
+Anna | makes the Group Cellar in Court | yes
+Anna | writes Wine in Cellar | yes
+Anna | closes Cellar | yes
+Anna | makes the Group Cooks in Garden | yes
+Anna | lets Cooks see in Cellar | yes
+Dana, signed in again | lets Dana see in Cooks | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | limits Cellar in Court to nothing | yes
+Dana, signed in again | lets Dana see in Cooks | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | asks Carl to see in Cooks | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | limits Court in Garden to nothing | yes
+Dana, signed in again | lets Dana see in Cooks | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | ends the limit to nothing of Court in Garden | yes
+Dana, signed in again | ends the limit to nothing of Cellar in Court | yes
+Dana, signed in again | limits Cellar in all to nothing | yes
+Dana, signed in again | lets Dana see in Cooks | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | ends the limit to nothing of Cellar in all | yes
+Dana, signed in again | limits Cooks in all to nothing | yes
+Dana, signed in again | lets Dana see in Cooks | no
+Dana, signed in again | ends the limit to nothing of Cooks in all | yes
+Dana, signed in again | ends Court | yes
+Dana, signed in again | lets Dana see in Cooks | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | brings back Court | yes
+Dana, signed in again | makes the Group Outer in all | yes
+Dana, signed in again | closes Outer | yes
+Dana, signed in again | makes the Group Middle in Outer | yes
+Dana, signed in again | makes the Group Inner in Middle | yes
+Dana, signed in again | asks Anna to keep in Inner | yes
+Anna | says yes to Inner | yes
+Anna | limits Dana in Inner to nothing | yes
+Dana, signed in again | asks Eve to see in Outer | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | ends Middle | yes
+Dana, signed in again | asks Eve to see in Outer | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | brings back Middle | yes
+# whoever is held back in a Group behind a closed one asks people into the one around it, as ever
+Dana, signed in again | closes Middle | yes
+Dana, signed in again | asks Eve to see in Outer | yes
+# and whoever opens a Group gives all around what stands open in it
+Eve | says yes to Outer | yes
+Dana, signed in again | opens up Middle | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | opens up Outer | yes
+Dana, signed in again | closes Outer | yes
+Anna | ends the limit to nothing of Dana in Inner | yes
+Dana, signed in again | opens up Middle | yes
+Anna | limits Dana in Inner to nothing | yes
+Dana, signed in again | opens up Outer | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | closes Inner | yes
+Dana, signed in again | opens up Outer | yes
+# nor does it matter whose the limit is, or that somebody else asks them in
+Anna | makes the Group Chest in Garden | yes
+Anna | closes Chest | yes
+Anna | makes the Group Drawer in Chest | yes
+Anna | makes the Group Guards in Garden | yes
+Anna | lets Guards see in Drawer | yes
+Anna | asks Boris to keep in Garden | yes
+Boris | says yes to Garden | yes
+Boris | asks Dana to see in Guards | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | limits Drawer in Chest to nothing | yes
+Boris | asks Dana to see in Guards | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Dana, signed in again | lets Dana see in Guards | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | asks Dana to see in Guards | yes
+Anna | ends the limit to nothing of Drawer in Chest | yes
+Anna | ends Drawer | yes
+Dana, signed in again | lets Dana see in Guards | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | asks Carl to see in Guards | yes
+# whoever comes there only by a team that was deleted has nothing there today, and is given nothing by a limit that comes and goes
+Anna | makes the Group Vault in Garden | yes
+Anna | closes Vault | yes
+Anna | makes the Group Shelf in Vault | yes
+Anna | makes the Group Crewmen | yes
+Anna | lets Crewmen see in Shelf | yes
+Anna | asks Dana to see in Crewmen | yes
+Dana | says yes to Crewmen | yes
+Anna | makes the Group Bakers in Garden | yes
+Anna | lets Bakers see in Shelf | yes
+Anna | lets Bakers see in Crewmen | yes
+Dana, signed in again | asks Eve to see in Bakers | yes
+Anna | ends Crewmen | yes
+Dana, signed in again | asks Eve to see in Bakers | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | limits Shelf in Vault to nothing | yes
+Dana, signed in again | asks Eve to see in Bakers | no: nobody gives more than they have, or for longer, there and wherever that one leads
+Anna | ends the limit to nothing of Shelf in Vault | yes
+# whoever keeps a team and is in it asks a colleague in, though something that the team sees was deleted, or limited for everybody
+Anna | asks Fay to keep in Bakers | yes
+Fay | says yes to Bakers | yes
+Fay | asks Carl to see in Bakers | yes
+Anna | limits Shelf in Vault to nothing | yes
+Fay | asks Carl to see in Bakers | yes
+Anna | ends Shelf | yes
+Fay | asks Carl to see in Bakers | yes
+# nor though that one was deleted by which the team goes further
+Anna | brings back Shelf | yes
+Anna | ends the limit to nothing of Shelf in Vault | yes
+Anna | makes the Group Ovens in Garden | yes
+Anna | makes the Group Attic in Vault | yes
+Anna | lets Ovens see in Attic | yes
+Anna | lets Bakers see in Ovens | yes
+Anna | ends Ovens | yes
+Fay | asks Carl to see in Bakers | yes
+Anna | takes from Fay to keep in Bakers | yes
+# of two Groups that keep each other whoever is in the one keeps both
+Dana, signed in again | makes the Group Left in all | yes
+Dana, signed in again | closes Left | yes
+Dana, signed in again | makes the Group Right in all | yes
+Dana, signed in again | closes Right | yes
+Dana, signed in again | makes the Group Deep in Left | yes
+Dana, signed in again | asks Anna to keep in Deep | yes
+Anna | says yes to Deep | yes
+Dana, signed in again | lets Left keep in Right | yes
+Dana, signed in again | lets Right keep in Left | yes
+Anna | limits Dana in Deep to see | yes
+Dana, signed in again | asks Boris to see in Left | no: nobody gives more
+Anna | ends the limit to see of Dana in Deep | yes
+Dana, signed in again | asks Boris to see in Left | yes
+
+# ---- a Right is over by the clock, whether that is written down yet or not: no older yes brings anybody back
+Carl | asks Anna to see in Dock | yes
+Anna | says yes to Dock | yes
+Carl | asks Anna to change in Dock | yes
+Carl | lets Anna see in Dock for a moment more | yes
+the database itself | waits for a moment | yes
+Anna | says yes to Dock | no
+Anna | opens the Group Dock | not there
+Boris | keeps Dock | no
+
+# ---- a limit is for somebody they see, or who is in there: else it is as if there were nobody
+Eve | makes the Group Nook | yes
+Eve | writes Bead | yes
+Eve | limits Buoy in Nook to nothing | no
+Eve | opens Fay | not there
+Eve | limits Fay in Nook to nothing | no
+Eve | limits Bead in Nook to nothing | no: a limit is for an Account, a Group or a Package
+
+# ---- whoever wants to leave may, by every key of their own
+Carl | asks Fay to change in Hull | yes
+Fay | says yes to Hull | yes
+Fay, by machine | leaves Hull | yes
+Fay | opens Mast | not there
+Carl | asks Anna to change in Hull | yes
+Anna | says yes to Hull | yes
+Anna's helper | leaves Hull | no
+Anna, by a Tool of Watch | leaves Hull | no
+
+# an open one is kept by whoever keeps the one around it
+Eve | leaves Choir | yes
+Eve | keeps Choir | yes
+
+# ---- who signed in long ago comes by no way nearer to keeping what asks for a fresh login. Desk keeps «all» and is open in Yard, and Crew keeps Desk: whoever comes to keep one of them keeps all
+Dana | makes the Group Yard | yes
+Dana | makes the Group Desk in Yard | yes
+Dana | makes the Group Crew | yes
+Dana | asks Anna to see in Crew | yes
+Anna | says yes to Crew | yes
+Dana, signed in again | lets Desk keep in all | yes
+Dana, signed in again | lets Crew keep in Desk | yes
+Dana | lets Anna change in Crew | no: sign in again
+Dana | asks Fay to see in Crew | no: sign in again
+Dana | asks Fay to see in Desk | no: sign in again
+Dana | asks Fay to keep in Yard | no: sign in again
+Dana | changes Desk | no: sign in again
+Dana | closes Desk | no: sign in again
+Dana | sets keepers_sign_in_again at Crew to false | no: sign in again
+Dana | limits Anna in Crew to see | no: sign in again
+Dana | ends Desk | no: sign in again
+Dana, signed in again | ends Desk | yes
+Dana | brings back Desk | no: sign in again
+Dana, signed in again | brings back Desk | yes
+# a closed one comes back with the Group around it
+Dana, signed in again | closes Desk | yes
+Dana, signed in again | ends Yard | yes
+Dana | brings back Yard | no: sign in again
+Dana, signed in again | brings back Yard | yes
+Dana, signed in again | opens up Desk | yes
+# whoever was asked in by somebody who had just signed in says yes as they are, and as a Keeper decides nothing there before they sign in again
+Dana, signed in again | asks Fay to see in Crew | yes
+Fay | says yes to Crew | yes
+Fay, signed in again | keeps all | yes
+Fay | changes Desk | no: sign in again
+Fay | asks Boris to see in Desk | no: sign in again
+Dana, signed in again | takes from Fay to see in Crew | yes
+# to take a Node out by the Right where it stands asks for it as well as to put it in: here in the whole Brain
+Anna | makes the Group Loft | yes
+Anna | asks Dana to change in Loft | yes
+Dana | says yes to Loft | yes
+Dana | writes Bill in all | yes
+Dana | shares Bill with Loft | no: sign in again
+Dana, signed in again | shares Bill with Loft | yes
+Dana | takes Bill out of Loft | no: sign in again
+Dana, signed in again | takes Bill out of Loft | yes
+Dana, signed in again | shares Bill with Loft | yes
+Anna | takes Bill out of Loft | yes
+# nobody has to where it leads to nothing of the kind
+Dana | asks Boris to see in Hall | yes
+# and as it was
+Dana, signed in again | takes from Desk to keep in all | yes
+Dana | changes Desk | yes
+Dana, signed in again | takes from Anna to see in Crew | yes
+
+# ---- nobody, somebody who has ended, and what is no Account see nothing at all
+the database itself | looks at all there is as Anna | something
+the database itself | looks at all there is as nobody | nothing
+the database itself | looks at all there is as Anna, who has ended | nothing
+the database itself | looks at all there is as Acme | nothing
+the database itself | looks at all there is as Offer | nothing
+
+# ---- a Group that was deleted gives nobody anything, also not what another one needs that goes after it, or comes back: only the one that is asked about is thought to be there still
+Carl | makes the Group Quay | yes
+Carl | makes the Group Band | yes
+Carl | asks Fay to see in Band | yes
+Fay | says yes to Band | yes
+Carl | asks Fay to see in Quay | yes
+Fay | says yes to Quay | yes
+Carl | lets Band keep in Quay | yes
+Fay | keeps Quay | yes
+Carl | ends Band | yes
+Fay | ends Quay | no
+Carl | ends Quay | yes
+Fay | brings back Quay | no
+Carl | brings back Quay | yes
+Carl | brings back Band | yes
+Fay | keeps Quay | yes
+# the other way round: Quay goes first, by Fay, and Band after it
+Fay | ends Quay | yes
+Carl | ends Band | yes
+Fay | brings back Quay | no
+Carl | brings back Band | yes
+Fay | brings back Quay | yes
+
+# ---- a limit takes nobody's Keeper, for a whole Group or for a person: it may end. Until then nobody does more than it lets them
+Anna | makes the Group Abbey | yes
+Anna | asks Carl to change in Abbey | yes
+Carl | says yes to Abbey | yes
+Anna | asks Boris to see in Abbey | yes
+Boris | says yes to Abbey | yes
+Carl | makes the Group Nave in Abbey | yes
+Carl | closes Nave | yes
+Carl | asks Boris to keep in Nave | yes
+Boris | says yes to Nave | yes
+Anna | limits Nave in Abbey to change | yes
+Carl | keeps Nave | no
+Carl | asks Fay to see in Nave | no
+Anna | limits Boris in Abbey to see | yes
+Carl | leaves Nave | yes
+Anna | ends the limit to see of Boris in Abbey | yes
+Boris | leaves Nave | no: name another one first
+Boris | keeps Nave | no
+Boris | asks Fay to see in Nave | no
+Boris | writes Psalm in Nave | yes
+Anna | opens Psalm | not there
+Anna | ends the limit to change of Nave in Abbey | yes
+Boris | keeps Nave | yes
+
+# ---- whoever is only a guest asks nobody in where the Brain lets a stranger ask nothing, neither by an address nor an Account: else guests would let guests in. Whoever is none still does
+Dana, signed in again | takes from Eve to see in all | yes
+Eve | makes the Group Verse | yes
+Eve | asks roman@example.test into Verse | yes
+Dana, signed in again | sets asks_of_a_stranger at all to 0 | yes
+Eve | asks greta@example.test into Verse | no: Who keeps this Brain lets guests ask nobody in
+Eve | asks Carl to see in Verse | no: Who keeps this Brain lets guests ask nobody in
+Anna | asks greta@example.test into Abbey | yes

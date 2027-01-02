@@ -1,5 +1,5 @@
-# The Core and the Broker as Edge sees them: each reads the whole request and answers its own name, the path it got
-# and the client address it was told. They answer to any name, as the Core does, and only on this machine. Run by run.sh beside the real Edge.
+# The API and the Broker as Edge sees them: each reads the whole request and answers its own name, the path it got
+# and the client address it was told. They answer to any name, as the API does, and only on this machine. Run by run.sh beside the real Edge.
 {
 	admin off
 	auto_https off
@@ -11,12 +11,8 @@
 	vars read {http.request.body}
 	header {
 		X-Answered-By {args[0]}
-		X-Got-Client {header.X-Forwarded-For}
 		X-Got-Attempts-Key {header.CF-Connecting-IP}
 		X-Got-Key "{header.Cookie}{header.Authorization}"
-		X-Got-Claims "{header.X-Real-IP}{header.True-Client-IP}{header.Forwarded}"
-		Server stand-in
-		Via stand-in
 	}
 	# as a sign-in would answer: a cookie, which must not be in the log of Edge
 	header Set-Cookie "session=invented-key-in-answer"
@@ -25,7 +21,7 @@
 
 http://:18080 {
 	bind 127.0.0.1
-	import answers_as core
+	import answers_as api
 }
 
 http://:18081 {

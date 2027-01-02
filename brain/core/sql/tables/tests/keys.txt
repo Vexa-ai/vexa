@@ -1,0 +1,5 @@
+# Whether the database holds itself together. Each line is a question to the database about its own tables; the answer must be: none.
+the brain | names columns with an id and no foreign key       | none
+the brain | names foreign keys with no index to follow them   | none
+the brain | names tables that are not in tables.sql           | none
+the brain | names tables without a primary key or a unique one| none

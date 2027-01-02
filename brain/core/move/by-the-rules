@@ -1,0 +1,264 @@
+-- What the founder and the rules said of Packages, Kinds and Collections is done here, in the new database, after it was seen to be the older Brain. move runs it.
+-- Each answer is «<what>|<how many>». The table move.decided has a line for each class that was found, with its rule.
+BEGIN;
+SELECT set_config('core.caller', (SELECT account::text FROM move.groups WHERE id = core_all_group()), true) \g /dev/null
+ALTER TABLE link ENABLE TRIGGER c_fact_i; ALTER TABLE link ENABLE TRIGGER c_fact_d;
+
+-- An edit by the move: the text before it is kept. It stays signed by whoever wrote that text, since only the words changed: were it signed by the Account of «all», a
+-- stranger's text would count as written by a Keeper. A second Fact, with the source `moved`, says that it was not they who changed it
+CREATE FUNCTION move.edit(node uuid, body jsonb) RETURNS bigint LANGUAGE sql AS $$
+  WITH was AS (SELECT n.id, n.body, n.rev, n.by FROM public.node n WHERE n.id = $1 AND public.core_json(n.body) IS DISTINCT FROM $2),
+       now AS (UPDATE public.node n SET body = $2::text, rev = was.rev + 1 FROM was WHERE n.id = was.id RETURNING n.id),
+       edited AS (INSERT INTO public.fact (node, body, before, source, by) SELECT was.id, jsonb_build_object('op', 'node.edit', 'rev', was.rev + 1), was.body, 'core', was.by FROM was RETURNING 1),
+       told AS (INSERT INTO public.fact (node, body, source) SELECT was.id, jsonb_build_object('kind', 'moved', 'rev', was.rev + 1), 'moved' FROM was RETURNING 1)
+  SELECT count(*) FROM edited $$;
+CREATE FUNCTION move.end(node uuid) RETURNS bigint LANGUAGE sql AS $$
+  WITH e AS (INSERT INTO public.fact (node, body, source) SELECT n.id, '{"op": "node.end", "reason": "move"}'::jsonb, 'core' FROM public.node n WHERE n.id = $1 AND n.ended IS NULL RETURNING node, id),
+       w AS (UPDATE public.node n SET ended = e.id FROM e WHERE n.id = e.node RETURNING 1) SELECT count(*) FROM w $$;
+
+-- ---- The Setup of each Package, as an install writes it now
+-- `owns` was a list of names, and what lay in the Setup counted too. Now it is {id: name}: only names of the Account that installed it, and only Nodes that are its own, so
+-- the next install ends nothing that a person made. The version was a number, 10203 for 1.2.3; how it was written stood in a Node beside it
+SELECT 'packages_in_the_form_of_now', coalesce(sum(move.edit(i.id, i.body || jsonb_build_object('version', coalesce(beside.version, made.version, '0'), 'owns', o.owns))), 0)
+  FROM core_installed() i JOIN move.groups a ON a.id = i.at_group
+  LEFT JOIN LATERAL (SELECT core_json(n.body)->>'version' AS version FROM node n
+                      WHERE n.id = core_node_at('installed:' || lower(i.body->>'name'), a.account) AND core_json(n.body)->>'version' ~ '^[0-9]+([.][0-9]+)*$') beside ON true
+  LEFT JOIN LATERAL (SELECT format('%s.%s.%s', v.n / 10000, v.n / 100 % 100, v.n % 100) AS version
+                       FROM (SELECT CASE WHEN jsonb_typeof(i.body->'version') = 'number' THEN (i.body->'version')::int END AS n) v WHERE v.n IS NOT NULL) made ON true
+  CROSS JOIN LATERAL (SELECT coalesce(jsonb_object_agg(x.id::text, x.name), '{}') AS owns FROM (
+      SELECT n.id, coalesce((SELECT f.body->>'key' FROM fact f WHERE f.node = n.id AND f.source = 'core' AND f.body ? 'key' AND NOT f.body ? 'within' AND f.by = a.account LIMIT 1),
+                            lower(n.kind) || ':' || coalesce(core_json(n.body)->>'name', n.id::text)) AS name
+        FROM link l JOIN node n ON n.id = l.src AND n.owner = a.account WHERE l.dst = i.id AND l.kind = 5 AND l.by = a.account
+      UNION ALL SELECT n.id, k.name FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(i.body->'owns') = 'array' THEN i.body->'owns' ELSE '[]' END) k(name)
+        JOIN node n ON n.id = core_node_at(k.name, a.account) AND n.owner = a.account) x) o;
+SELECT 'records_beside_packages_ended', coalesce(sum(move.end(n.id)), 0) FROM node n WHERE n.kind = 'Installed' AND n.ended IS NULL AND EXISTS (SELECT 1 FROM move.groups a WHERE a.account = n.owner);
+-- A Right on a Setup reached all that lies there. Each of these Nodes gets it itself, before one Package takes over another: else what lay in the one would be open to whoever saw the
+-- other. shown: the Packages that their Group saw, for who-sees
+CREATE TABLE move.shown AS SELECT DISTINCT i.id AS package FROM core_installed() i JOIN move.links l ON l.dst = i.id AND l.kind IN (2, 3) AND l.until IS NULL AND l.src IN (i.at_group, core_all_group());
+WITH w AS (INSERT INTO move.links (src, dst, kind, until, by, at, seq) SELECT l.src, f.src, l.kind, l.until, l.by, l.at, l.seq FROM move.links l JOIN link f ON f.dst = l.dst AND f.kind = 5
+            WHERE l.kind IN (2, 3) AND l.dst IN (SELECT i.id FROM core_installed() i) RETURNING 1) SELECT 'rights_on_packages_given_to_each_node', count(*) FROM w;
+DELETE FROM move.links l USING core_installed() i WHERE l.dst = i.id AND l.kind IN (2, 3);
+
+-- ---- Packages
+-- Those in force at «all», and what is to become of each. into: the one they come together in. It is the Package that has the new name already, else the first that gets it
+CREATE TABLE move.packages AS
+  WITH here AS (
+    SELECT i.id, i.body, split_part(d.rule, ':', 1) AS rule, nullif(split_part(d.rule, ':', 2), '') AS now
+      FROM core_installed() i JOIN move.decided d ON d.sort = 'package' AND d.name = i.body->>'name' WHERE i.at_group = core_all_group() AND NOT i.gone)
+  SELECT h.*, nullif(coalesce(o.id, first_value(h.id) OVER (PARTITION BY lower(h.now) ORDER BY h.id)), h.id) AS into
+    FROM here h LEFT JOIN here o ON lower(o.body->>'name') = lower(h.now) WHERE h.now IS NOT NULL
+  UNION ALL SELECT h.*, NULL FROM here h WHERE h.now IS NULL;
+
+SELECT 'packages_with_a_new_name', coalesce(sum(move.edit(p.id, p.body || jsonb_build_object('name', p.now))), 0) FROM move.packages p WHERE p.rule = 'now' AND p.into IS NULL;
+-- what lies in one that goes into another, and what it lists as its own, belong to that one
+WITH w AS (INSERT INTO link (src, dst, kind, by) SELECT l.src, p.into, 5, l.by FROM move.packages p JOIN link l ON l.dst = p.id AND l.kind = 5 WHERE p.into IS NOT NULL ON CONFLICT DO NOTHING RETURNING 1)
+  SELECT 'nodes_to_the_package_of_now', count(*) FROM w;
+DELETE FROM link l USING move.packages p WHERE l.dst = p.id AND l.kind = 5 AND p.into IS NOT NULL;
+SELECT 'packages_that_took_over', coalesce(sum(move.edit(x.id, x.body)), 0) FROM (
+  SELECT n.id, core_json(n.body) || jsonb_build_object('owns', (SELECT coalesce(jsonb_object_agg(o.key, o.value), '{}') FROM (
+           SELECT p.body->'owns' AS owns FROM move.packages p WHERE p.into = n.id UNION ALL SELECT core_json(n.body)->'owns') s CROSS JOIN LATERAL jsonb_each(s.owns) o)) AS body
+    FROM node n WHERE n.id IN (SELECT p.into FROM move.packages p)) x;
+SELECT 'packages_that_gave_all', coalesce(sum(move.edit(p.id, p.body || '{"owns": {}}')), 0) FROM move.packages p WHERE p.into IS NOT NULL;     -- else nobody could bring those Nodes
+SELECT 'packages_ended', coalesce(sum(move.end(p.id)), 0) FROM move.packages p WHERE p.rule = 'ends' OR p.into IS NOT NULL;
+SELECT 'packages_of_groups_ended', coalesce(sum(move.end(i.id)), 0) FROM core_installed() i WHERE i.at_group <> core_all_group() AND NOT i.gone
+   AND EXISTS (SELECT 1 FROM move.decided d WHERE d.sort = 'package_of_a_group' AND d.rule = 'ends');
+
+-- what one that ended had put on the pages of others goes with it: else no install could say whose it is
+SELECT 'added_to_pages_of_others_ended', coalesce(sum(move.end(l.src)), 0) FROM move.packages p JOIN link l ON l.dst = p.id AND l.kind = 5 JOIN node n ON n.id = l.src AND n.kind = 'Contribution' WHERE p.rule = 'ends';
+
+-- ---- What an older Kind had promised of its fields and relations counts no more: the new Packages say each of them anew, and would be refused for every one that goes.
+-- No text changes by this. What a text has beyond its new form stays in it, and is shown to nobody who does not ask for the text
+SELECT 'promises_of_older_kinds', coalesce(sum(move.edit(n.id, core_json(n.body) - CASE n.kind WHEN 'Kind' THEN '{fields,mode,base,moves}'::text[] ELSE '{relations,retired_fields}' END)), 0)
+  FROM node n WHERE n.kind IN ('Kind', 'Type') AND n.ended IS NULL AND EXISTS (SELECT 1 FROM core_installed() i WHERE i.at_group = core_all_group() AND i.body->'owns' ? n.id::text);
+
+-- ---- Collections. What a Package brought and the next one does not bring, its install would end: people would lose what they wrote. So those that stay belong to no Package any more
+CREATE TABLE move.collections AS
+  SELECT n.id, d.rule FROM fact f JOIN node n ON n.id = f.node AND n.kind = 'Collection' AND n.ended IS NULL
+    JOIN move.decided d ON d.sort = 'collection' AND d.name = regexp_replace(f.body->>'key', '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', '*', 'g')
+   WHERE f.source = 'core' AND f.body ? 'key' AND NOT f.body ? 'within' AND f.by = core_caller();
+SELECT 'collections_of_no_package_any_more', coalesce(sum(move.edit(i.id, i.body || jsonb_build_object('owns', (i.body->'owns') - ARRAY(SELECT c.id::text FROM move.collections c WHERE c.rule <> 'brought')))), 0)
+  FROM core_installed() i WHERE jsonb_typeof(i.body->'owns') = 'object' AND i.body->'owns' ?| ARRAY(SELECT c.id::text FROM move.collections c WHERE c.rule <> 'brought');
+WITH w AS (DELETE FROM link l USING move.collections c, core_installed() i WHERE c.rule <> 'brought' AND l.src = c.id AND l.kind = 5 AND l.dst = i.id RETURNING 1) SELECT 'collections_out_of_their_package', count(*) FROM w;
+-- What a Package brought has its name in the Group where it is installed now, and had it in the names of whoever installed. By that name the next install finds it
+WITH w AS (UPDATE fact f SET body = f.body || jsonb_build_object('within', i.at_group) FROM core_installed() i JOIN move.groups a ON a.id = i.at_group CROSS JOIN LATERAL jsonb_object_keys(i.body->'owns') o(id)
+            WHERE f.node = o.id::uuid AND f.source = 'core' AND f.body ? 'key' AND NOT f.body ? 'within' AND f.by = a.account RETURNING 1) SELECT 'names_in_the_group_of_their_package', count(*) FROM w;
+
+-- ---- That a Kind is decided and not written was declared as lease.guard. It must hold from the first moment, and not only from the next install
+SELECT 'kinds_decided', coalesce(sum(move.edit(n.id, core_json(n.body) || jsonb_build_object('key', 'decided:' || split_part(core_json(n.body)->>'key', ':', 2), 'value', true))), 0)
+  FROM node n WHERE n.kind = 'GlobalDeclaration' AND starts_with(core_json(n.body)->>'key', 'lease.guard:');
+
+-- ---- That two Nodes are the same one was the link 4. It becomes the Link its rule names, and so do its Facts: who tied them, and when, stays. If that number says something else
+-- here already, nothing is turned, and move stops at what is left
+CREATE TABLE move.same_as AS SELECT k.kind FROM (
+  SELECT substring(d.rule FROM '^now:[A-Za-z][A-Za-z0-9_-]*=([1-9][0-9]{2})$')::smallint AS kind FROM move.decided d WHERE d.sort = 'link_same_as') k
+   WHERE k.kind <> 110 AND NOT EXISTS (SELECT 1 FROM link l WHERE l.kind = k.kind) AND NOT EXISTS (SELECT 1 FROM core_link_names() n WHERE n.code = k.kind);
+WITH w AS (UPDATE link l SET kind = k.kind FROM move.same_as k WHERE l.kind = 4 RETURNING 1) SELECT 'links_same_as', count(*) FROM w;
+WITH w AS (UPDATE fact f SET body = f.body || jsonb_build_object('kind', k.kind) FROM move.same_as k
+            WHERE f.source = 'core' AND f.body->>'op' LIKE 'link.%' AND f.body->>'kind' = '4' RETURNING 1) SELECT 'facts_of_links_same_as', count(*) FROM w;
+SELECT 'links_same_as_left', (SELECT count(*) FROM link l WHERE l.kind = 4)
+                           + (SELECT count(*) FROM fact f WHERE f.source = 'core' AND f.body->>'op' = 'link.add' AND f.body->>'kind' = '4');
+
+-- ---- Kinds, and what has another name in their texts now. A text that has the new Field already is left as it is
+-- Whoever signs in was a Person, as somebody one deals with is. Their Account is a User now: the same Node, with all its links and Facts. Without this nobody could sign in
+SELECT 'people_who_sign_in', coalesce(sum(move.edit(n.id, core_json(n.body) || '{"kind": "User"}')), 0) FROM node n
+ WHERE n.kind = 'Person' AND EXISTS (SELECT 1 FROM move.links l WHERE l.src = n.id AND l.dst = n.id AND l.kind = 3 AND l.until IS NULL);      -- the Right on oneself: a sign-in wrote it, and nobody else has one
+SELECT 'nodes_of_another_kind', coalesce(sum(move.edit(n.id, core_json(n.body) || jsonb_build_object('kind', split_part(d.rule, ':', 2)))), 0)
+  FROM node n JOIN move.decided d ON d.sort = 'kind' AND d.rule LIKE 'move:%' AND d.name = coalesce(nullif(n.kind, ''), '(none)');
+SELECT 'numbers_of_meetings', coalesce(sum(move.edit(n.id, b.body - 'vexa_id' || jsonb_build_object('number', b.body->>'vexa_id'))), 0)
+  FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body) b WHERE n.kind IN ('Meeting', 'Transcript') AND b.body ? 'vexa_id' AND NOT b.body ? 'number';
+-- a job somebody was at stands at waiting, and its person asks for it anew (what-was-asked). When it was asked for the last time nobody wrote down, so it is when it was made
+SELECT 'jobs_in_the_form_of_now', coalesce(sum(move.edit(n.id, b.body || jsonb_strip_nulls(jsonb_build_object('asked_at', to_char(n.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+         'stage', CASE b.body->>'stage' WHEN 'claimed' THEN 'waiting' WHEN 'closed' THEN 'stopped' ELSE b.body->>'stage' END)))), 0)
+  FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body) b WHERE n.kind = 'AgentJob' AND NOT b.body ? 'asked_at';
+
+-- ---- What a text said of the whole Node stands beside it now: that it stays inside, so that no Site shows it or what lies in it. The column came with the Node (take)
+CREATE TABLE move.inside AS SELECT n.id, b.body->'inside_only' NOT IN ('false', 'null', '""', '"no"') AS says FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body) b WHERE b.body ? 'inside_only';
+SELECT 'nodes_that_stay_inside', count(*) FROM node n WHERE n.inside_only;
+SELECT 'words_of_it_out_of_the_text', coalesce(sum(move.edit(n.id, core_json(n.body) - 'inside_only')), 0) FROM move.inside i JOIN node n ON n.id = i.id;
+SELECT 'nodes_that_stay_inside_otherwise', count(*) FROM node n LEFT JOIN move.inside i ON i.id = n.id WHERE n.inside_only IS DISTINCT FROM coalesce(i.says, false) OR core_json(n.body) ? 'inside_only';
+
+-- ---- Who is marked as from outside is a guest: no line in «all» (who-sees), and no mark. In the older Brain no rule read the word, so whoever has it wrote it themselves
+CREATE TABLE move.outside AS SELECT n.id FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body) b
+ WHERE core_kind_of_person(n.kind) AND coalesce(b.body->'from_outside', 'false') NOT IN ('false', 'null', '""', '"no"');
+SELECT 'people_marked_from_outside', count(*) FROM move.outside;
+-- Nor has one that only calls itself a User: nobody signs in to it. Who signs in has the Right on themselves, as above
+CREATE TABLE move.nobody AS SELECT n.id, n.kind FROM node n WHERE core_kind_of_account(n.kind) AND n.kind <> 'Program' AND n.id NOT IN (core_worker_account(), core_broker_account())
+   AND NOT EXISTS (SELECT 1 FROM move.links l WHERE l.src = n.id AND l.dst = n.id AND l.kind = 3 AND l.until IS NULL);
+SELECT 'accounts_nobody_signs_in_to', count(*) FROM move.nobody;
+INSERT INTO move.outside SELECT n.id FROM move.nobody n WHERE core_kind_of_person(n.kind) AND NOT EXISTS (SELECT 1 FROM move.outside o WHERE o.id = n.id);
+SELECT 'marks_from_outside_out_of_the_text', coalesce(sum(move.edit(n.id, core_json(n.body) - 'from_outside')), 0) FROM node n WHERE core_kind_of_person(n.kind) AND core_json(n.body) ? 'from_outside';
+
+-- ---- The address somebody proved leads to them (access/addresses.sql), which only a sign-in reads. It is a Fact on their Account as well, as a sign-in writes it (access/passes.sql), where
+-- their text said it too: whoever sees an Account is told that Fact, and by the move nobody reads what they could not read before. Where the older Brain does not say whose an address
+-- is, it is nobody's until the next sign-in: one that two Accounts proved, and one that is only in a text
+CREATE TABLE move.addresses AS
+  SELECT p.account, a.address, left(coalesce(nullif(regexp_replace(p.service, '^https?://', ''), ''), 'moved'), 400) AS service, p.at, count(*) OVER (PARTITION BY a.address) AS of,
+         coalesce(core_address(core_json(n.body)->>'email') = a.address, false) AS told
+    FROM move.proved p JOIN node n ON n.id = p.account AND core_kind_of_person(n.kind) AND n.ended IS NULL AND NOT core_erased(n.id) CROSS JOIN LATERAL (SELECT core_address(p.address) AS address) a;
+SELECT 'addresses_that_are_none', count(*) FROM move.addresses a WHERE a.address IS NULL;
+SELECT 'people_who_proved_the_same_address', count(*) FROM move.addresses a WHERE a.address IS NOT NULL AND a.of > 1;
+DELETE FROM move.addresses a WHERE a.address IS NULL OR a.of > 1;
+INSERT INTO pass (key, account, until, said) SELECT core_address_key(a.address), a.account, 'infinity', jsonb_build_object('address', a.address) FROM move.addresses a;
+WITH w AS (INSERT INTO fact (node, body, source, by, at) SELECT a.account, jsonb_build_object('did', 'address_proved', 'service', a.service, 'address', a.address), 'signin', core_worker_account(), a.at
+             FROM move.addresses a WHERE a.told RETURNING 1) SELECT 'addresses_proved', count(*) FROM w;
+SELECT 'addresses_only_a_sign_in_reads', count(*) FROM move.addresses a WHERE NOT a.told;
+SELECT 'addresses_only_typed', count(*) FROM node n LEFT JOIN move.addresses a ON a.account = n.id
+ WHERE core_kind_of_person(n.kind) AND n.ended IS NULL AND coalesce(core_json(n.body)->>'email', '') <> '' AND core_address(core_json(n.body)->>'email') IS DISTINCT FROM a.address;
+SELECT 'addresses_proved_otherwise', (SELECT count(*) FROM fact f WHERE f.source = 'signin' AND f.body->>'did' = 'address_proved'
+                                         AND NOT EXISTS (SELECT 1 FROM move.addresses a WHERE a.account = f.node AND a.address = f.body->>'address' AND a.told))
+                                   + (SELECT count(*) FROM move.addresses a WHERE core_address_proved(a.account) IS DISTINCT FROM CASE WHEN a.told THEN a.address END OR core_who_has(core_address_key(a.address)) IS DISTINCT FROM a.account);
+
+-- The older Node that keeps the address is the person's now and stands in no Group: so an erase of them takes it (erase/what.sql), and nobody sees it. In their own Group they could
+-- change it, and in the older Brain they only saw it. That an erase reaches each is asked by move, once the holders are made
+WITH w AS (DELETE FROM move.links l USING move.addressed a WHERE l.dst = a.node AND l.kind IN (2, 3) RETURNING 1) SELECT 'rights_on_older_addresses_not_taken_along', count(*) FROM w;
+WITH w AS (UPDATE node n SET owner = p.id FROM move.addressed a JOIN node p ON p.id::text = a.person AND core_kind_of_person(p.kind) WHERE n.id = a.node RETURNING 1)
+  SELECT 'older_addresses_that_go_with_their_person', count(*) FROM w;
+
+-- ---- What was only typed is not the Brain's word (take, typed). None of these sources was written yet by the move itself, but for what a sign-in says
+SELECT 'only_typed:' || t.source, count(*) FROM move.typed t GROUP BY t.source ORDER BY t.source;
+SELECT 'typed_and_still_the_brains_word', (SELECT count(*) FROM fact f WHERE f.source IN ('setting', 'switch', 'turn')) + (SELECT count(*) FROM fact f JOIN move.typed t ON t.id = f.id WHERE f.source <> 'core:moved');
+
+-- ---- The programs somebody let in. The older Brain wrote none down: whoever had such a key acted as the person, in everything, and it was sealed with a key of the older API, so it opens
+-- nothing here. So none is let in: each person lets theirs in anew, and says then what it gets. A Node that only calls itself a Program would be an Account now: it ends, and has no Right
+SELECT 'people_whose_agents_worked_here', count(DISTINCT s.account) FROM session s JOIN node n ON n.id = s.account AND core_kind_of_person(n.kind);
+WITH w AS (DELETE FROM move.links l USING node p WHERE p.id = l.src AND p.kind = 'Program' AND l.kind IN (1, 2, 3) RETURNING 1) SELECT 'rights_of_programs_not_taken_along', count(*) FROM w;
+SELECT 'programs_to_let_in_anew', coalesce(sum(move.end(n.id)), 0) FROM node n WHERE n.kind = 'Program';
+
+-- ---- What a calendar had planned and is still to come. The calendar, connected anew, plans it once more under a name of its own, so the older one ends here: else each of them
+-- stood twice. One on which somebody wrote, which they tied to something or shared, stays: that is theirs, and no calendar brings it back
+-- A time was written in any form; now it is in UTC, so that lists are in the right order. One that says no zone came from a server, and those have UTC
+CREATE FUNCTION move.time_of(said text, may_be_a_day boolean) RETURNS text LANGUAGE plpgsql SET timezone = 'UTC' SET datestyle = 'ISO, YMD' AS $$
+BEGIN
+  IF said ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN RETURN CASE WHEN may_be_a_day THEN said::date::text END; END IF;
+  IF said !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}' THEN RETURN CASE WHEN said = '' THEN said END; END IF;
+  RETURN regexp_replace(to_char(said::timestamptz, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), '[.]?0*Z$', 'Z');
+EXCEPTION WHEN data_exception THEN RETURN NULL;
+END$$;
+CREATE TABLE move.planned AS
+  SELECT n.id, EXISTS (SELECT 1 FROM fact f WHERE f.node = n.id AND (f.body->>'op' = 'node.edit' OR f.source NOT IN ('core', 'core:moved', 'moved')) AND NOT f.body ? 'cause' AND core_is_person(f.by))
+            OR EXISTS (SELECT 1 FROM move.links l WHERE l.dst = n.id AND l.src <> n.owner AND core_is_person(l.by))
+            OR EXISTS (SELECT 1 FROM link l WHERE n.id IN (l.src, l.dst) AND core_is_person(l.by)) AS by_hand
+    FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body) b JOIN move.decided d ON d.name = 'meeting.planned_by_a_calendar' AND d.rule = 'brought_again'
+   WHERE n.kind = 'Meeting' AND n.ended IS NULL AND b.body->>'status' = 'scheduled' AND coalesce(b.body->>'calendar_event', '') <> '' AND move.time_of(b.body->>'started_at', false)::timestamptz > now();
+SELECT 'planned_ones_the_calendar_brings_again', coalesce(sum(move.end(p.id)), 0) FROM move.planned p WHERE NOT p.by_hand;
+SELECT 'planned_ones_that_stay_by_hand', count(*) FROM move.planned p WHERE p.by_hand;
+
+-- ---- In a Group that a Package brought no person works, so a key of one's own is not shared with it. The key stays, and nobody but its owner uses it
+WITH w AS (DELETE FROM move.links l USING node c WHERE l.dst = c.id AND c.kind = 'Connection' AND l.kind IN (2, 3) AND core_is_person(c.owner) AND l.src <> c.owner AND EXISTS (SELECT 1 FROM node g WHERE g.id = l.src AND g.kind = 'Group')
+              AND EXISTS (SELECT 1 FROM core_installed() i WHERE i.body->'owns' ? l.src::text) RETURNING 1)
+  SELECT 'keys_shared_with_a_group_of_a_package_no_more', count(*) FROM w;
+-- so many people are in such a Group: what they write from now on goes to another
+SELECT 'people_in_a_group_of_a_package', count(DISTINCT m.src) FROM move.links m WHERE m.kind = 1 AND core_is_person(m.src) AND EXISTS (SELECT 1 FROM core_installed() i WHERE i.body->'owns' ? m.dst::text);
+
+-- ---- Fields the new Packages want written otherwise. What cannot be read so is left out, and the text before the edit still has it
+-- «1:26» and «1:02:03» in a meeting were a text, and are seconds from its start
+CREATE FUNCTION move.seconds_of(said text) RETURNS int LANGUAGE sql AS $$
+  SELECT CASE WHEN said ~ '^([0-9]{1,2}:)?[0-9]{1,3}:[0-5][0-9]$' THEN (SELECT sum(x.part::int * 60 ^ (cardinality(string_to_array(said, ':')) - x.o))::int
+                                                                              FROM unnest(string_to_array(said, ':')) WITH ORDINALITY x(part, o))
+              WHEN said ~ '^[0-9]{1,6}([.][0-9]+)?$' THEN trunc(said::numeric)::int END $$;
+CREATE FUNCTION move.list(said jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT CASE WHEN jsonb_typeof(said) = 'array' THEN said ELSE '[]' END $$;
+-- What a deal is worth says now what it is for. It stood in the words of `value`, or in `monthly_value`; where neither says it, there is no amount, and the words stay in the text
+CREATE FUNCTION move.worth(deal jsonb) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT CASE WHEN w.amount IS NOT NULL AND w.currency IS NOT NULL AND w.per IS NOT NULL THEN jsonb_build_object('amount', w.amount, 'currency', w.currency, 'per', w.per)
+              WHEN deal->>'monthly_value' ~ '^[0-9]{1,12}$' THEN jsonb_build_object('amount', (deal->>'monthly_value')::bigint, 'currency', coalesce(deal->>'currency', 'USD'), 'per', 'month')
+              ELSE '{"amount": null, "currency": null, "per": null}' END
+    FROM (SELECT CASE WHEN deal->>'amount' ~ '^[0-9]{1,12}([.]0+)?$' THEN (deal->>'amount')::numeric::bigint END AS amount, deal->>'currency' AS currency,
+                 coalesce(deal->>'per', CASE WHEN deal->>'value' ~* 'month|/ ?mo' THEN 'month' WHEN deal->>'value' ~* 'year|annual|/ ?yr|p[.]a[.]' THEN 'year' WHEN deal->>'value' ~* 'once|one.?time|one.?off' THEN 'once' END) AS per) w $$;
+CREATE FUNCTION move.form_of_now(kind text, body jsonb) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT CASE kind
+    WHEN 'Meeting' THEN body || jsonb_build_object('started_at', move.time_of(body->>'started_at', true), 'ended_at', move.time_of(body->>'ended_at', false),
+                                                   'status_at', move.time_of(body->>'status_at', false))
+    WHEN 'Transcript' THEN body || jsonb_build_object('connection', coalesce(body->>'connection', 'vexa-meetings'),
+           'platform', coalesce(body->>'platform', ''), 'native_meeting_id', coalesce(body->>'native_meeting_id', ''), 'vexa_user', coalesce(body->>'vexa_user', ''))
+    WHEN 'ActionPoint' THEN body - 'side' - 'owner_name' || jsonb_build_object('due', move.time_of(body->>'due', true), 'said_at', move.seconds_of(body->>'said_at'))
+    WHEN 'Deal' THEN body || move.worth(body) || jsonb_build_object('close', left(move.time_of(body->>'close', true), 10))
+                          || CASE body->>'stage' WHEN 'qualified' THEN '{"stage": "discovery"}' ELSE '{}' END::jsonb
+    WHEN 'Company' THEN body - 'aliases' || jsonb_build_object('also', coalesce(body->'also', body->'aliases'))
+    WHEN 'Person' THEN body - 'speaker_names' || jsonb_build_object('also', coalesce(body->'also', body->'speaker_names'))
+    WHEN 'HtmlPage' THEN body - 'app' - 'place' - 'on' - 'layer'
+    -- a list of questions, and what was said last time in one text: of the older one its warnings and its agenda
+    WHEN 'Brief' THEN jsonb_build_object('kind', 'Brief', 'ask', (SELECT jsonb_agg(left(q, 160)) FROM jsonb_array_elements_text(move.list(body->'questions')) q),
+           'last_time', nullif(left((SELECT string_agg(l, E'\n') FROM jsonb_array_elements_text(move.list(body->'watch_out') || move.list(body->'agenda')) l), 1200), ''))
+    WHEN 'ArticleSection' THEN body - 'heading' || jsonb_build_object('name', coalesce(body->'name', body->'heading'))
+    -- in one line: its first one, without its marks
+    WHEN 'Article' THEN body || jsonb_build_object('about', coalesce(body->>'about', left(coalesce(nullif(trim(regexp_replace(regexp_replace(split_part(body->>'lead', E'\n', 1),
+                          '\[\[([^]|]*)[^]]*\]\]', '\1', 'g'), '\[[0-9]+\]|[*_`#>]', '', 'g')), ''), body->>'name'), 200)))
+    WHEN 'Category' THEN body || jsonb_build_object('icon', coalesce(body->>'icon', 'M3 6.5h5l1.5 2H17v7.5H3zM3 6.5V4.5h5l1.5 2'))      -- a folder
+    WHEN 'Industry' THEN body || jsonb_build_object('icon', coalesce(body->>'icon', 'M3 6.5h5l1.5 2H17v7.5H3zM3 6.5V4.5h5l1.5 2'))
+    ELSE body END $$;
+CREATE TABLE move.forms AS SELECT n.id, n.kind, b.was, jsonb_strip_nulls(b.now) AS now
+  FROM node n CROSS JOIN LATERAL (SELECT core_json(n.body) AS body OFFSET 0) j CROSS JOIN LATERAL (SELECT j.body AS was, move.form_of_now(n.kind, j.body) AS now OFFSET 0) b
+ WHERE n.kind IN ('Meeting', 'Transcript', 'ActionPoint', 'Deal', 'Company', 'Person', 'HtmlPage', 'Brief', 'ArticleSection', 'Article', 'Category', 'Industry')
+   AND jsonb_strip_nulls(b.now) IS DISTINCT FROM b.was;
+SELECT 'in_the_form_of_now:' || f.kind, sum(move.edit(f.id, f.now)) FROM move.forms f GROUP BY f.kind ORDER BY 1;
+-- a value of these fields that could not be read, or has no place now, is only in the text before
+SELECT 'left_out:' || f.kind || '.' || x.field, count(*) FROM move.forms f CROSS JOIN LATERAL unnest(ARRAY['started_at', 'ended_at', 'status_at', 'due', 'said_at', 'close', 'amount', 'owner_name']) x(field)
+ WHERE coalesce(f.was->>x.field, '') <> '' AND NOT f.now ? x.field GROUP BY 1 ORDER BY 1;
+
+-- ---- Who has a deal was a Person, by the Link 160. Now it is a User, by HeldBy=187: so it is for whoever signs in, and of any other the older Link stays, which no page shows
+CREATE TABLE move.held AS SELECT l.src, l.dst FROM link l JOIN node d ON d.id = l.src AND d.kind = 'Deal' JOIN node u ON u.id = l.dst AND u.kind = 'User' WHERE l.kind = 160;
+WITH w AS (UPDATE link l SET kind = 187 FROM move.held h WHERE l.src = h.src AND l.dst = h.dst AND l.kind = 160 RETURNING 1) SELECT 'deals_held_by_a_user', count(*) FROM w;
+WITH w AS (UPDATE fact f SET body = f.body || '{"kind": 187}' FROM move.held h JOIN fact s ON s.node = h.src AND s.source = 'core' AND s.body->>'side' = 'src' AND s.body->>'kind' = '160'
+                                          JOIN fact d ON d.node = h.dst AND d.source = 'core' AND d.body->>'side' = 'dst' AND d.body->>'lid' = s.body->>'lid'
+            WHERE (f.node, f.id) IN ((s.node, s.id), (d.node, d.id)) RETURNING 1) SELECT 'facts_of_deals_held_by_a_user', count(*) FROM w;
+
+-- ---- A Collection nobody declares any more, where the rule shuts it: only the Keepers of «all» still see it
+WITH w AS (DELETE FROM move.links l USING move.decided d, fact f, node n
+            WHERE d.sort = 'collection' AND d.rule = 'shut' AND f.source = 'core' AND NOT f.body ? 'within' AND f.by = core_caller()
+              AND regexp_replace(f.body->>'key', '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', '*', 'g') = d.name
+              AND n.id = f.node AND n.kind = 'Collection' AND l.dst = n.id AND l.kind IN (2, 3)
+              AND l.src <> core_caller() AND NOT EXISTS (SELECT 1 FROM move.groups k WHERE k.keepers = l.src) RETURNING 1)
+  SELECT 'rights_taken_back', count(*) FROM w;
+
+-- ---- The Settings, through their own door, now that it is known who is an Account: it refuses one it does not know, and a value that does not fit
+SELECT core_set_setting(s.key, s.value, whom => s.whom) FROM move.settings s ORDER BY s.key, s.whom \g /dev/null
+SELECT 'settings', count(*) FROM move.settings;
+-- Who signs in, as the older program had it in its settings; whom it had invited stood in its database
+SELECT core_set_setting(key, value) FROM (VALUES ('own_people', to_jsonb(regexp_split_to_array(lower(btrim(:'people', ', ')), '[, ]+'))),
+  ('own_domains', to_jsonb(regexp_split_to_array(lower(btrim(:'domains', ', ')), '[, ]+'))), ('invited', (SELECT coalesce(jsonb_agg(address), '[]') FROM move.invited)),
+  ('let_in', to_jsonb(CASE :'open' WHEN '1' THEN 'everybody' WHEN 'invited' THEN 'invited' ELSE 'nobody' END))) AS said(key, value) WHERE value <> '[""]' ORDER BY key \g /dev/null
+-- No Automation runs until the Packages are installed and a Keeper switches them on: what happens before then waits, else it would begin nothing
+SELECT core_set_setting('worker_on', 'false') \g /dev/null
+
+ALTER TABLE link DISABLE TRIGGER USER;
+COMMIT;

@@ -1,4 +1,4 @@
-"""link_hosts.py · the hosts whose links a calendar change carries, read from the brain core (audit 43).
+"""link_hosts.py · the hosts whose links a calendar change carries, read from the brain core.
 
 The broker keeps no host list of its own. One package's installed record names them: the operator's record at a key
 (DECLARATION's first half, `installed:<package folder>`) carries `declares: {key: value}` from its compiled release, and
@@ -24,7 +24,6 @@ Imported by calendar_sync alone (held to that by its own check): see TRUST at DE
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import threading
@@ -34,6 +33,8 @@ from typing import Optional
 
 import httpx
 
+from ..door.signed import UUID as _UUID
+from ..connections.core import Core, Failed, body_of
 from ..obs import log_event
 
 #: (record key, declares key): the one place the broker names the declaration it reads; VEXA_CONNECTIONS_LINK_HOSTS_DECLARATION
@@ -44,16 +45,15 @@ from ..obs import log_event
 #: through this declaration or this reader.
 DECLARATION = ("installed:platforms", "platforms")
 ENV = "VEXA_CONNECTIONS_LINK_HOSTS_DECLARATION"
-TTL = 300.0
-RETRY = 30.0
-HOSTS_MAX = 50
+TTL = 300.0                             # seconds that what was read counts
+RETRY = 30.0                            # seconds until a read that failed is tried again
+HOSTS_MAX = 50                          # of all entries together. What is more is left out, and the log says which
 #: a bare lowercase hostname of at least two labels (a lone "com" or "localhost" would match every link under it), each label
 #: 1..63 of [a-z0-9-], never starting or ending with a hyphen
 HOST = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 #: core_key_id's namespace (core/sql/records/ids.sql)
 KEY_NS = "4f6b1f6e-6c1a-4c55-9a0b-1d2b7e7c0b12"
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class Unread(Exception):
@@ -106,21 +106,13 @@ def key_id(owner: str, key: str) -> str:
     return str(uuid.UUID(bytes=bytes(digest)))
 
 
-def _body(node: dict):
-    b = node.get("body")
-    try:
-        return json.loads(b) if isinstance(b, str) else b
-    except ValueError:
-        return None
-
-
-class LinkHosts:
+class LinkHosts(Core):
     """`hosts()`: the declared hosts as last read, read again past TTL. Thread-safe; a read happens outside the lock."""
 
     def __init__(self, base: str, token_file: str, which: tuple = DECLARATION,
                  transport: Optional[httpx.BaseTransport] = None, clock=time.monotonic):
-        self.base, self.token_file, self.which = base.rstrip("/"), token_file, which
-        self._transport, self._clock = transport, clock
+        super().__init__(base, token_file, transport)
+        self.which, self._clock = which, clock
         self._hosts: tuple = ()
         self._until = 0.0
         self._read_once = False                  # a read has answered (hosts, or none declared) since start
@@ -149,44 +141,23 @@ class LinkHosts:
             self._hosts, self._until, self._read_once = got, self._clock() + until, True
         return got
 
-    def _get(self, http, path: str, params: dict, missing_ok: bool = False) -> Optional[dict]:
-        """the core's JSON object; None for a 404 when missing_ok; Transient for anything else"""
-        try:
-            token = open(self.token_file, encoding="ascii").read().strip()
-        except OSError:
-            raise Transient("no core token") from None
-        try:
-            r = http.get(self.base + path, params=params, headers={"Authorization": "Bearer " + token})
-        except httpx.HTTPError:
-            raise Transient("core unreachable") from None
-        if r.status_code == 404 and missing_ok:
-            return None
-        if r.status_code != 200:
-            raise Transient("core answered %d" % r.status_code)
-        try:
-            data = r.json()
-        except ValueError:
-            raise Transient("core answered unreadably") from None
-        if not isinstance(data, dict):
-            raise Transient("core answered unreadably")
-        return data
-
     def read(self) -> tuple:
         """the hosts the operator's vouched installed record at the key declares; Unread when there is none, Transient when the
         core could not say"""
         record_key, key = self.which
-        with httpx.Client(transport=self._transport or httpx.HTTPTransport(), timeout=10, follow_redirects=False,
-                          trust_env=False) as http:
-            operator = self._get(http, "/v1/health", {}).get("operator")  # type: ignore[union-attr]  # missing_ok is False: a dict
+        try:
+            operator = (self.object_at("/v1/health", {}) or {}).get("operator")
             if not isinstance(operator, str) or not _UUID.fullmatch(operator):
                 raise Transient("core names no operator")
             nid = key_id(operator, record_key)
-            node = self._get(http, "/v1/node/" + nid, {"facts_limit": 1, "links_limit": 1}, missing_ok=True)
+            node = self.object_at("/v1/node/" + nid, {"facts_limit": 1, "links_limit": 1})
+        except Failed as e:
+            raise Transient(e.reason) from None
         if node is None:
             raise Unread("no record at the key")
-        body = _body(node)
+        body = body_of(node)
         if (node.get("id") != nid or node.get("vouched") is not True or str(node.get("by")) != operator or node.get("ended")
-                or not isinstance(body, dict) or body.get("kind") != "Installed"):
+                or body is None or body.get("kind") != "Installed"):
             raise Unread("no vouched record of the operator's at the key")
         declares = body.get("declares")
         if not isinstance(declares, dict) or key not in declares:

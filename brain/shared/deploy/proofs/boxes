@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# What are the boxes of a trial called, and which of them may it take away?   A box is a container, a network, a volume or an image.
+#
+#   boxes new <what>                  a name for one run: brain-trial-<what>-<mark>. Every box of the run is called so, or so with «-» or «:» and more behind it
+#   boxes left <name>                 the boxes of this run that are there, a line for each
+#   boxes clear <name>                takes those away. Exit 1 when some are still there, and it says which
+#   boxes clear-in <seconds> <name>   the same, so much later, should the run be killed before it does it. Prints <group>: `kill -- -<group>` when it is not needed
+#
+# Others have boxes on the same machine, and so has another run of ours. So nothing is taken away but by its whole name, and only a name made here is
+# taken: a shorter one, or one with a * in it, is refused. What has no name of ours stays too: images that were pulled, and what Docker keeps of a build.
+set -euo pipefail
+prefix=brain-trial-
+
+# <what> is short: with what stands behind it a name may be a host name too, and that has 63 letters at most
+of_a_run() { [[ "$1" =~ ^$prefix[a-z]{1,12}-[0-9a-f]{8}$ ]] || { echo "boxes: «$1» is not the name of a run" >&2; exit 2; }; }
+
+left() {
+  local all
+  all=$(docker ps -a --format 'container {{.Names}}' && docker image ls --format 'image {{.Repository}}:{{.Tag}}' \
+    && docker volume ls --format 'volume {{.Name}}' && docker network ls --format 'network {{.Name}}') || return 1
+  grep -E "^[a-z]+ $1(\$|[-:])" <<<"$all" || true
+}
+
+# The containers come first in the list, for they hold the others. One that goes by itself may still be going: so it is looked at again
+take_away() {
+  local there kind box try
+  for try in 1 2 3; do
+    there=$(left "$1") || return 1
+    [ -n "$there" ] || return 0
+    [ "$try" = 1 ] || sleep 1
+    while read -r kind box; do
+      if [ "$kind" = container ]; then docker rm -f -v "$box"; else docker "$kind" rm "$box"; fi >/dev/null 2>&1 </dev/null || true
+    done <<<"$there"
+  done
+  there=$(left "$1") || return 1
+  [ -z "$there" ] || { printf 'boxes: still there: %s\n' "$there" >&2; return 1; }
+}
+
+case "${1:-} $#" in
+  "new 2")
+    name=$prefix$2-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')
+    of_a_run "$name"
+    echo "$name" ;;
+  "left 2") of_a_run "$2"; left "$2" ;;
+  "clear 2") of_a_run "$2"; take_away "$2" ;;
+  "clear-in 3")
+    [[ "$2" =~ ^[0-9]+$ ]] || { echo "boxes: «$2» is no number of seconds" >&2; exit 2; }
+    of_a_run "$3"
+    set -m                          # a group of its own: what ends the run does not end this
+    trap '' HUP
+    { sleep "$2" && take_away "$3"; } >/dev/null 2>&1 </dev/null &
+    echo $! ;;
+  *) echo "boxes new <what> | left <name> | clear <name> | clear-in <seconds> <name>" >&2; exit 2 ;;
+esac

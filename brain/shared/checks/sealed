@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""No contract changed silently: each has a mark, the hash of its forms and its examples. So have sides.json, which says who runs them, and
+examples.py, which compares.
+
+  shared/checks/sealed              0: every contract is as its mark says
+  shared/checks/sealed write        writes the marks anew, after a change that was meant. The changed line is what a person looks at
+
+What would break the other side is no change but a new version: the `$id` of the form says which one it is."""
+import hashlib
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+CONTRACTS, MARKS = "shared/contracts", "shared/contracts/seals/contracts.seal.json"
+TOGETHER = ("sides.json", "examples.py")                   # what belongs to all of them
+
+
+def of_contract(name):
+    """-> {file: hash}: the forms and lists of a contract and its examples. A page may be written better without a new mark"""
+    out = {}
+    for root, inside, files in os.walk(os.path.join(tree.BRAIN, CONTRACTS, name)):
+        inside.sort()
+        for f in sorted(files):
+            if not f.endswith(".json"): continue
+            path = os.path.join(root, f)
+            out[os.path.relpath(path, tree.BRAIN)] = of_file(path)
+    return out
+
+
+def of_file(path):
+    with open(os.path.join(tree.BRAIN, path), "rb") as opened: return hashlib.sha256(opened.read()).hexdigest()
+
+
+def marks():
+    names = sorted(d for d in os.listdir(os.path.join(tree.BRAIN, CONTRACTS)) if os.path.isdir(os.path.join(tree.BRAIN, CONTRACTS, d)) and d not in ("seals", "__pycache__"))
+    return {**{n: hashlib.sha256(json.dumps(of_contract(n), sort_keys=True).encode()).hexdigest() for n in names},
+            **{n: of_file("%s/%s" % (CONTRACTS, n)) for n in TOGETHER if tree.is_there("%s/%s" % (CONTRACTS, n))}}
+
+
+def faults():
+    if not tree.is_there(MARKS): yield "%s:1 is missing: the marks are written once the contracts are agreed, by `sealed write`" % MARKS; return
+    said, now = json.loads(tree.read(MARKS))["contracts"], marks()
+    for name in sorted(set(said) | set(now)):
+        if said.get(name) != now.get(name):
+            yield "%s/%s:1 %s. When that was meant: shared/checks/sealed write" % (
+                CONTRACTS, name, "has no mark" if name not in said else "is gone and its mark is there" if name not in now else "changed since it was marked")
+
+
+def write():
+    os.makedirs(os.path.dirname(os.path.join(tree.BRAIN, MARKS)), exist_ok=True)
+    with open(os.path.join(tree.BRAIN, MARKS), "w", encoding="utf-8") as f:
+        json.dump({"says": "The mark of each contract. Written by `shared/checks/sealed write`, never by hand", "contracts": marks()}, f, indent=1)
+        f.write("\n")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["write"]: write()
+    elif sys.argv[1:]: sys.exit(__doc__)
+    else: tree.tell(faults(), "every contract is as its mark says")

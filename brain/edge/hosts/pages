@@ -1,0 +1,37 @@
+# The addresses people's pages are shown at: one name for each page, all under one host of another site than the Brain's.
+# The names are made from ids, so there is one certificate for all of them. A public issuer gives such a certificate only by a record in
+# the zone of the name, which Edge cannot write: it is made outside and given as two files. `EDGE_PAGES` is `on` or `off`.
+
+(pages_certificate_public) {
+	tls /certificates/pages.crt /certificates/pages.key
+}
+(pages_certificate_local) {
+}
+
+(pages_off) {
+}
+(pages_on) {
+	http://*.{$EDGE_PAGES_HOST:pages.example.test} {
+		import to_https
+	}
+
+	https://*.{$EDGE_PAGES_HOST:pages.example.test} {
+		import pages_certificate_{$EDGE_CERTIFICATES:public}
+		import every_host
+		request_body {
+			max_size 1KB
+		}
+		route {
+			# the empty room and nothing else; what a browser may hold for this name is not passed on
+			@room {
+				method GET
+				path /
+			}
+			reverse_proxy @room {$EDGE_CORE_WEB:core:8081} {
+				header_up -Cookie
+				header_up -Authorization
+			}
+			respond 404
+		}
+	}
+}

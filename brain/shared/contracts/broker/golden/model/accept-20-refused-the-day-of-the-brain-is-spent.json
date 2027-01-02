@@ -1,0 +1,12 @@
+{
+ "title": "refused: what the Brain spends in a day is spent",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "full_today"
+  }
+ }
+}

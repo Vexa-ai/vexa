@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Writes the next step. Run it once the files of core/sql are changed.
+#
+#   new-step "<what it does>" [function ...]
+#
+# The functions named are copied from the files as they are now, so that a step and the files cannot say two things.
+# Tables, triggers, rights and rows are written by hand: only you know what becomes of what is already in them.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+main() {
+    local what=${1:?what the step does} before before_files form step files oldest_api name text; shift
+    read -r before before_files form < <(grep -v '^#' create/upgrades/ledger | tail -1)
+    [ "$before_files" != 0000000000000000 ] || stop "line 1 of the ledger is still empty: no Brain of this form was made yet, so change the files alone (README.md, «The first line»)"
+    step=$((before + 1)) files=$(create/create --hash) oldest_api=$(create/create --oldest-api)
+    [ "$files" != "$before_files" ] || stop "the files are those of step $before: there is nothing to step to"
+    [ ! -e "create/upgrades/$step.sql" ] || stop "$step.sql is there already"
+    text=$(
+        head_of_the_step "$what" "$before_files" "$oldest_api"
+        for name in "$@"; do copy_of "$name"; done
+        its_last_act "$form" "$step" "$files" "$oldest_api")
+    printf '%s\n' "$text" > "create/upgrades/$step.sql"
+    echo "$step $files $form" >> create/upgrades/ledger
+    echo "create/upgrades/$step.sql: say who can see or change more than before, what the way back is, and whether the API of step $oldest_api still works with it (oldest_api)"
+}
+
+head_of_the_step() {
+    printf -- '-- What         %s\n-- Access       \n-- Way back     \n-- from_sql: %s\n-- oldest_api: %s\n-- locks_alone: \n-- locks_shared: \nSET ROLE core_owner;\nSET LOCAL check_function_bodies = off;   -- the functions may stand in any order\n\n' "$1" "$2" "$3"
+}
+
+# The function of this name as the files have it, from its first line to the end of its body, once for each of its forms.
+copy_of() {
+    local found file
+    found=$(grep -v -e '^#' -e '^[[:space:]]*$' create/order | while read -r file; do awk -v name="$1" '
+        !inside && $0 ~ "^CREATE (OR REPLACE )?FUNCTION " name "[(]" { inside = 1; tag = ""; sub(/^CREATE (OR REPLACE )?/, "CREATE OR REPLACE ") }
+        inside {
+            print; rest = $0
+            while (match(rest, /[$][a-z_]*[$]/)) {
+                mark = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+                if (tag == "") tag = mark; else if (mark == tag) { inside = 0; print "" }
+            }
+        }' "$file"; done)
+    [ -n "$found" ] || stop "no function $1 in the files of order"
+    printf '%s\n\n' "$found"
+}
+
+# form.sql with its values written in. oldest_api stays what it was: so one goes back to the image before, however many steps lie between. When an API that old
+# cannot work with what the step leaves, raise it by hand, in the head and here.
+its_last_act() {
+    echo "-- What this database is from now on. The last number: the oldest API that still works with it."
+    sed -e '/^--/d' -e '/^$/d' -e "s/:'form'/'$1'/" -e "s/:step/$2/" -e "s/:'files'/'$3'/" -e "s/:oldest_api/$4/" create/upgrades/form.sql
+}
+
+stop() { echo "new-step: $1" >&2; exit 1; }
+
+main "$@"

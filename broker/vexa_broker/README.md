@@ -1,5 +1,7 @@
 # vexa_broker
 
+The program that asks outside services with the keys people gave it.
+
 | Here | What it holds |
 |---|---|
 | `main.py` | starts it: preflight, settings, store, app (`uvicorn vexa_broker.main:app`) |
@@ -9,6 +11,7 @@
 | `broker-routes.v1.json`, `routes.py` | the one route table: every route with its class and owner; the start is refused on any other route |
 | `settings.py`, `config.v1.json`, `config_preflight.py` | every setting; an unusable one refuses the start |
 | `models.py` | the request bodies |
+| `ends.py` | how long it remembers what is over |
 | `obs.py` | one line for each event: names and kinds, never values |
 | [`door/`](door/README.md) | who asks |
 | [`store/`](store/README.md) | where the keys rest, encrypted |
@@ -18,7 +21,7 @@
 | [`calls/`](calls/README.md) | the call itself |
 | [`held/`](held/README.md) | keys another service keeps here |
 | [`connect/`](connect/README.md) | how a person gives a key and takes it back |
-| [`google/`](google/README.md) | the Gmail and Google Calendar calls the broker has code for |
+| [`google/`](google/README.md) | signing in at Google, consent at any provider, and the changes of a Google calendar |
 | [`e2e/`](e2e/README.md) | end-to-end test accounts |
 | [`bots/`](bots/README.md) | the saved sign-ins of meeting bots, behind a key of their own |
 | [`own_caller/`](own_caller/README.md) | the routes of a deployment whose own service signs the calls |

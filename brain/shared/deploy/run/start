@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""What does the image do when it starts?
+
+    start database     makes the database, or takes its next steps: core/sql/create/to_this_version.py
+    start api          runs the API
+    start              both, one after the other: for one machine. In a cluster each is a pod of its own
+
+README.md, one folder up, lists the settings."""
+import contextlib
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+sys.path.insert(0, ROOT)
+from core.sql.create.to_this_version import form_of, of_this_image, refuse, to_this_version  # noqa: E402
+from shared import postgres  # noqa: E402
+
+NOT_FOR_THE_API = ("MIGRATE_DSN", "VERIFY_DSN", "BRAIN_MACHINE_KEY")
+
+
+def main(what):
+    os.chdir(ROOT)
+    if what not in ([], ["database"], ["api"]):
+        sys.exit("start: database, api, or nothing for both")
+    if what != ["api"]:
+        to_this_version()
+    if what != ["database"]:
+        api()
+
+
+def api():
+    """The process that answers people must not hold the owner's way to the database. What a process began with can be read for as long as it
+    runs, so it begins anew without it."""
+    kept = {name: value for name, value in os.environ.items() if name not in NOT_FOR_THE_API}
+    if len(kept) < len(os.environ):
+        os.execve(sys.executable, [sys.executable, "-B", os.path.abspath(__file__), "api"], kept)
+    refuse_a_newer_database()
+    from core.api.server.start import main as serve
+    serve()
+
+
+def refuse_a_newer_database():
+    """A database that does not answer now is no reason to stay away: /readyz asks the same until it does."""
+    if not os.environ.get("BRAIN_DSN"):
+        return                      # the API itself names each setting that is missing
+    with contextlib.suppress(postgres.NoConnection), postgres.connect(os.environ["BRAIN_DSN"], connect_timeout=10) as mine:
+        found, (step, _) = form_of(mine), of_this_image()
+        if found is None:
+            refuse("this database holds no Brain of this form: `start database` makes one")
+        if found.oldest_api > step:
+            refuse("the database wants an API of step %d or later, and this image is of step %d" % (found.oldest_api, step))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

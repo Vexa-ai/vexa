@@ -1,0 +1,8 @@
+[
+ {"title": "edge writes where a request came from", "schema": "api.schema.json#/$defs/handed_on", "verdict": "accept", "value": {"asks": {"from": "127.0.0.1", "headers": {}}, "answers": {"CF-Connecting-IP": "127.0.0.1"}}},
+ {"title": "what a caller says of it themselves is dropped", "schema": "api.schema.json#/$defs/handed_on", "verdict": "accept", "value": {"asks": {"from": "127.0.0.1", "headers": {"CF-Connecting-IP": "192.0.2.7"}}, "answers": {"CF-Connecting-IP": "127.0.0.1"}}},
+ {"title": "a caller cannot have the header taken out", "schema": "api.schema.json#/$defs/handed_on", "verdict": "accept", "value": {"asks": {"from": "127.0.0.1", "headers": {"Connection": "CF-Connecting-IP"}}, "answers": {"CF-Connecting-IP": "127.0.0.1"}}},
+ {"title": "edge hands on a request and does not say where it came from", "schema": "api.schema.json#/$defs/handed_on", "verdict": "refuse", "value": {"asks": {"from": "127.0.0.1", "headers": {}}, "answers": {}}, "why": "without the header the Brain would take a stranger for one of its own parts"},
+ {"title": "with the header it came from outside, from the address that stands there", "schema": "api.schema.json#/$defs/came", "verdict": "accept", "value": {"asks": {"from": "192.0.2.1", "headers": {"CF-Connecting-IP": "192.0.2.9"}}, "answers": {"from": "192.0.2.9", "inside": false}}},
+ {"title": "without it one of our own parts asks", "schema": "api.schema.json#/$defs/came", "verdict": "accept", "value": {"asks": {"from": "192.0.2.1", "headers": {}}, "answers": {"from": "192.0.2.1", "inside": true}}}
+]

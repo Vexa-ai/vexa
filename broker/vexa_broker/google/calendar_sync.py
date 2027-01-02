@@ -1,6 +1,5 @@
 """Google Calendar incremental reads for flows' calendar sensor (ADR-0050): what changed since a sync
-token, normalised. Read-only: one GET of the person's primary calendar's events, paged. Split out of
-`providers.py`, which re-exports `calendar_changes`. It goes with the sensor route (routes_sensors.py).
+token, normalised. Read-only: one GET of the person's primary calendar's events, paged. It goes with the sensor route (routes_sensors.py).
 
 A first read (no cursor) is bounded — one day back to sixty days ahead — and its last page carries the
 first sync token. Later reads pass the token (`syncToken`, with `showDeleted` so a cancellation is a
@@ -22,12 +21,12 @@ import httpx
 
 from . import link_hosts
 from ..outside.faults import UpstreamFault
-from .provider_base import ProviderError, _NO_ANSWER, _bearer, _fault_for_status
+from .provider_base import ProviderError, NO_ANSWER, bearer, fault_for_status
 
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 #: Pages one read follows, and events it returns at most.
 PAGES_MAX = 10
-PAGE_SIZE = 250
+PAGE_SIZE = 250                         # as many as Google gives when it is not asked for a number
 FIRST_BACK = timedelta(days=1)
 FIRST_AHEAD = timedelta(days=60)
 #: A cursor that resumes a read in the middle of its pages begins with this. The sync tokens Google gives carry no ":"
@@ -37,7 +36,7 @@ PAGE_CURSOR = "page:"
 CURSOR_MAX = 4096
 #: Links one event carries in `links`, and the longest link kept.
 LINKS_MAX = 20
-LINK_LEN = 500
+LINK_LEN = 500                          # signs. A longer one is cut
 _URL = re.compile(r"https://[^\s<>\"')\]]{4,500}")
 #: The reader of the declared link hosts (link_hosts.py), built at import from the environment; None: no hosts (fails closed).
 _READER = link_hosts.from_env()
@@ -178,8 +177,8 @@ def calendar_changes(value: dict, cursor: Optional[str], *, http=None, now: Opti
     for _ in range(PAGES_MAX):
         params = dict(base, **({"pageToken": page} if page else {}))
         try:
-            response = http.get(EVENTS, params=params, headers=_bearer(value))
-        except _NO_ANSWER:
+            response = http.get(EVENTS, params=params, headers=bearer(value))
+        except NO_ANSWER:
             raise UpstreamFault("provider", "unreachable", "Calendar is unavailable; the provider could not be reached") from None
         except httpx.HTTPError:
             raise UpstreamFault("provider", "bad_answer", "Calendar is unavailable; the provider answered unreadably") from None
@@ -190,7 +189,7 @@ def calendar_changes(value: dict, cursor: Optional[str], *, http=None, now: Opti
         if response.status_code in (401, 403):
             raise ProviderError("Authorization rejected; reconnect this account")
         if response.status_code != 200:
-            raise _fault_for_status(response.status_code, "Calendar temporarily unavailable; retry later")
+            raise fault_for_status(response.status_code, "Calendar temporarily unavailable; retry later")
         try:
             data = json.loads(response.content)
         except ValueError:

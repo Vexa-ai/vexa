@@ -21,9 +21,11 @@ import httpx
 # The message and draft forms, the calendar feed and the pieces every adapter shares are the broker's own; callers and tests
 # address them, and the calendar changes of this folder, as `providers.<name>`.
 from ..calls.mail_form import decode_message, draft_message, gmail_web_url
+from ..connections.catalog import SIGN_IN_AT
 from ..google import calendar_sync, providers as engine
-from ..google.provider_base import (DRAFT_SCOPE, READ_SCOPE, ProviderError, _NO_ANSWER, _bearer,
-                                    _fault_for_status)
+from ..google.provider_base import (DRAFT_SCOPE, READ_SCOPE, ProviderError, NO_ANSWER, bearer,
+                                    fault_for_status)
+from ..google.token_client import TOKEN_URL
 from ..outside.faults import UpstreamFault
 from .calendar_events import CALENDAR_WRITE_SCOPE, calendar_event, event_id_for, write_calendar_event
 
@@ -36,14 +38,11 @@ CATALOG: dict[str, dict] = {
     # Reading is the default; changing events is a separate consent the person opts into
     # ("Enable calendar changes"), asked for incrementally on top of the read grant.
     "google_calendar": {"label": "Google Calendar", "method": "oauth", "family": "google",
-                        "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"],
-                        "grants": {"calendar_write": ["https://www.googleapis.com/auth/calendar.events"]}},
+                        "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"], "grants": {"calendar_write": [CALENDAR_WRITE_SCOPE]}},
     "google_email": {"label": "Gmail", "method": "oauth", "family": "google",
-                     "scopes": ["https://www.googleapis.com/auth/gmail.readonly",
-                                "https://www.googleapis.com/auth/gmail.compose"]},
+                     "scopes": [READ_SCOPE, DRAFT_SCOPE]},
 }
-AUTHORIZE = {"google": "https://accounts.google.com/o/oauth2/v2/auth"}
-TOKEN = {"google": "https://oauth2.googleapis.com/token"}
+AUTHORIZE, TOKEN = {"google": SIGN_IN_AT[0]}, {"google": TOKEN_URL}
 #: The permissions a connection row reports, by the scope that grants each.
 PERMISSIONS = {"drafts": DRAFT_SCOPE, "calendar_write": CALENDAR_WRITE_SCOPE}
 
@@ -160,16 +159,16 @@ def _get(http, value, url, params):
             if response.status_code in _PROVIDER_STATUS:
                 raise ProviderError(_PROVIDER_STATUS[response.status_code])
             if response.status_code == 429:
-                raise _fault_for_status(429, "Provider rate limit reached; retry later")
+                raise fault_for_status(429, "Provider rate limit reached; retry later")
             if response.status_code != 200:
-                raise _fault_for_status(response.status_code, "Provider temporarily unavailable; retry later")
+                raise fault_for_status(response.status_code, "Provider temporarily unavailable; retry later")
             raw = b""
             for chunk in response.iter_bytes():
                 raw += chunk
                 if len(raw) > 2_000_000:
                     raise ProviderError("Provider response too large; narrow the request")
             return json.loads(raw)
-    except _NO_ANSWER:
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", "Account read is unavailable; the provider could not be reached") from None
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         raise UpstreamFault("provider", "bad_answer", "Account read is unavailable; the provider answered with an unreadable response") from None
@@ -292,19 +291,19 @@ def _replied(value, thread_id: str, in_reply_to: str, http) -> dict:
     base = "https://gmail.googleapis.com/gmail/v1/users/me/"
     try:
         response = http.get(base + ("messages/" + in_reply_to if in_reply_to else "threads/" + thread_id), params=params,
-                            headers=_bearer(value))
+                            headers=bearer(value))
         if response.status_code == 404:
             raise ProviderError("Thread or message not found; use ids from a Gmail read")
         if response.status_code in (400, 401, 403):
             raise ProviderError("Thread could not be read; check account permissions")
         if response.status_code != 200:
-            raise _fault_for_status(response.status_code, "Thread could not be read; retry later")
+            raise fault_for_status(response.status_code, "Thread could not be read; retry later")
         data = response.json()
         message = data if in_reply_to else (data.get("messages") or [None])[-1]
         if not message or message.get("threadId", thread_id if not in_reply_to else None) != thread_id:
             raise ProviderError("That message is not in this thread")
         return {h["name"].lower(): h.get("value", "") for h in message.get("payload", {}).get("headers", [])}
-    except _NO_ANSWER:
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", "Thread could not be read; retry later") from None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         raise UpstreamFault("provider", "bad_answer", "Thread could not be read; retry later") from None
@@ -330,13 +329,13 @@ def _draft_call(http, method, url, value, payload, *, created: bool) -> dict:
     """POST (create) or PUT (update) a draft; never the send endpoint."""
     unknown = "Draft outcome unknown; check Gmail Drafts before retrying"
     try:
-        response = http.request(method, url, headers=_bearer(value), json=payload)
+        response = http.request(method, url, headers=bearer(value), json=payload)
         if response.status_code == 404 and not created:
             raise ProviderError("Draft not found in Gmail; it may have been sent or deleted")
         if response.status_code in (400, 401, 403):
             raise ProviderError("Draft creation failed; check account permissions")
         if response.status_code not in (200, 201):
-            raise _fault_for_status(response.status_code, unknown)
+            raise fault_for_status(response.status_code, unknown)
         data = response.json()
         if not data.get("id"):
             raise UpstreamFault("provider", "bad_answer", "Draft outcome unknown; do not retry automatically")
@@ -346,7 +345,7 @@ def _draft_call(http, method, url, value, payload, *, created: bool) -> dict:
         if message.get("threadId"):
             out["thread_id"] = message["threadId"]
         return out
-    except _NO_ANSWER:
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", unknown) from None
     except (httpx.HTTPError, ValueError, AttributeError):
         raise UpstreamFault("provider", "bad_answer", unknown) from None

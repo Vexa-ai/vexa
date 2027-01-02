@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Nothing in the open repository names a Package or a Kind of a Package: not the core, the installer or shared.
+
+  shared/checks/core-names-none                        what can be known without any Package
+  shared/checks/core-names-none --packages <folder>    and every name that those Packages declare
+
+Without a Package at hand it is known only what a line does: one that asks for a Kind by its name may ask for the Brain's own, which stand in
+shared/contracts/api/kinds.json, and no line opens a folder of packages. With Packages at hand more is seen: no name they declare may stand in the code
+or in its texts, a comment among them."""
+import ast
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+OWN = "shared/contracts/api/kinds.json"
+# a Kind asked for by name: kind = 'Task', "kind": "Task", body["kind"] == "Task", .get("kind") in {"Task"}, kind IN ('Task', 'Memo'), kind = ANY ('{Task,Memo}')
+ASKED = re.compile(r"""\bkind['"]?[\])]?\s*(?:=|==|!=|<>|:|\bIN\b|\bin\b|\bnot in\b|\bNOT IN\b|IS DISTINCT FROM)\s*(?:(?:ANY|ALL)\s*\(\s*(?:ARRAY\s*)?)?"""
+                   r"""([({\[]?\s*(?:['"]\{?[A-Z][\w,]*\}?['"]\s*,?\s*)+)""")
+# what the made-up people of the tests write. Their Kinds are made up too, so nobody is asked whose they are; a name of a Package is found there as anywhere
+MADE_UP_BRAINS = ("shared/stand/", "shared/load/")
+OF_KUBERNETES = re.compile(r"""['"]apiVersion['"]\s*:[^\n]*$""")      # {"apiVersion": "v1", "kind": "Secret"}: its word `kind`, and not ours
+FOLDER = re.compile(r"""['"/ ]packages/[a-z]\w*/|^\s*(?:from|import)\s+packages\b""", re.M)
+# a word that a Package declares and that is also a word of ours: {the word: (where it is ours, what it is there)}
+ALSO_OURS = {"Jobs": (("core/api/signin/program/", "shared/stand/brain/"), "several of the word Job"), "People": (("core/api/signin/",), "those who use the Brain"),
+             "Base": (("core/api/request/transaction.py",), "a class: the database as it is asked"),
+             "Person": (("shared/load/answers/",), "whoever signs in, in a Brain of version 1.6"),
+             "Meeting": (("shared/stand/",), "the name of a made-up Node; its Kind is another word"),
+             "Event": (("core/api/", "shared/load/"), "what threads and tasks of Python wait for, and a word of every browser"),
+             "Place": (("core/api/language/",), "a class: where in a text a check stands"), "Pages": (("core/api/tools/site.py",), "those of a site"),
+             "Letter": (("shared/contracts/package/",), "one of the alphabet"), "Shell": (("shared/load/",), "whose pages the crowd opens"),
+             "Mail": (("shared/contracts/broker/",), "a word in the scopes of Microsoft"), "Calendar": (("shared/contracts/broker/",), "the service of Google"),
+             "Salesforce": (("shared/contracts/broker/",), "the service")}
+
+
+def of_packages(folder):
+    """-> {name: where it is declared}: each Package and its folder, and each class in one that stands on a Kind, or on a class that does"""
+    out, classes = {}, []
+    for root, inside, names in os.walk(folder):
+        inside[:] = [d for d in inside if d not in tree.MADE_UP]
+        for name in names:
+            if not name.endswith(".py"): continue
+            path = os.path.join(root, name)
+            with open(path, encoding="utf-8") as f: code = ast.parse(f.read(), path)
+            for n in ast.walk(code):
+                if isinstance(n, ast.ClassDef): classes.append((n.name, {getattr(b, "id", None) for b in n.bases}, path))
+                if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "Package" and n.args and isinstance(n.args[0], ast.Constant):
+                    out[str(n.args[0].value)] = out["packages/" + os.path.basename(root)] = path
+    kinds, more = {"Node", "Kind", "Named"}, True
+    while more:
+        more = {name: path for name, bases, path in classes if bases & kinds and name not in kinds}
+        kinds |= set(more)
+        out.update(more)
+    return out
+
+
+def faults(packages=None):
+    own = set(json.loads(tree.read(OWN))["kinds"])
+    declared = {name: where for name, where in (of_packages(packages) if packages else {}).items() if name not in own}
+    word = re.compile(r"\b(%s)\b" % "|".join(sorted(map(re.escape, declared), key=len, reverse=True))) if declared else None
+    for path in tree.files(ends=(".py", ".sql", ".sh", "", ".js", ".yaml", ".yml", ".json")):
+        if path.startswith("shared/checks/") or path == OWN: continue
+        text = tree.read(path)
+        for m in ASKED.finditer(text) if not path.startswith(MADE_UP_BRAINS) else ():
+            if OF_KUBERNETES.search(text, text.rfind("\n", 0, m.start()) + 1, m.start()): continue
+            for kind in re.findall(r"\w+", m[1]):
+                if kind not in own: yield "%s:%d asks for the Kind %s, which is not the Brain's own (%s)" % (path, tree.line_of(text, m.start()), kind, OWN)
+        for m in FOLDER.finditer(text): yield "%s:%d opens a folder of Packages: %s" % (path, tree.line_of(text, m.start()), m[0].strip())
+        for m in word.finditer(text) if word else ():
+            if path.startswith(ALSO_OURS.get(m[1], ((), ""))[0]): continue
+            yield "%s:%d names %s, declared in %s" % (path, tree.line_of(text, m.start()), m[1], os.path.relpath(declared[m[1]], tree.BRAIN))
+
+
+if __name__ == "__main__":
+    named = sys.argv[sys.argv.index("--packages") + 1:][:1] if "--packages" in sys.argv else None
+    if named is not None and not (named and os.path.isdir(named[0])):
+        print("--packages names no folder that is there, so this could not be checked")
+        sys.exit(2)
+    tree.tell(faults(named and os.path.abspath(named[0])), "nothing here names a Package or a Kind of one" + ("" if named else "; no Packages were at hand to compare with"))

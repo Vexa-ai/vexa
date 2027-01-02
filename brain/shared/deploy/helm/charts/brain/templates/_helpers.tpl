@@ -1,5 +1,4 @@
-{{- /* object names and the instance label: .Values.fullname, else the release name (a standalone install is unchanged).
-       Vendored into another chart (whose release name is that chart's), fullname keeps every name, selector and label the core's own. */ -}}
+{{- /* What more than one template says: names, labels, images, the pods' common settings, the database's certificate, and how many connections there are. */ -}}
 {{- define "brain.fullname" -}}
 {{ .Values.fullname | default .Release.Name }}
 {{- end -}}
@@ -7,34 +6,97 @@
 app.kubernetes.io/name: brain
 app.kubernetes.io/instance: {{ include "brain.fullname" . }}
 {{- end -}}
-{{- /* image.digest (sha256:<64 hex>) pins the image by digest and wins over the tag; anything else there stops the render */ -}}
-{{- define "brain.image" -}}
-{{- if .Values.image.digest -}}
-{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" (toString .Values.image.digest)) }}{{ fail "image.digest: sha256:<64 hex> of the pushed image" }}{{ end -}}
-{{ .Values.image.repository }}@{{ .Values.image.digest }}
+{{- /* an image by digest or by tag: (list <what values call it> <its values>) */ -}}
+{{- define "brain.imageOf" -}}
+{{- $what := index . 0 }}{{ $i := index . 1 -}}
+{{- if $i.digest -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" (toString $i.digest)) }}{{ fail (printf "%s.digest: sha256:<64 hex> of the pushed image" $what) }}{{ end -}}
+{{ $i.repository }}@{{ $i.digest }}
 {{- else -}}
-{{ .Values.image.repository }}:{{ required "image.tag is required" .Values.image.tag }}
+{{ $i.repository }}:{{ required (printf "%s.tag: which image" $what) $i.tag }}
 {{- end -}}
+{{- end -}}
+{{- define "brain.image" -}}{{ include "brain.imageOf" (list "image" .Values.image) }}{{- end -}}
+
+{{- /* where people open the brain */ -}}
+{{- define "brain.origin" -}}
+{{- if .Values.api.origin }}{{ .Values.api.origin }}{{ else if .Values.edge.enabled }}https://{{ required "edge.host: the name people open" .Values.edge.host }}{{ else }}{{ fail "api.origin: with Edge off, the https origin people open" }}{{ end -}}
+{{- end -}}
+
+{{- /* the pods of this release's jobs, as a selector */ -}}
+{{- define "brain.jobs" -}}
+{matchExpressions: [{key: job-name, operator: Exists}, {key: app.kubernetes.io/instance, operator: In, values: [{{ include "brain.fullname" . | quote }}]}]}
+{{- end -}}
+
+{{- /* the API's ports are the image's own: the main host, pages and published sites, the confirm page */ -}}
+{{- define "brain.port" -}}8080{{- end -}}{{- /* as in core/api/server/start.py#PORTS/main */ -}}
+{{- define "brain.portPages" -}}8081{{- end -}}{{- /* as in core/api/server/start.py#PORTS/pages */ -}}
+{{- define "brain.portConfirm" -}}8082{{- end -}}{{- /* as in core/api/server/start.py#PORTS/confirm */ -}}
+{{- define "brain.portBroker" -}}8100{{- end -}}
+
+{{- /* How many connections core_app may hold: what the API opens when it is full, with the one copy more that a release brings before it takes an old
+       one away. A copy opens its pool and two beside it, one that hears of changes and one that says which copy leads. With the pooler, what its pods
+       open comes on top: while the API moves over, some copies still go straight. */ -}}
+{{- define "brain.appConnections" -}}
+{{- $n := mul (add (int .Values.api.replicas) 1) (add (int .Values.api.poolMax) 2) -}}
+{{- if .Values.pooler.enabled }}{{ $n = add $n (mul (add (int .Values.pooler.replicas) 1) (int .Values.pooler.poolSize)) }}{{ end -}}
+{{ $n }}
+{{- end -}}
+
+{{- /* a whole NetworkPolicy peer list: public addresses, and nothing of the cluster or the network around it */ -}}
+{{- define "brain.public" -}}
+[{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, 0.0.0.0/8]}}]
+{{- end -}}
+{{- /* egress rules every pod with a policy has: names are looked up at any DNS of the cluster */ -}}
+{{- define "brain.egressDns" -}}
+- to: [{namespaceSelector: {}}]
+  ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+{{- end -}}
+{{- define "brain.egressDb" -}}
+{{- $n := .Values.networkPolicy -}}
+{{- if $n.dbCidr }}
+{{- if or (not (regexMatch "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/32$" (toString $n.dbCidr))) (eq (toString $n.dbCidr) "0.0.0.0/32") }}{{ fail "networkPolicy.dbCidr: one IPv4 address, as /32" }}{{ end -}}
+- to: [{ipBlock: {cidr: {{ $n.dbCidr | quote }}}}]
+  ports: [{port: {{ $n.dbPort }}, protocol: TCP}]
+{{- else -}}
+- ports: [{port: {{ $n.dbPort }}, protocol: TCP}]
+{{- end -}}
+{{- end -}}
+{{- /* one component of this release, as a NetworkPolicy peer or a selector: (list . "api") */ -}}
+{{- define "brain.pods" -}}
+{matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" (index . 0) }}, app.kubernetes.io/component: {{ (index . 0).Values.componentPrefix }}{{ index . 1 }}}}
 {{- end -}}
 {{- define "brain.secCtx" -}}
 securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}, seccompProfile: {type: RuntimeDefault}}
 {{- end -}}
 
-{{- /* the operator's id: migrate prints it at a fresh install, so it is empty until the release after that one */ -}}
-{{- define "brain.operator" -}}{{ .Values.api.operator | default .Values.migrate.firstAdmin }}{{- end }}
-
 {{- /* every pod: pull secrets (image.pullSecrets) and the pod-level security context the namespace asks for */ -}}
 {{- define "brain.podCommon" -}}
 securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
 {{ include "brain.podRest" . }}
+{{- include "brain.nodesOfTheDatabase" . }}
 {{- end -}}
 {{- /* the pooler's pod: the same, plus fsGroup so its 0440 auth files (Secret) are readable by the pooler's group only */ -}}
 {{- define "brain.podCommonPooler" -}}
 securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
 {{ include "brain.podRest" . }}
+{{- include "brain.nodesOfTheDatabase" . }}
 {{- end -}}
+{{- /* the machines a pod may stand on: those that placement.nodes names, for whatever reaches the database */ -}}
+{{- define "brain.nodesOfTheDatabase" -}}
+{{- with .Values.placement.nodes }}
+affinity: {nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: {nodeSelectorTerms: [{matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: {{ toJson . }}}]}]}}}
+{{- end }}
+{{- end -}}
+{{- /* what every pod of the chart has, the Broker's and Edge's too */ -}}
 {{- define "brain.podRest" -}}
-automountServiceAccountToken: false   # no pod of the core talks to the Kubernetes API
+automountServiceAccountToken: false   # none of our pods talks to the Kubernetes API
+{{- with .Values.placement.nodeSelector }}
+nodeSelector: {{ toJson . }}
+{{- end }}
+{{- with .Values.placement.tolerations }}
+tolerations: {{ toJson . }}
+{{- end }}
 {{- with .Values.image.pullSecrets }}
 imagePullSecrets:
 {{- range . }}
@@ -42,7 +104,7 @@ imagePullSecrets:
 {{- end }}
 {{- end }}
 {{- end -}}
-{{- /* the database's CA (secrets.dbCa): libpq reads PGSSLMODE / PGSSLROOTCERT, so every DSN verifies the server, unchanged */ -}}
+{{- /* the database's CA (secrets.dbCa): with these two every connection checks the server by name, and what a connection string says itself goes first */ -}}
 {{- define "brain.dbcaEnv" -}}
 {{- if .Values.secrets.dbCa.name }}
 - {name: PGSSLMODE, value: verify-full}
@@ -60,7 +122,7 @@ imagePullSecrets:
 {{- end }}
 {{- end -}}
 
-{{- /* brain-pooler's pgbouncer.ini (templates/pooler.yaml): one definition, used by the ConfigMap and by the pod's checksum */ -}}
+{{- /* the pooler's pgbouncer.ini, used by its ConfigMap and by the mark on its pods */ -}}
 {{- define "brain.poolerIni" -}}
 {{- $p := .Values.pooler -}}
 [databases]
@@ -79,9 +141,9 @@ reserve_pool_size = 0
 max_db_connections = {{ $p.poolSize }}
 max_user_connections = {{ $p.poolSize }}
 max_client_conn = {{ $p.maxClientConn }}
-; the API prepares every statement (core/api/server/app.py prepare_threshold 0): tracked per server connection
+; the API prepares its statements: PgBouncer keeps track of them for each connection to the server
 max_prepared_statements = {{ $p.maxPreparedStatements }}
-; a client waits for a server connection at most this long, like the API pool's own timeout (30 s), then gets an error
+; a client waits this long at most for a connection to the server, then it gets an error
 query_wait_timeout = {{ $p.queryWaitTimeout }}
 server_idle_timeout = 60
 server_lifetime = 3600
@@ -99,92 +161,39 @@ server_tls_ca_file = /keys/dbca/{{ .Values.secrets.dbCa.key }}
 {{- if not (has (toString $p.server.sslmode) (list "verify-full" "verify-ca")) }}{{ fail "pooler.server.sslmode: verify-full or verify-ca (the pooler always verifies the database)" }}{{ end }}
 server_tls_sslmode = {{ $p.server.sslmode }}
 {{- end }}
-; the in-cluster hop is TLS too: brain-api verifies this pod's certificate (verify-full, name brain-pooler, pooler.authSecret's CA)
+; the way inside the cluster is encrypted too, and the API checks this pod's certificate
 client_tls_sslmode = require
 client_tls_key_file = /etc/pgbouncer/auth/{{ $p.authSecret.tlsKeyKey }}
 client_tls_cert_file = /etc/pgbouncer/auth/{{ $p.authSecret.tlsCertKey }}
 {{- end -}}
-{{- define "brain.poolerImage" -}}
-{{- $i := .Values.pooler.image }}
-{{- if $i.digest -}}
-{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" (toString $i.digest)) }}{{ fail "pooler.image.digest: sha256:<64 hex> of the pushed image" }}{{ end -}}
-{{ $i.repository }}@{{ $i.digest }}
-{{- else -}}
-{{ $i.repository }}:{{ required "pooler.image.tag is required" $i.tag }}
-{{- end -}}
-{{- end -}}
-{{- /* brain-api's database TLS: direct, the server's CA (secrets.dbCa); with the pooler on, brain-api talks only to brain-pooler and
-       verifies IT (verify-full on the name brain-pooler) with the pooler's CA from pooler.authSecret: every hop stays verify-full */ -}}
-{{- define "brain.apiDbTlsEnv" -}}
-{{- if include "brain.viaPooler" . }}
-- {name: PGSSLMODE, value: verify-full}
-- {name: PGSSLROOTCERT, value: /keys/poolerca/{{ .Values.pooler.authSecret.caKey }}}
-{{- else }}
-{{- include "brain.dbcaEnv" . }}
-{{- end }}
-{{- end -}}
-{{- define "brain.apiDbTlsMount" -}}
-{{- if include "brain.viaPooler" . }}
-- {name: poolerca, mountPath: /keys/poolerca, readOnly: true}
-{{- if include "brain.listenDirect" . }}
-{{- include "brain.dbcaMount" . }}
-{{- end }}
-{{- else }}
-{{- include "brain.dbcaMount" . }}
-{{- end }}
-{{- end -}}
-{{- define "brain.apiDbTlsVolume" -}}
-{{- if include "brain.viaPooler" . }}
-- {name: poolerca, secret: {secretName: {{ .Values.pooler.authSecret.name | quote }}, items: [{key: {{ .Values.pooler.authSecret.caKey }}, path: {{ .Values.pooler.authSecret.caKey }}}]}}
-{{- if include "brain.listenDirect" . }}
-{{- include "brain.dbcaVolume" . }}
-{{- end }}
-{{- else }}
-{{- include "brain.dbcaVolume" . }}
-{{- end }}
-{{- end -}}
-{{- /* brain-api goes through the pooler: pooler.enabled and pooler.apiVia pooler or pooler-only ("true"/"") ; apiVia, the switch in
-       three steps (values.yaml § pooler): direct (the pooler stands up, unused) -> pooler (brain-api moves, its direct
-       database egress kept for the old pods) -> pooler-only (the direct egress closed). Rollback walks them backwards. */ -}}
-{{- define "brain.viaPooler" -}}
-{{- if .Values.pooler.enabled -}}
-{{- if not (has (toString .Values.pooler.apiVia) (list "direct" "pooler" "pooler-only")) }}{{ fail "pooler.apiVia: direct, pooler or pooler-only" }}{{ end -}}
-{{- if ne (toString .Values.pooler.apiVia) "direct" }}true{{ end -}}
-{{- end -}}
-{{- end -}}
-{{- /* brain-api's PriorityClass (priority.enabled): cluster-scoped, so the namespace is in the name */ -}}
-{{- define "brain.priorityClass" -}}
-{{ include "brain.fullname" . }}-yield-{{ .Release.Namespace }}
-{{- end -}}
-
-{{- /* pool-leader B: brain-api through the pooler with its change listener (and so the worker's session lock, core/api/records/listener.py)
-       on a direct core_app connection of its own: pooler.listenDirect and brain.viaPooler ("true"/""). It needs the database's CA
-       (secrets.dbCa) and the direct egress, so never with apiVia pooler-only. */ -}}
-{{- define "brain.listenDirect" -}}
-{{- if and (include "brain.viaPooler" .) .Values.pooler.listenDirect -}}
-{{- if eq (toString .Values.pooler.apiVia) "pooler-only" }}{{ fail "pooler.listenDirect needs the direct database egress: apiVia pooler, not pooler-only" }}{{ end -}}
-{{- $_ := required "pooler.listenDirect: secrets.dbCa.name (the database's CA)" .Values.secrets.dbCa.name -}}
+{{- /* the API goes through the pooler: "true" or nothing */ -}}
+{{- define "brain.throughPooler" -}}
+{{- if .Values.pooler.used -}}
+{{- if not .Values.pooler.enabled }}{{ fail "pooler.used: needs pooler.enabled, and one release before it in which the pooler already runs" }}{{ end -}}
 true
 {{- end -}}
+{{- end -}}
+
+{{- /* one entry of the two Secrets as a setting: (list <setting> <Secret> <entry>) */ -}}
+{{- define "brain.fromSecret" -}}
+- name: {{ index . 0 }}
+  valueFrom: {secretKeyRef: {name: {{ index . 1 | quote }}, key: {{ index . 2 | quote }}}}
 {{- end -}}
 
 {{- /* what brain/edge asks of a deployment (its README), from the values */ -}}
 {{- define "brain.edgeSettings" -}}
 {{- $core := printf "%s-api.%s.svc.cluster.local" (include "brain.fullname" .) .Release.Namespace -}}
 EDGE_HOST: {{ .Values.edge.host | quote }}
-EDGE_CORE: "{{ $core }}:{{ .Values.api.port }}"
+EDGE_PROXY: {{ join " " .Values.edge.proxy | default "0.0.0.0/32" | quote }}
+EDGE_CORE: "{{ $core }}:{{ include "brain.port" . }}"
 EDGE_CONNECTIONS: {{ ternary "on" "off" .Values.broker.enabled | quote }}
-EDGE_BROKER: "{{ include "brain.fullname" . }}-broker.{{ .Release.Namespace }}.svc.cluster.local:8100"
+EDGE_BROKER: "{{ include "brain.fullname" . }}-broker.{{ .Release.Namespace }}.svc.cluster.local:{{ include "brain.portBroker" . }}"
 EDGE_CONFIRM: {{ ternary "on" "off" .Values.confirm.enabled | quote }}
 EDGE_CONFIRM_HOST: {{ .Values.confirm.host | default "confirm.example.test" | quote }}
-EDGE_CORE_CONFIRM: "{{ $core }}:{{ .Values.confirm.port }}"
-EDGE_PUBLISHED: {{ ternary "on" "off" .Values.webapp.enabled | quote }}
-EDGE_CORE_WEB: "{{ $core }}:{{ .Values.webapp.port }}"
+EDGE_CORE_CONFIRM: "{{ $core }}:{{ include "brain.portConfirm" . }}"
+EDGE_PUBLISHED: {{ ternary "on" "off" .Values.published.enabled | quote }}
+EDGE_CORE_WEB: "{{ $core }}:{{ include "brain.portPages" . }}"
 EDGE_PAGES: {{ ternary "on" "off" .Values.pages.enabled | quote }}
 EDGE_PAGES_HOST: {{ .Values.pages.host | default "pages.example.test" | quote }}
-EDGE_PAGES_CERTIFICATE: /certificates/pages.crt
-EDGE_PAGES_KEY: /certificates/pages.key
 EDGE_CERTIFICATES: {{ ternary "local" "public" .Values.edge.localCerts | quote }}
-EDGE_MAX_BODY: {{ .Values.edge.maxBody | quote }}
-EDGE_HEADER_TIMEOUT: {{ .Values.edge.headerTimeout | quote }}
 {{- end }}

@@ -32,12 +32,12 @@ Nothing here logs or answers a key, a nonce or a user id; log lines carry an eve
 """
 from __future__ import annotations
 
-import re
 import secrets
 import threading
 import time
 from typing import Any, Callable, Optional, Protocol
 
+from ..door.signed import NAME as _NAME, UUID as _UUID
 from ..connections import grants as gr
 from ..connections.grants import Failed, Refused
 from ..obs import log_event
@@ -50,7 +50,6 @@ E2E_BOT = frozenset({"bot.start", "bot.stop"})              # the test person's 
 E2E_READS = frozenset({"meetings.list", "meeting.get", "meeting.participants", "transcript.get", "transcript.by_id",
                        "transcript.live", "recording.media", "account", "account.limit", "account.cap"})
 GRANT_SLACK = 120               # the Grant's expires may be this much past TTL after it was written (clock skew), never more
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 class Runner(Protocol):
@@ -252,7 +251,7 @@ class E2EAccounts:
             body, conn = si._checked(gid, person)
             if body.get("person") != person or self.keys.has(gid):
                 raise Refused("grant_void")
-            self.keys.keep(gid, conn["name"], key)
+            self.keys.keep(gid, conn["name"], key, person)
             try:
                 si._write_active(gid, "broker:" + conn["name"])
             except Exception:
@@ -266,9 +265,6 @@ class E2EAccounts:
             except Exception:
                 self.keys.end(gid, why="e2e_not_kept")    # active, but no account record for it: ended, and deleted below
                 raise Refused("e2e_not_kept") from None
-
-
-_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 
 
 def from_env(broker, env, door) -> Optional[E2EAccounts]:
@@ -289,7 +285,7 @@ def from_env(broker, env, door) -> Optional[E2EAccounts]:
     if not (_UUID.fullmatch(owner) and _NAME.fullmatch(conn)):
         raise ValueError("VEXA_BROKER_E2E_OWNER (a Person's uuid) and VEXA_BROKER_E2E_CONNECTION (a Connection's name) go together")
     if door.sign_in is None or door.keys is None:
-        raise ValueError("VEXA_BROKER_E2E_OWNER needs the Connections collection (VEXA_CONNECTIONS_COLLECTION): it keeps keys as a sign-in does")
+        raise ValueError("VEXA_BROKER_E2E_OWNER needs the request door: it keeps keys as a sign-in does")
     from .runner import from_env as runner_from_env
     return E2EAccounts(broker, sign_in=door.sign_in, keys=door.keys, grants=door.grants, owner=owner, connection=conn,
                        runner=runner_from_env(broker, env))

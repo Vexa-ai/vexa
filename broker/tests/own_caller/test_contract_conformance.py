@@ -17,9 +17,11 @@ from vexa_broker.bots import bodies
 from vexa_broker.own_caller import models, providers, secret_service
 
 SCHEMA = schema()
-#: Routes of the contract this deployment does not serve: a brain's hooks and its erase of a person, and the signals role's key.
+#: Routes of the contract this deployment does not serve: a brain's hooks, its erase of a person and its one address for
+#: what comes back from a sign-in, and the signals role's key.
 ELSEWHERE = ("/api/hooks", "/api/internal/sensor/hook", "/api/connections/erase", "/hooks/", "/api/internal/signals/")
-ROUTES = [r for r in SCHEMA["x-routes"] if not r["path"].startswith(ELSEWHERE)]
+CALLBACK_OF_THE_BRAIN = "/api/auth/callback"
+ROUTES = [r for r in SCHEMA["x-routes"] if not r["path"].startswith(ELSEWHERE) and r["path"] != CALLBACK_OF_THE_BRAIN]
 CID = "0123456789abcdef0123456789abcdef"
 MODELS = {
     "SetupRequest": models.SetupBody, "PrepareRequest": models.PreparedSetupBody,

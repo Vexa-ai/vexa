@@ -21,6 +21,7 @@ from .calls import declared_call
 from .config_preflight import ConfigError, preflight
 from .connect import own_app, own_key
 from .connections import catalog
+from .ends import end_rows
 from .obs import log_event
 from .outside.signed_list import IMAGE_KEY, SignedList, public_key
 from .settings import Settings, load
@@ -143,6 +144,7 @@ def build_app(env: Optional[Mapping[str, str]] = None) -> FastAPI:
                                         "mounted": sorted(f"{m} {p}" for m, p, *_ in route_table.table(app)), "screened": screened,
                                         "google_oauth": bool(settings.google_client_id and settings.product_redirect)})
     _start_followers(app, door, connections, outside)
+    _every(60, [(lambda: end_rows(broker), "rows_end_fault")])    # what is over for a year (ends.py)
     app.state.outside_list = outside              # /ready says which list runs
     broker.nodes = connections                    # their `credential.oauth2`, for a person's grants
     if getattr(broker, "connection_hooks", None) is not None:
@@ -167,13 +169,13 @@ def _outside_list(settings: Settings, store) -> Optional[SignedList]:
 def _start_followers(app, door, connections, outside=None) -> None:
     if getattr(door, "held", None) is not None:
         door.held.start(60)                       # kept items whose Grant ended are erased (held/door.py)
-    if door is not None and door.connect is not None:
-        door.connect.start(60)                    # the revoke/expiry follower (gmail_connect.py)
+    if door is not None:
         _every(60, [(door.kept.sweep, "kept_sweep_fault")])   # answers past their 24 h, whether or not a request comes (calls/request.py)
     if getattr(app.state, "own_keys", None) is not None:
         app.state.own_keys.start(60)              # a person's own keys: ended with their record (connect/own_key.py)
     if connections is not None:
         _follow(connections, door.keys, 60, getattr(door, "e2e", None), outside)   # what may be called read again, kept keys followed
+        _every(catalog.EVERY_LIMITS, [(connections.look, "connections_read_fault")])   # what a Keeper sets counts within seconds
     elif outside is not None:
         _every(60, [(outside.refresh, "outside_list_fault")])
 

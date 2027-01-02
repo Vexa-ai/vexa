@@ -1,203 +1,184 @@
-# The Brain on one machine: PostgreSQL, the schema install, brain-api and Edge.
-# Start it with `./brain install <your address>` in this folder; the script makes every secret here, in ./secrets, before
-# anything starts, and never uses a default value. README.md says what each part is and how to undo it.
+# What runs on one machine? PostgreSQL, the job that makes the database, the API with its Worker, and Edge, the one door from outside.
+# `./brain install <your address>` starts it: it makes every key first, in ./secrets, and none has a usual value. README.md says the rest.
 name: ${BRAIN_PROJECT:-brain}
 
+# What every container of our image has in common.
 x-brain: &brain
   image: ${BRAIN_IMAGE:?set by ./brain install (images.env)}
   pull_policy: ${BRAIN_PULL:-missing}
   restart: "no"
-  # the user who ran ./brain install: the files in ./secrets are theirs alone (mode 600), and only these containers read them
+  # whoever ran ./brain install: the files in ./secrets are theirs alone, and only these containers read them
   user: "${BRAIN_UID:?set by ./brain install}:${BRAIN_GID:?set by ./brain install}"
   read_only: true
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
   tmpfs: [/tmp:size=64m]
-  labels: &labels
-    vexa.stack: ${BRAIN_STACK_LABEL:-brain}
+  # How the database is reached is read from its file only here, because everybody who may use Docker can list the settings of a container.
+  entrypoint:
+    - /bin/sh
+    - -c
+    - |
+      [ ! -r /run/brain/app.dsn ] || export BRAIN_DSN="$$(cat /run/brain/app.dsn)"
+      [ ! -r /run/brain/verify.dsn ] || export VERIFY_DSN="$$(cat /run/brain/verify.dsn)"
+      [ ! -r /run/brain-admin/owner.dsn ] || export MIGRATE_DSN="$$(cat /run/brain-admin/owner.dsn)"
+      exec "$$@"
+    - brain
+
+x-settings: &settings
+  BRAIN_LISTEN_ON: 0.0.0.0          # inside the container; only Edge and the jobs are on its network
+  PANEL_ORIGIN: ${BRAIN_ORIGIN:?set by ./brain install}
+  BRAIN_ENCRYPTING_KEY: /run/brain/encrypting.key
+  BRAIN_SIGNING_KEY: /run/brain/signing.key
+  BRAIN_MACHINE_PUBKEY: /run/brain/machine.pub
+  BRAIN_SIGNIN: /run/brain-signin
+  BRAIN_IDS_FROM: ${BRAIN_IDS_FROM:-}
+  BRAIN_POOL_MAX: "12"
 
 services:
   postgres:
     image: ${POSTGRES_IMAGE:?set by ./brain install (images.env)}
     pull_policy: ${BRAIN_PULL:-missing}
     restart: unless-stopped
-    labels: *labels
     user: "${BRAIN_UID:?set by ./brain install}:${BRAIN_GID:?set by ./brain install}"
-    # durable commits: the core refuses a write when they are off
-    command: [postgres, -c, synchronous_commit=on, -c, max_connections=100]
+    # a write is on disk before it is answered: the core refuses one that would not be
+    # brain.disk: it stands on the disk of Docker, as the image of the Brain does, and that one can look how full it is
+    command: [postgres, -c, synchronous_commit=on, -c, max_connections=100, -c, brain.disk=/]
     environment:
-      POSTGRES_PASSWORD_FILE: /run/brain/postgres.password
+      POSTGRES_DB: brain
+      POSTGRES_PASSWORD_FILE: /run/postgres.password
       # a folder below the volume's top: the server runs as you, and may set the mode of a folder it made itself
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./initdb:/docker-entrypoint-initdb.d:ro
-      - ./secrets/db/postgres.password:/run/brain/postgres.password:ro
-      - ./secrets/db/core_app.password:/run/brain/core_app.password:ro
+      - ./secrets/postgres.password:/run/postgres.password:ro
     healthcheck:
-      test: [CMD-SHELL, "pg_isready -U postgres -d state"]
+      # over TCP: while it is being made, the server answers on its socket alone
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, brain]
       interval: 2s
       timeout: 3s
       retries: 60
     networks: [brain]
 
-  # Installs the schema on the empty database, or moves it forward to the image's step. Runs once and ends.
-  migrate:
+  # Makes the database, or takes its next steps. Runs once and ends.
+  database:
     <<: *brain
     networks: [brain]
     depends_on:
       postgres: {condition: service_healthy}
-    entrypoint: [/bin/sh, -c]
-    command:
-      - |
-        # the password goes by the environment, never in a command line that every user of the host can list
-        export PGPASSWORD="$$(cat /run/brain/postgres.password)"
-        export MIGRATE_DSN="host=postgres dbname=state user=postgres"
-        /app/shared/deploy/run/entry migrate || exit 1
-        # the worker's collections, for an image whose migrate does not make them yet (this clone's file; a second run writes nothing)
-        psql "$$MIGRATE_DSN" -X -q -v ON_ERROR_STOP=1 -f /run/brain/worker-collections.sql > /dev/null
+    command: [/app/shared/deploy/run/start, database]
     environment:
-      FIRST_OPERATOR_EMAIL: ${BRAIN_OPERATOR_EMAIL:-}
-      APP_ROLE: core_app
+      FIRST_KEEPER_EMAIL: ${BRAIN_KEEPER_EMAIL:?set by ./brain install}
+      CORE_APP_CONNECTIONS: "42"      # 3 x (BRAIN_POOL_MAX and two beside it): the API, `packages` and one command at a time
     volumes:
-      - ./secrets/db/postgres.password:/run/brain/postgres.password:ro
-      - ../sql/worker-collections.sql:/run/brain/worker-collections.sql:ro
+      - ./secrets/brain/app.dsn:/run/brain/app.dsn:ro
+      - ./secrets/brain/verify.dsn:/run/brain/verify.dsn:ro
+      - ./secrets/brain-admin/owner.dsn:/run/brain-admin/owner.dsn:ro
 
-  brain-api:
+  api:
     <<: *brain
     networks: [brain]
     restart: unless-stopped
     depends_on:
       postgres: {condition: service_healthy}
-      migrate: {condition: service_completed_successfully}
-    entrypoint: [/bin/sh, -c]
-    command:
-      - 'BRAIN_DSN="host=postgres dbname=state user=core_app password=$$(cat /run/brain/core_app.password)" exec /app/shared/deploy/run/entry api'
-    environment:
-      BRAIN_PUBKEY: /run/brain/signer.pub
-      BRAIN_OPERATOR: ${BRAIN_OPERATOR:-}
-      PANEL_ORIGIN: ${BRAIN_ORIGIN:?set by ./brain install}
-      BRAIN_POOL_MIN: "2"
-      BRAIN_POOL_MAX: "12"
-      # sign-in: by a link `./brain signin-link` prints, or with Google when ./brain install was given a client (README.md, "Sign-in")
-      BRAIN_GOOGLE_CLIENT_ID: ${BRAIN_GOOGLE_CLIENT_ID:-}
-      BRAIN_GOOGLE_SECRET_FILE: ${BRAIN_GOOGLE_SECRET_FILE:-}
-      BRAIN_GOOGLE_ALLOW: ${BRAIN_GOOGLE_ALLOW:-}
-      BRAIN_GOOGLE_HD: ${BRAIN_GOOGLE_HD:-}
-      BRAIN_GOOGLE_OPERATOR: ${BRAIN_GOOGLE_OPERATOR:-}
-      BRAIN_OPEN_SIGNIN: ${BRAIN_OPEN_SIGNIN:-}
-      BRAIN_SIGNIN_LINK: ${BRAIN_SIGNIN_LINK:-}
-      BRAIN_SESSION_KEY_FILE: ${BRAIN_SESSION_KEY_FILE:-}
-      BRAIN_SESSION_EPOCH: ${BRAIN_SESSION_EPOCH:-}
-    volumes:
-      - ./secrets/api:/run/brain:ro
+      database: {condition: service_completed_successfully}
+    command: [/app/shared/deploy/run/start, api]
+    environment: *settings
+    stop_grace_period: 35s
+    volumes:      # of the keys what the API needs, never a whole folder
+      - ./secrets/brain/app.dsn:/run/brain/app.dsn:ro
+      - ./secrets/brain/encrypting.key:/run/brain/encrypting.key:ro
+      - ./secrets/brain/signing.key:/run/brain/signing.key:ro
+      - ./secrets/brain/machine.pub:/run/brain/machine.pub:ro
+      - ./secrets/brain-signin:/run/brain-signin:ro
     healthcheck:
-      test: [CMD, python, -c, "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=3).status == 200 else 1)"]
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=3)"]
       interval: 3s
       timeout: 4s
       retries: 40
       start_period: 5s
 
-  # The one door from outside. Its rules are the files of brain/edge in this checkout, laid over the image.
+  # The one door from outside. Its rules are in its image.
   edge:
     image: ${EDGE_IMAGE:?set by ./brain install (images.env)}
     pull_policy: ${BRAIN_PULL:-missing}
     restart: unless-stopped
-    labels: *labels
     read_only: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     tmpfs: [/tmp:size=16m]
     user: "10001:10001"
     depends_on:
-      brain-api: {condition: service_healthy}
-    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+      api: {condition: service_healthy}
     environment:
       EDGE_HOST: ${BRAIN_HOST:?set by ./brain install}
-      EDGE_CORE: brain-api:8080
+      EDGE_CORE: api:8080
       EDGE_CONNECTIONS: "off"
       EDGE_CERTIFICATES: ${EDGE_CERTIFICATES:-local}
-      XDG_DATA_HOME: /data
-      XDG_CONFIG_HOME: /tmp/config
+      EDGE_PROXY: ${BRAIN_PROXY:-0.0.0.0/32}
     volumes:
-      - ../../../edge/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../../../edge/hosts:/etc/caddy/hosts:ro
       - edgedata:/data
     ports:
       - "${BRAIN_BIND:-127.0.0.1}:${BRAIN_HTTPS_PORT:-8443}:8443"
       - "${BRAIN_BIND:-127.0.0.1}:${BRAIN_HTTP_PORT:-8480}:8080"
     networks: [brain]
 
-  # Not started by `up`: `./brain token` mints a short token for the operator with the signing key, which no service holds.
-  token:
-    <<: *brain
-    network_mode: none
-    profiles: [tools]
-    depends_on: []
-    entrypoint: [python, -B, -c]
-    command:
-      - |
-        import os, sys
-        from core.api.request import caller_tokens
-        key = caller_tokens.load_key("/run/brain/signer.key")
-        print(caller_tokens.mint(key, None, os.environ["SUB"], int(os.environ.get("SECONDS_VALID", "3600"))))
-    environment:
-      SUB: ${SUB:-}
-      SECONDS_VALID: ${SECONDS_VALID:-3600}
-    volumes:
-      - ./secrets/admin/signer.key:/run/brain/signer.key:ro
+  # The rest is not started by `up`. ./brain runs each when it is asked to, and it ends.
 
-  # Not started by `up`: `./brain packages` installs packages as the operator, from the copy of brain/ that ./brain wrote
-  # into .packages/ at the commit this clone stands at. It reaches brain-api on its own loopback.
-  packages:
-    <<: *brain
-    profiles: [tools]
-    depends_on: []
-    network_mode: service:brain-api
-    working_dir: /src/brain/installer
-    entrypoint: [/bin/sh, -c]
-    command:
-      - |
-        set -e
-        umask 077
-        python -B -m pkg.released_copy "$$PKG_BUILD"
-        PYTHONPATH=/src/brain python -B -c 'import os; from core.api.request import caller_tokens as t; print(t.mint(t.load_key("/run/brain/signer.key"), None, os.environ["SUB"], 900))' > /tmp/operator.token
-        python -B -m pkg try install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES > /tmp/try.out 2>&1 || { cat /tmp/try.out; exit 1; }
-        python -B -m pkg install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES
-        rm -f /tmp/operator.token
-    environment:
-      SUB: ${BRAIN_OPERATOR:-}
-      PKG_BUILD: ${PKG_BUILD:-}
-      PKG_NAMES: ${PKG_NAMES:-base shell starter}
-      PKG_PACKAGES: /src/brain/packages
-      PYTHONPATH: /src/brain/installer
-      PYTHONDONTWRITEBYTECODE: "1"
-      HOME: /tmp
-    volumes:
-      - ./.packages/brain:/src/brain
-      - ./secrets/admin/signer.key:/run/brain/signer.key:ro
-
-  # Not started by `up`: makes the signing key pair into ./secrets, once, on the first install.
+  # Makes the keys, once. It reaches nothing.
   keys:
     <<: *brain
-    network_mode: none
     profiles: [tools]
-    depends_on: []
-    read_only: false
-    entrypoint: [python, -B, -c]
-    command:
-      - |
-        from core.api.request import caller_tokens
-        caller_tokens.keygen("/out")
+    network_mode: none
+    entrypoint: [/app/shared/deploy/run/new-keys, --into, /secrets]
     volumes:
-      - ./secrets/admin:/out
+      - ./secrets:/secrets
 
-volumes:
-  pgdata:
-    labels: *labels
-  edgedata:
-    labels: *labels
+  # The commands of the machine: a key, a link to sign in with, a look at what is made from the rest.
+  command:
+    <<: *brain
+    networks: [brain]
+    profiles: [tools]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        export BRAIN_DSN="$$(cat /run/brain/app.dsn)" MIGRATE_DSN="$$(cat /run/brain-admin/owner.dsn)"
+        exec python -B -m core.api.server.command "$$@"
+      - command
+    environment:
+      <<: *settings
+      BRAIN_MACHINE_KEY: /run/brain-admin/machine.key
+    volumes:
+      - ./secrets/brain/app.dsn:/run/brain/app.dsn:ro
+      - ./secrets/brain/encrypting.key:/run/brain/encrypting.key:ro
+      - ./secrets/brain-admin/owner.dsn:/run/brain-admin/owner.dsn:ro
+      - ./secrets/brain-admin/machine.key:/run/brain-admin/machine.key:ro
+      - ./secrets/brain-signin:/run/brain-signin:ro
 
-networks:
-  brain:
-    labels: *labels
+  # Puts Packages in. ./brain lays each of their folders under /packages.
+  packages:
+    <<: *brain
+    networks: [brain]
+    profiles: [tools]
+    environment:
+      BRAIN_API: http://api:8080
+      BRAIN_MACHINE_KEY: /run/brain-admin/machine.key
+      FIRST_KEEPER_EMAIL: ${BRAIN_KEEPER_EMAIL:?set by ./brain install}
+    volumes:
+      - ./secrets/brain/app.dsn:/run/brain/app.dsn:ro
+      - ./secrets/brain-admin/machine.key:/run/brain-admin/machine.key:ro
+
+  # Asks the database and the API whether all is well.
+  verify:
+    <<: *brain
+    networks: [brain]
+    profiles: [tools]
+    command: [/app/shared/deploy/run/verify]
+    environment:
+      BRAIN_API: http://api:8080
+    volumes:
+      - ./secrets/brain/verify.dsn:/run/brain/verify.dsn:ro
+
+volumes: {pgdata: {}, edgedata: {}}
+
+networks: {brain: {}}

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Is everything there? move asks it twice, and gives it the moment, the lists and the rules (HELD, SNAPSHOT).
+#
+#   core/move/same-sums rows  <older database> <new database>    right after the tables are filled: each one, counted and added up row by row, as take gives it and as it lies there
+#   core/move/same-sums kinds <older database> <new database>    at the end: how many Nodes of each Kind, when the rules are done
+#
+# A line for each table: «same:<table> <older rows> <new rows> <seconds>». The first that is not alike stops it.
+set -euo pipefail
+cd "$(dirname "$0")"
+what=${1:?rows or kinds}; older=${2:?the older database}; newer=${3:?the new database}
+. ./both-sides
+know_the_older
+
+rows() {
+    local table columns name ask a b
+    while IFS='|' read -r table columns name; do
+        table=$(echo $table); name=$(echo ${name:-$table})
+        ask=$(question "$name") || stop "$table"
+        a=$(asked -c "$(sum_of "$ask")" </dev/null) && b=$(into -c "$(sum_of "SELECT $columns FROM $table")" </dev/null) || stop "$table:sums"
+        [ "$a" = "$b" ] || stop "$table:differs" 1
+        line "same:$table" "${a% *}" "${b% *}"
+    done < <(tables)
+    # a question that left something out would agree with itself: these three go along whole
+    for table in node link fact; do
+        a=$(from -c "SELECT count(*) FROM $table") && b=$(into -c "SELECT count(*) FROM $table") || stop "$table:count"
+        [ "$table" != link ] || b=$((b + $(into -c "SELECT count(*) FROM move.links"))) || stop "$table:count"
+        [ "$a" = "$b" ] || stop "$table:not_all" 1
+    done
+}
+sum_of() { printf "SELECT count(*) || ' ' || coalesce(sum(hashtextextended(x::text, 0)::numeric), 0) FROM (%s\n) x" "$1"; }
+
+kinds() {
+    local ask n
+    ask=$(question kinds_counted) || stop kinds_counted
+    into -c "TRUNCATE move.kinds_before" || stop kinds
+    asked -c "COPY ($ask
+) TO STDOUT" | into -c "COPY move.kinds_before (kind, n) FROM STDIN" || stop kinds
+    n=$(into -c "WITH must AS (
+        SELECT CASE WHEN d.rule LIKE 'move:%' THEN split_part(d.rule, ':', 2) ELSE b.kind END AS kind, sum(b.n) AS n
+          FROM move.kinds_before b
+          LEFT JOIN move.decided d ON d.sort = 'kind' AND d.name = coalesce(nullif(b.kind, ''), '(none)') WHERE d.rule IS DISTINCT FROM 'go' GROUP BY 1),
+      are AS (SELECT n.kind, count(*) AS n FROM node n WHERE n.id NOT IN (core_all_group(), core_worker_account(), core_broker_account())
+                 AND NOT EXISTS (SELECT 1 FROM move.made m WHERE m.id = n.id) AND NOT EXISTS (SELECT 1 FROM move.asked a WHERE a.id = n.id) GROUP BY 1)
+      SELECT count(*) FROM must FULL JOIN are USING (kind) WHERE must.n IS DISTINCT FROM are.n") || stop kinds
+    none kinds_with_another_number "$n"
+}
+
+case "$what" in rows|kinds) "$what" ;; *) echo "same-sums: rows or kinds" >&2; exit 2 ;; esac

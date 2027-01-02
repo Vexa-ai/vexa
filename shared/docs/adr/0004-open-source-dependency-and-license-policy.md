@@ -35,11 +35,11 @@ operator-supplied rule, the same rule that admits the proprietary SDK: Vexa neve
 `gate:licenses` classifies by this list, and holds the pull-request-time dependency review's
 `allow-licenses` to it.
 
-**One interim exception (2026-12-23).** The brain state core moved into this repository unchanged, and its
-image installs `psycopg`, `psycopg-binary` and `psycopg-pool`, all `LGPL-3.0-only`. An
-`interimCategoryX` row in `license-exceptions.json` admits each at one exact version, in
-`brain/core/Dockerfile` only, until a permissively licensed driver replaces them and the rows go.
-No other package, version or image is admitted: for everything else Category X stays forbidden.
+**Interim exceptions.** An `interimCategoryX` row in `license-exceptions.json` admits one package at one exact
+version, in one Dockerfile, until something permissively licensed replaces it and the row goes. No other package,
+version or image is admitted: for everything else Category X stays forbidden. The brain's Postgres driver was admitted
+so on 2026-12-23 and is gone since 2026-12-30: the brain speaks to its database over `libpq`, which is under the PostgreSQL
+licence (`brain/shared/postgres`).
 
 **Enforcement — `gate:licenses`:** scan the full resolved tree against the allowlist. The npm side uses
 **pnpm's built-in licence index** (`pnpm licenses list --json`) — no extra dependency to vet, itself a P17

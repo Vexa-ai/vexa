@@ -1,0 +1,17 @@
+-- What was asked for with a job stands in a Node of its own now, a JobAsked, which the job names and nobody changes. In version 1.6 it stood in the text of the job. So each job gets that Node here, in the one
+-- Group where the job stands, with what the job said. It is nobody's yes: none is written, so no agent takes the job until its person asks for it by a press, and its page says so. Nor does it say who pays or
+-- what it may cost: that was agreed to in the older Brain, and is agreed to anew. What a person was asked for before it began is asked of them again; any word there that is not known now counts as that
+-- they are asked. move runs it after who-sees, for only then does a Node stand in a Group. No trigger is on. The answer is «<what>|<how many>».
+BEGIN;
+SELECT set_config('core.caller', (SELECT account::text FROM move.groups WHERE id = core_all_group()), true) \g /dev/null
+
+CREATE TABLE move.asked AS SELECT core_new_id() AS id, n.id AS job, n.owner, n.stands, n.inside_only, core_json(n.body) AS said
+  FROM node n WHERE n.kind = 'AgentJob' AND n.ended IS NULL AND n.stands IS NOT NULL AND coalesce(core_json(n.body)->>'asked', '') = '';
+INSERT INTO node (id, body, by, owner, stands, closed, inside_only)
+  SELECT a.id, jsonb_strip_nulls(jsonb_build_object('kind', 'JobAsked', 'title', left(coalesce(nullif(a.said->>'title', ''), 'A job'), 200), 'how', nullif(a.said->>'how', ''), 'search', nullif(a.said->>'search', ''),
+           'site_in', nullif(a.said->>'site_in', ''), 'questions', nullif(a.said->>'questions', ''), 'asks', CASE WHEN coalesce(a.said->>'asks', '') <> '' THEN 'mail' END,
+           'changes_it', CASE WHEN a.said->'changes_it' = 'true' THEN true END))::text, a.owner, a.owner, a.stands, false, a.inside_only FROM move.asked a;
+INSERT INTO fact (node, body, source, by) SELECT a.id, x.body, x.source, a.owner FROM move.asked a CROSS JOIN LATERAL (VALUES
+    ('{"op": "node.create", "rev": 1}'::jsonb, 'core'), ('{"kind": "moved", "rev": 1}'::jsonb, 'moved')) x(body, source);        -- the move made it, so same-sight does not look for it in the older Brain
+SELECT 'jobs_that_name_what_was_asked_for', coalesce(sum(move.edit(a.job, a.said || jsonb_build_object('asked', a.id))), 0) FROM move.asked a;
+COMMIT;

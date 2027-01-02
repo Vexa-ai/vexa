@@ -1,0 +1,382 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/package.v1/package.schema.json",
+  "title": "package",
+  "description": "What is asked at POST /v1/install, and what is answered. README.md beside it says what each word means.",
+  "$defs": {
+    "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "text": {"type": "string", "minLength": 1},
+    "package_name": {"type": "string", "pattern": "^[A-Z][A-Za-z0-9]{0,39}$"},
+    "version": {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$"},
+    "range": {"type": "string", "pattern": "^\\^?[0-9]+(\\.[0-9]+)*$"},
+    "kind": {"description": "The name of a Kind.", "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+    "uses": {"type": "object", "propertyNames": {"$ref": "#/$defs/package_name"}, "additionalProperties": {"$ref": "#/$defs/range"}},
+    "files": {"description": "Path in the folder to text.", "type": "object", "required": ["package.py"], "additionalProperties": {"type": "string"}},
+    "source": {
+      "type": "object", "additionalProperties": false, "required": ["files_sha256", "installer"],
+      "properties": {
+        "files_sha256": {"$ref": "#/$defs/sha256"},
+        "installer": {"$ref": "#/$defs/text"}
+      }
+    },
+
+    "node_name": {
+      "description": "Letter, digit or one of : / . _ - and, in an address of a file, what a path may hold. No name says a version: the same Node is edited by the next one. Six sorts of name are the Brain's own.",
+      "type": "string", "maxLength": 200, "pattern": "^[a-z][a-z0-9-]*:[^\\s|{}]+$", "not": {"pattern": "@[0-9]+\\.[0-9]+|^(setup|release|box|account-group|connected-group|tried-group):"}
+    },
+    "who": {
+      "description": "A Node or an Account, by its mark.",
+      "type": "string", "anyOf": [
+        {"pattern": "^@seed:[a-z][a-z0-9-]*:[^\\s|{}]+$"},
+        {"pattern": "^@identity:automations:[a-z0-9]+$"},
+        {"const": "@broker"}
+      ]
+    },
+    "node": {
+      "type": "object", "additionalProperties": false, "required": ["name", "body"],
+      "properties": {
+        "name": {"$ref": "#/$defs/node_name"},
+        "body": {"type": "object", "required": ["kind"], "properties": {"kind": {"$ref": "#/$defs/kind"}}},
+        "links": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["kind", "to"],
+            "properties": {"kind": {"$ref": "#/$defs/kind"}, "to": {"anyOf": [{"$ref": "#/$defs/who"}, {"const": "@setup"}]}},
+            "if": {"properties": {"to": {"const": "@setup"}}}, "then": {"properties": {"kind": {"const": "in"}}}
+          }
+        },
+        "rights": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["right", "who"],
+            "properties": {"right": {"enum": ["see", "change"]}, "who": {"type": "string", "pattern": "^@(seed|identity):[^\\s|{}]+$"}}
+          }
+        },
+        "literal": {"const": true}
+      },
+      "if": {"required": ["rights"]}, "then": {"properties": {"body": {"properties": {"kind": {"const": "Group"}}}}}
+    },
+
+    "count_from_one": {"type": "integer", "minimum": 1, "maximum": 999999999},
+    "how_long": {
+      "description": "A number, or the Setting of the same Package that says it, by its whole key.",
+      "oneOf": [
+        {"$ref": "#/$defs/count_from_one"},
+        {"type": "object", "additionalProperties": false, "required": ["setting"], "properties": {"setting": {"type": "string", "pattern": "^[a-z][a-z0-9]{0,39}[.][a-z][a-z0-9_]{0,63}$"}}}
+      ]
+    },
+    "kinds": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/kind"}},
+    "kind_says": {
+      "description": "What a Kind says of its Nodes beside their fields. A field that is named here is one it has, or in rename and drop one that is gone.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "keep": {
+          "description": "How long they stay.",
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "texts_days": {"$ref": "#/$defs/how_long"}, "texts_last": {"$ref": "#/$defs/how_long"}, "ended_days": {"$ref": "#/$defs/how_long"},
+            "rests": {
+              "type": "object", "additionalProperties": false, "required": ["field", "days"],
+              "properties": {"field": {"$ref": "#/$defs/text"}, "days": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/how_long"}}}
+            },
+            "unnamed": {
+              "description": "One whose id stands in no Node of these Kinds, in the field that is said, ends after so many days.",
+              "type": "object", "additionalProperties": false, "required": ["days", "in"],
+              "properties": {"days": {"$ref": "#/$defs/how_long"}, "in": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/text"}}}
+            }
+          }
+        },
+        "turn": {
+          "description": "How one of the old form becomes one of the new: by itself, or by an Automation of the same Package, which is named as it calls itself.",
+          "type": "object", "minProperties": 1, "additionalProperties": false,
+          "properties": {
+            "rename": {"type": "object", "additionalProperties": {"$ref": "#/$defs/text"}}, "set": {"type": "object"}, "drop": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+            "links": {
+              "description": "Links of this name that came to these Nodes from Nodes of those Kinds go out from here to them: `to`. `from`: the other way.",
+              "type": "object", "minProperties": 1, "additionalProperties": {
+                "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+                "properties": {"to": {"$ref": "#/$defs/kinds"}, "from": {"$ref": "#/$defs/kinds"}}
+              }
+            },
+            "by": {"$ref": "#/$defs/text"}
+          },
+          "if": {"required": ["by"]}, "then": {"maxProperties": 1}
+        },
+        "stays": {"description": "What such a Node says is never changed after it was made, by nobody: who wants it otherwise makes another.", "const": true},
+        "takes": {"description": "Other Kinds, whose Nodes it takes when they go.", "type": "array", "items": {"$ref": "#/$defs/kind"}},
+        "leave": {"description": "What to do with its Nodes when it goes.", "enum": ["stay", "go"]}
+      }
+    },
+    "link_kind": {
+      "description": "What a Package says of a link it adds. Not called as one of the Brain's own: the Package would then file nothing, or give a Right by it.",
+      "type": "object", "required": ["code", "name"],
+      "properties": {
+        "code": {"type": "integer", "minimum": 100, "maximum": 999, "not": {"const": 110}},
+        "name": {
+          "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "not": {"enum": ["see", "change", "keep", "in", "lies_in", "owned_by", "shown_in", "installed", "at_most_nothing", "at_most_see", "at_most_change"], "$comment": "as in core/api/language/links.py#OF_THE_BRAIN"}
+        }
+      }
+    },
+
+    "setting": {
+      "description": "What people may set. The Brain knows it as <package>.<key>. Its usual value lies between its bounds.",
+      "type": "object", "additionalProperties": false, "required": ["kind", "key", "type", "usual", "risks", "says"],
+      "properties": {
+        "kind": {"const": "Setting"},
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "type": {"enum": ["yes-no", "number", "text", "hosts", "addresses"]},
+        "usual": true,
+        "least": {"type": "integer", "minimum": 0, "maximum": 999999999999999}, "most": {"type": "integer", "minimum": 0, "maximum": 999999999999999},
+        "own_value": {"description": "A Group may have its own.", "type": "boolean"},
+        "risks": {"description": "What a change of it may do: cost money, open something to others, take a wall down, let what is kept go sooner, or none of these.", "enum": ["money", "opens", "wall", "deletes", "none"]},
+        "says": {"$ref": "#/$defs/text"}
+      },
+      "allOf": [
+        {"if": {"properties": {"type": {"const": "number"}}}, "then": {"properties": {"usual": {"type": "integer", "minimum": 0, "maximum": 999999999999999}}}, "else": {"properties": {"least": false, "most": false}}},
+        {"if": {"properties": {"type": {"const": "yes-no"}}}, "then": {"properties": {"usual": {"type": "boolean"}}}},
+        {"if": {"properties": {"type": {"const": "text"}}}, "then": {"properties": {"usual": {"type": "string", "maxLength": 200}}}},
+        {"if": {"properties": {"type": {"const": "hosts"}}}, "then": {"properties": {"usual": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/host"}}}}},
+        {"if": {"properties": {"type": {"const": "addresses"}}}, "then": {"properties": {"usual": {"type": "array", "maxItems": 1000, "items": {"type": "string", "maxLength": 320, "pattern": "^[^@\\s]+@[^@\\s]+$"}}}}}
+      ]
+    },
+
+    "time": {
+      "description": "How a time is written in a field that says `time`: a day, a moment, or any of the two. In UTC, so that the later one is the later text too. An empty text is no time yet.",
+      "type": "object", "additionalProperties": false, "required": ["time", "text"], "properties": {"time": {"enum": ["day", "moment", "any"]}, "text": {"type": "string"}},
+      "allOf": [
+        {"if": {"properties": {"time": {"const": "day"}}}, "then": {"properties": {"text": {"pattern": "^([0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))?$"}}}},
+        {"if": {"properties": {"time": {"const": "moment"}}}, "then": {"properties": {"text": {"pattern": "^([0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,6})?Z)?$"}}}},
+        {"if": {"properties": {"time": {"const": "any"}}}, "then": {"properties": {"text": {"pattern": "^([0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,6})?Z)?)?$"}}}}
+      ]
+    },
+
+    "addresses": {"type": "object", "propertyNames": {"pattern": "^/", "maxLength": 256}, "additionalProperties": {"$ref": "#/$defs/who"}},
+    "host": {"type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"},
+    "declaration": {
+      "description": "{key: value}: what a Package says for the whole Brain. A key that is not here nobody reads. All that is named is of the same Package.",
+      "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+      "patternProperties": {
+        "^web[.]shell$": {"$ref": "#/$defs/addresses"},
+        "^web[.]host:[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$": {
+          "type": "object", "additionalProperties": false, "required": ["paths"], "properties": {"paths": {"$ref": "#/$defs/addresses"}}
+        },
+        "^account[.]new:[a-z][a-z0-9_-]{0,63}$": {
+          "type": "object", "additionalProperties": false, "required": ["body"], "properties": {
+            "body": {"type": "object"},
+            "in": {"description": "The Collections it is filed in, each person in their own of them.", "type": "array", "items": {"$ref": "#/$defs/who"}}
+          }
+        },
+        "^account[.](first_grant|grant:[a-z0-9][a-z0-9_.-]{0,63})$": {"description": "As core/api/connections says it. The name is of the form a Connection has: `name` of ../broker.", "type": "object"},
+        "^meeting[.]hosts$": {"type": "array", "items": {"$ref": "#/$defs/host"}},
+        "^erase[.]keep:(?!(Grant|Connection|Credential)$)[A-Za-z][A-Za-z0-9_]{0,63}$": {"const": true},
+        "^waiting:[a-z][a-z0-9-]{0,40}$": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "where"],
+          "properties": {"title": true, "kind": {"$ref": "#/$defs/kind"}, "where": {"type": "object"}, "show": true, "most": true}
+        },
+        "^work:[a-z][a-z0-9-]{0,40}$": {"description": "The form `work` of ../jobs.", "type": "object"},
+        "^decided:[A-Za-z][A-Za-z0-9_]{0,63}$": {"description": "Whoever makes, changes or ends a Node of this Kind decides something for its Group.", "const": true}
+      }
+    },
+
+    "package": {
+      "description": "One that is put in, one that goes back, or one that is taken out.",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["name", "version", "uses", "rules", "source", "files", "nodes"],
+          "properties": {
+            "name": {"$ref": "#/$defs/package_name"}, "version": {"$ref": "#/$defs/version"}, "uses": {"$ref": "#/$defs/uses"},
+            "rules": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+            "source": {"$ref": "#/$defs/source"}, "files": {"$ref": "#/$defs/files"},
+            "nodes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/node"}}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["name", "version", "back_to"],
+          "properties": {"name": {"$ref": "#/$defs/package_name"}, "version": {"$ref": "#/$defs/version"}, "back_to": {"$ref": "#/$defs/version"}}
+        },
+        {"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"$ref": "#/$defs/package_name"}}}
+      ]
+    },
+    "group": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"const": "all"}]},
+    "gone": {
+      "type": "object", "additionalProperties": false, "required": ["texts", "nodes", "ends"],
+      "properties": {"texts": {"$ref": "#/$defs/count"}, "nodes": {"$ref": "#/$defs/count"}, "ends": {"$ref": "#/$defs/count"}}
+    },
+    "decided": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/package_name"}, "additionalProperties": {
+        "type": "object", "propertyNames": {"$ref": "#/$defs/kind"}, "additionalProperties": {
+          "type": "object", "additionalProperties": false, "required": ["do", "nodes"],
+          "properties": {"do": {"enum": ["stay", "move", "go"]}, "nodes": {"$ref": "#/$defs/count"}, "days": {"$ref": "#/$defs/count"}},
+          "if": {"required": ["days"]}, "then": {"properties": {"do": {"const": "go"}}}
+        }
+      }
+    },
+    "sort_of_change": {
+      "description": "What may happen in an install: it may be named beforehand, and then needs no look.",
+      "enum": ["new", "changed", "gone", "back", "gains", "loses", "misfits"]
+    },
+    "request": {
+      "description": "One of the three questions.",
+      "oneOf": [
+        {
+          "title": "What is in force?",
+          "type": "object", "additionalProperties": false, "required": ["in_force", "group"],
+          "properties": {
+            "in_force": {"type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": {"$ref": "#/$defs/package_name"}},
+            "group": {"$ref": "#/$defs/group"}
+          }
+        },
+        {
+          "title": "What would change?",
+          "type": "object", "additionalProperties": false, "required": ["packages", "group", "try_only"],
+          "properties": {
+            "packages": {"$ref": "#/$defs/packages"}, "group": {"$ref": "#/$defs/group"}, "try_only": {"const": true},
+            "decided": {"$ref": "#/$defs/decided"}
+          }
+        },
+        {
+          "title": "Put it in.",
+          "type": "object", "additionalProperties": false, "required": ["packages", "group", "request_id"],
+          "properties": {
+            "packages": {"$ref": "#/$defs/packages"}, "group": {"$ref": "#/$defs/group"}, "request_id": {"$ref": "#/$defs/uuid"},
+            "seen": {"$ref": "#/$defs/sha256"},
+            "only_these": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/sort_of_change"}},
+            "decided": {"$ref": "#/$defs/decided"}
+          },
+          "oneOf": [{"required": ["seen"]}, {"required": ["only_these"]}]
+        }
+      ]
+    },
+    "packages": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/package"}},
+
+    "in_force": {
+      "type": "object", "additionalProperties": false, "required": ["in_force"],
+      "properties": {
+        "in_force": {
+          "type": "object", "propertyNames": {"$ref": "#/$defs/package_name"}, "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["version", "group", "gone"],
+            "properties": {
+              "version": {"$ref": "#/$defs/version"}, "last": {"$ref": "#/$defs/version"}, "group": {"$ref": "#/$defs/group"}, "gone": {"type": "boolean"},
+              "uses": {"$ref": "#/$defs/uses"}, "source": {"$ref": "#/$defs/source"}, "files": {"$ref": "#/$defs/files"}
+            },
+            "if": {"properties": {"gone": {"const": true}}}, "then": {"not": {"required": ["files"]}}, "else": {"required": ["uses"], "dependentRequired": {"source": ["files"], "files": ["source"]}}
+          }
+        }
+      }
+    },
+    "said": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
+    "difference": {
+      "type": "object", "additionalProperties": false,
+      "required": ["seen", "says", "changes", "contents", "access", "in_the_way", "fit", "later", "takes_away", "turns", "goes", "left", "do_not_run", "used_below", "by"],
+      "properties": {
+        "seen": {"$ref": "#/$defs/sha256"},
+        "by": {"$ref": "#/$defs/uuid"},
+        "changes": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "node", "kind", "change"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "node": {"$ref": "#/$defs/uuid"}, "kind": {"$ref": "#/$defs/kind"}, "name": {"$ref": "#/$defs/node_name"}, "said": {"type": "string"},
+                         "change": {"enum": ["new", "changed", "gone", "back"]}, "text": {"const": true}, "linked": {"$ref": "#/$defs/count"}},
+          "if": {"required": ["linked"]}, "then": {"properties": {"change": {"const": "gone"}}}}},
+        "says": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "change"], "minProperties": 3,
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "change": {"enum": ["new", "changed", "back"]}, "now": {"$ref": "#/$defs/said"}, "no_more": {"$ref": "#/$defs/said"}}}},
+        "contents": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "node"], "minProperties": 3,
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "node": {"$ref": "#/$defs/uuid"}, "name": {"$ref": "#/$defs/node_name"}, "said": {"type": "string"},
+                         "now": {"$ref": "#/$defs/said"}, "no_more": {"$ref": "#/$defs/said"},
+                         "code": {"type": "object", "additionalProperties": false, "required": ["come", "go"], "properties": {"come": {"$ref": "#/$defs/count"}, "go": {"$ref": "#/$defs/count"}}}}}},
+        "access": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["who", "may", "node", "kind", "moves"],
+          "properties": {"who": {"$ref": "#/$defs/uuid"}, "who_said": {"type": "string"}, "may": {"enum": ["see", "change"]}, "node": {"$ref": "#/$defs/uuid"}, "kind": {"$ref": "#/$defs/kind"},
+                         "name": {"$ref": "#/$defs/node_name"}, "said": {"type": "string"}, "moves": {"enum": ["gains", "loses"]}}}},
+        "in_the_way": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "what", "why"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "name": {"$ref": "#/$defs/node_name"}, "why": {"$ref": "#/$defs/text"},
+                         "what": {"enum": ["older", "needs", "taken", "miswritten", "never_runs", "settled", "one_provider", "keeps_word",
+                                           "not_its_own", "left"]}}}},
+        "fit": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["kind", "nodes", "misfits"],
+          "properties": {"kind": {"$ref": "#/$defs/kind"}, "nodes": {"$ref": "#/$defs/count"}, "misfits": {"$ref": "#/$defs/count"}, "why": {"$ref": "#/$defs/text"}}}},
+        "later": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "what", "node", "why"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "what": {"enum": ["tool", "kind", "automation", "account"]}, "node": {"$ref": "#/$defs/uuid"},
+                         "name": {"$ref": "#/$defs/node_name"}, "said": {"type": "string"}, "why": {"$ref": "#/$defs/text"}}}},
+        "takes_away": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "kind", "fields"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "kind": {"$ref": "#/$defs/kind"}, "fields": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}}}}},
+        "turns": {"type": "array", "items": {
+          "description": "Nodes that take the new form, or links that go the other way.",
+          "type": "object", "additionalProperties": false, "required": ["package", "kind"], "oneOf": [{"required": ["nodes", "left"]}, {"required": ["links"], "maxProperties": 3}],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "kind": {"$ref": "#/$defs/kind"}, "nodes": {"$ref": "#/$defs/count"}, "left": {"$ref": "#/$defs/count"},
+                         "by": {"type": ["string", "null"]}, "links": {"$ref": "#/$defs/count"}}}},
+        "goes": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "kind", "goes"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "kind": {"$ref": "#/$defs/kind"}, "goes": {"$ref": "#/$defs/gone"}}}},
+        "left": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "kind", "nodes", "theirs", "advice", "takers"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "kind": {"$ref": "#/$defs/kind"}, "nodes": {"$ref": "#/$defs/count"}, "theirs": {"$ref": "#/$defs/count"},
+                         "advice": {"enum": ["stay", "go", null]}, "days": {"type": ["integer", "null"], "minimum": 0}, "takers": {"type": "array", "items": {"$ref": "#/$defs/kind"}},
+                         "do": {"enum": ["stay", "move", "go", null]}, "why": {"type": ["string", "null"]}}}},
+        "do_not_run": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "node", "why"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "node": {"$ref": "#/$defs/uuid"}, "name": {"$ref": "#/$defs/node_name"}, "why": {"$ref": "#/$defs/text"}}}},
+        "used_below": {"type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["package", "packages"],
+          "properties": {"package": {"$ref": "#/$defs/package_name"}, "packages": {"$ref": "#/$defs/count"}}}}
+      }
+    },
+    "waits": {
+      "type": "object", "additionalProperties": false, "required": ["seen", "waits", "confirm"],
+      "properties": {"seen": {"$ref": "#/$defs/sha256"}, "waits": {"$ref": "#/$defs/uuid"}, "confirm": {"type": "string", "pattern": "^(https://|http://(localhost|127\\.0\\.0\\.1)[:/])"}}
+    },
+    "refusal": {
+      "description": "Nothing was written. What helps to go on may stand beside it, such as `wrong` and `name` of a text that could not work.",
+      "type": "object", "required": ["reason", "error"],
+      "properties": {"reason": {"type": "string", "pattern": "^[a-z][a-z_]{0,31}$"}, "error": {"$ref": "#/$defs/text"}, "answer": {"$ref": "#/$defs/difference"}},
+      "if": {"properties": {"reason": {"enum": ["in_the_way", "changed_since", "not_only_these"]}}}, "then": {"required": ["answer"]}, "else": {"not": {"required": ["answer"]}}
+    },
+    "answer": {
+      "description": "What is answered when it is no refusal.",
+      "oneOf": [{"$ref": "#/$defs/in_force"}, {"$ref": "#/$defs/difference"}, {"$ref": "#/$defs/waits"}]
+    },
+    "replied": {
+      "description": "The number HTTP answers with, and what is in it. Which word goes with which number stands in core/api/request.",
+      "type": "object", "additionalProperties": false, "required": ["status", "body"], "properties": {"status": {"type": "integer"}, "body": {"type": "object"}},
+      "oneOf": [
+        {"properties": {"status": {"const": 200}, "body": {"oneOf": [{"$ref": "#/$defs/in_force"}, {"$ref": "#/$defs/difference"}]}}},
+        {"properties": {"status": {"const": 202}, "body": {"$ref": "#/$defs/waits"}}},
+        {"properties": {"status": {"enum": [400, 401, 403, 404, 409, 410, 413, 422, 500, 503]}, "body": {"$ref": "#/$defs/refusal"}},
+         "oneOf": [
+           {"properties": {"status": {"const": 400}, "body": {"properties": {"reason": {"enum": ["invalid"]}}}}},
+           {"properties": {"status": {"const": 401}, "body": {"properties": {"reason": {"enum": ["sign_in"]}}}}},
+           {"properties": {"status": {"const": 403}, "body": {"properties": {"reason": {"enum": ["not_allowed", "sign_in_again", "said_no"]}}}}},
+           {"properties": {"status": {"const": 404}, "body": {"properties": {"reason": {"enum": ["not_found"]}}}}},
+           {"properties": {"status": {"const": 409}, "body": {"properties": {"reason": {"enum": ["in_the_way", "changed_since", "not_only_these", "request_reused"]}}}}},
+           {"properties": {"status": {"const": 410}, "body": {"properties": {"reason": {"enum": ["not_kept", "too_late"]}}}}},
+           {"properties": {"status": {"const": 413}, "body": {"properties": {"reason": {"enum": ["too_big"]}}}}},
+           {"properties": {"status": {"const": 422}, "body": {"properties": {"reason": {"enum": ["could_not_work", "not_safe"]}}}}},
+           {"properties": {"status": {"const": 500}, "body": {"properties": {"reason": {"enum": ["fault"]}}}}},
+           {"properties": {"status": {"const": 503}, "body": {"properties": {"reason": {"enum": ["another_runs", "busy", "away", "full"]}}}}}
+         ]}
+      ]
+    },
+    "asked": {
+      "description": "A question with its answer, as an example holds them. `who`: with which key. `given`: what was before: the Packages that went in, what the person said on the confirm page, and whether somebody else installs right now. `seen` of a request may be \"?\": the number the look gives.",
+      "type": "object", "additionalProperties": false, "required": ["asks", "answers"],
+      "properties": {
+        "asks": {
+          "type": "object", "additionalProperties": false, "required": ["who", "given", "request"],
+          "properties": {
+            "who": {"enum": ["nobody", "browser", "machine", "installer"]},
+            "given": {
+              "type": "object", "additionalProperties": false,
+              "properties": {"packages": {"$ref": "#/$defs/packages"}, "said": {"enum": ["no", "nothing"]}, "another_runs": {"const": true}}
+            },
+            "request": {"type": "object"}
+          }
+        },
+        "answers": {"$ref": "#/$defs/replied"}
+      }
+    }
+  }
+}

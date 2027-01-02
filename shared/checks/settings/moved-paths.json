@@ -221,6 +221,18 @@
       "left": "a view of a bot's browser at an address nothing serves"
     },
     {
+      "from": "^meetings/clients/dashboard/public/icons/icons8-",
+      "left": "pictures of the platforms; the dashboard draws them from its set of icons"
+    },
+    {
+      "from": "^meetings/clients/dashboard/(src/(app/(api|auth)/(calendar|google-calendar|zoom)/|lib/zoom-)|tests/test_zoom_)",
+      "left": "the dashboard's separate sign-in to Zoom and Google Calendar, which left"
+    },
+    {
+      "from": "^meetings/clients/dashboard/src/components/ui/tabs\\.tsx$",
+      "left": "a part of the dashboard that nothing used"
+    },
+    {
       "from": "^meetings/clients/dashboard/(RETIRING|osv)",
       "left": "a note on a retired dashboard; it is the web client again"
     },
@@ -326,15 +338,19 @@
     },
     {
       "from": "^brain/core/build-schema[.]sh$",
-      "to": "brain/core/sql/create-database.sh"
+      "to": "brain/core/sql/create/create"
     },
     {
       "from": "^brain/shared/deploy/SCHEMA_SEQ$",
-      "to": "brain/core/sql/steps/ledger"
+      "to": "brain/core/sql/create/upgrades/ledger"
     },
     {
       "from": "^brain/shared/deploy/(bin|run)/number-step$",
-      "to": "brain/core/sql/steps/new-step"
+      "to": "brain/core/sql/create/upgrades/new-step"
+    },
+    {
+      "from": "^brain/broker/(src/credential_broker/(brain_gmail|gmail_connect)\\.py|tests/test_brain_gmail_.*)$",
+      "left": "a way of its own to Gmail; mail is read, and a draft made, by the calls of a Connection (`broker/vexa_broker/calls/mail_form.py`)"
     },
     {
       "from": "^brain/",
@@ -419,10 +435,6 @@
     {
       "from": "credential_broker/((?:__init__|app|broker|config_preflight|main|models|obs|settings)\\.py|config\\.v1\\.json)$",
       "to": "broker/vexa_broker/$1"
-    },
-    {
-      "from": "credential_broker/((?:assertion)\\.py)$",
-      "to": "broker/vexa_broker/door/$1"
     },
     {
       "from": "credential_broker/((?:calendar_sync|provider_base|providers|routes_sensors)\\.py)$",

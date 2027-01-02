@@ -3,6 +3,7 @@ fake upstream socket. One socket per (connection, owner, arguments), any number 
 message is read; a call not listed as a stream call, or one without a live Grant, opens no socket; no key and no line in a log."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import copy
 import json
@@ -13,10 +14,12 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
+from starlette.responses import StreamingResponse
 
 from conftest import PQ_KEY, pq_header
 from vexa_broker.connections import catalog as cx
 from vexa_broker.calls import feed, lines as routes_stream
+from vexa_broker.store import StoreUnavailable
 from test_declared_connection import FEED, GRANT, GRANT_OTHER, KEY, OTHER, PERSON, _pinned, world  # noqa: F401 — the shared world (and its pins)
 
 
@@ -142,6 +145,7 @@ def test_the_opening_message_is_sent_and_no_message_is_read(streams):
         assert _wait(lambda: len(opened) == 1)
         opened[0].inbox.extend(msgs)
         _wait(lambda: any(f.mark >= 3 for f in sd.feeds.feeds.values()))
+        time.sleep(3 * feed.TICK)                      # the reader looks once in a TICK; what a dropped feed still had is given to nobody
         for f in list(sd.feeds.feeds.values()):
             sd.feeds._drop(f)
     threading.Thread(target=feed_and_drop, daemon=True).start()
@@ -253,6 +257,50 @@ def test_a_feed_whose_grant_stops_checking_is_dropped(streams, monkeypatch):
     core.states[GRANT] = [{"by": "x", "body": {"kind": "grant", "state": "revoked", "at": "2026-11-27T00:00:00Z"}}] + core.states[GRANT]
     assert _wait(lambda: f.dropped)
     assert sd.feeds.after(f, 0, 0.05) is None
+
+
+def test_a_feed_whose_store_is_away_for_a_moment_ends_and_the_next_reader_has_a_new_one(streams, monkeypatch):
+    sd, opened, body, post, core = streams
+    monkeypatch.setattr(feed, "RECHECK_SECONDS", 0.05)
+    away = []
+
+    def get(*asked):
+        if away:
+            raise StoreUnavailable("locked")
+        return KEY
+    monkeypatch.setattr(sd.door.keys, "get", get)
+    b = body()
+    f = sd.open(b, *sd.checked(b))
+    assert _wait(lambda: len(opened) == 1)
+    away.append(True)
+    assert _wait(lambda: f.dropped) and opened[0].closed and sd.feeds.feeds == {}
+    g = sd.open(b, *sd.checked(b))                                   # still away: it ends too, and nobody waits for it
+    assert _wait(lambda: g.dropped)
+    away.clear()
+    again = sd.open(b, *sd.checked(b))
+    assert _wait(lambda: len(opened) == 2) and not again.dropped
+
+
+def test_who_waits_for_a_line_holds_no_thread(streams):
+    """The server has forty threads. Sixty who sit in silent meetings must leave them to all other calls."""
+    sd, opened, body, post, core = streams
+    b = body()
+
+    async def sixty():
+        from starlette.concurrency import run_in_threadpool
+        _, raw, h = post(b)
+        waiting = [sd.handle(raw, h["Brain-Signature"], h.get("Brain-Signature-PQ", ""))]
+        waiting += [StreamingResponse(sd.lines(sd.open(b, *sd.checked(b)), b)) for _ in range(59)]
+        lines = [asyncio.ensure_future(r.body_iterator.__anext__()) for r in waiting]
+        await asyncio.sleep(0.3)
+        assert await asyncio.wait_for(run_in_threadpool(lambda: "answered"), 2) == "answered"
+        opened[0].inbox.append("said")
+        got = await asyncio.wait_for(asyncio.gather(*lines), 2)
+        for r in waiting:
+            await r.body_iterator.aclose()
+        return got
+    assert [json.loads(line) for line in asyncio.run(sixty())] == [{"mark": 1, "line": "said"}] * 60
+    assert [f.readers for f in sd.feeds.feeds.values()] == [0]
 
 
 def test_no_key_and_no_line_is_in_a_log(streams, caplog, capsys):

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from vexa_broker.connections import catalog as cx
-from test_declared_connection import Conns, KEY, world  # noqa: F401  (a fixture)
+from test_declared_connection import Conns, KEY, PERSON, world  # noqa: F401  (a fixture)
 
 CALLS = json.loads(Path(__file__).with_name("meetings-calls.json").read_text(encoding="utf-8"))
 NAME = "vexa-meetings"
@@ -30,7 +30,7 @@ def ask(world):  # noqa: F811
                               "grant_days": 365, "calls": CALLS})
     grant = "44444444-4444-4444-8444-444444444449"
     core.add(grant, connection=NAME)
-    door.keys.keep(grant, NAME, KEY)
+    door.keys.keep(grant, NAME, KEY, PERSON)
     return (lambda call, args: send(call=call, args=args, grant=grant, connection=NAME).json()), up
 
 
@@ -89,12 +89,19 @@ def test_a_deleted_transcript_is_gone(ask, capsys):
 
 @pytest.mark.parametrize("code,said", [
     (410, {"error": {"code": 410, "message": "Sync token is no longer valid, a full sync is required."}}), (410, {}), (410, []),
-    (410, {"detail": "transcript_deleted"}), (410, {"detail": {"error": "another"}}), (401, DELETED), (403, DELETED)])
+    (410, {"detail": "transcript_deleted"}), (410, {"detail": {"error": "another"}}), (401, DELETED)])
 def test_every_other_refusal_keeps_its_word(ask, code, said):
     send, up = ask
     up.answers[READ] = (code, said)
     got = send("transcript.by_id", {"meeting_id": 7})
     assert (got["status"], got["reason"]) == ("refused", "provider_refused")
+
+
+def test_who_may_not_is_told_so(ask):
+    send, up = ask
+    up.answers[READ] = (403, DELETED)
+    got = send("transcript.by_id", {"meeting_id": 7})
+    assert (got["status"], got["reason"]) == ("refused", "provider_not_allowed")
 
 
 CALL = {"id": 7, "status": "completed", "start_time": "2026-01-05T10:00:00Z", "end_time": "2026-01-05T10:30:00Z",

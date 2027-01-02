@@ -1,0 +1,300 @@
+-- What the older database is asked: one question for each table of the new one, in the form the new one keeps. both-sides cuts a part out by the name on its line, puts
+-- another part in at «-- @ <name>», and puts the fixed ids of the Worker and the Broker in the place of the older ones: @id(), @text(), @json().
+-- The older one is read by its owner, as it was at one moment. Nothing can be written there.
+
+-- == node
+-- inside_only: no rule of the older Brain knew the word, so it is there only where somebody wrote it into a text. Any word but a plain no counts as a yes
+SELECT @id(n.id) AS id, @text(n.body) AS body, n.rev, @id(n.by) AS by, @id(w.owner) AS owner,
+       coalesce(b2_json(n.body)->'inside_only', 'false') NOT IN ('false', 'null', '""', '"no"') AS inside_only, e.fact AS ended, n.at, n.seq
+  FROM node n CROSS JOIN (SELECT holder FROM core_creator WHERE node = core_all()) a     -- whose owner is gone goes to the Account of «all»: the class owner_gone
+  LEFT JOIN core_creator c ON c.node = n.id LEFT JOIN node o ON o.id = c.holder LEFT JOIN node_end e ON e.node = n.id
+  CROSS JOIN LATERAL (SELECT coalesce(o.id, a.holder) AS owner) w
+
+-- == link
+-- Those that mean the same in the new Brain: what lies in a Collection, whose a Node is, what a Package installed or named, and, until by-the-rules turns it, that two are the same one
+SELECT @id(l.src) AS src, @id(l.dst) AS dst, l.kind, @id(l.by) AS by, l.at, l.seq FROM link l WHERE l.kind NOT IN (1, 2, 3, 7)
+
+-- == links_of_before
+-- Those that have no place there, by their older numbers: 1 is in a Group, 2 may see, 3 may change, 7 keeps another Node. who-sees makes the Groups of now out of them
+SELECT @id(l.src) AS src, @id(l.dst) AS dst, l.kind, l.until, @id(l.by) AS by, l.at, l.seq FROM link l WHERE l.kind IN (1, 2, 3, 7)
+
+-- == names
+-- The Facts that keep a name, in the names of whom, and which of them answers when there are several: a second name first, as the older Brain answered. One name
+-- leads to one Node now, so the other Facts are no longer the Brain's word: they stay with the source `core:moved`
+SELECT f.node, f.id, coalesce(f.body->>'space', f.by::text) AS within, f.body->>'key' AS key,
+       row_number() OVER (PARTITION BY coalesce(f.body->>'space', f.by::text), f.body->>'key' ORDER BY f.body->>'op' = 'key.alias' DESC, f.id) AS turn,
+       first_value(f.node) OVER (PARTITION BY coalesce(f.body->>'space', f.by::text), f.body->>'key' ORDER BY f.body->>'op' = 'key.alias' DESC, f.id) AS answers
+  FROM fact f WHERE f.source = 'core' AND f.body ? 'key'
+
+-- == typed
+-- The Facts that somebody wrote with a source by which the Brain of now speaks itself. The older Brain let anybody write four of these words where they may change something, and nothing
+-- marks such a Fact but who wrote it, where, and what it says. It never wrote `setting`, `switch` or `turn`. As `signin` it wrote the address and the limit of a person, both as its
+-- operator, and what a person said of their own erase, in their name on their own Node. All others are here. The rest of these sources it kept for itself (core_reserved_source there),
+-- and a `consent` it took only from the person, on their own Node: that is their own word, and stays one
+SELECT f.id, f.source FROM fact f LEFT JOIN core_operator_id o ON o.id = f.by
+ WHERE f.source IN ('setting', 'switch', 'turn') OR f.source = 'signin' AND NOT coalesce(
+   o.id IS NOT NULL AND (f.body->>'kind' = 'verified_email' OR f.body ? 'meter' AND f.body ? 'limit') OR f.by = f.node AND f.body->>'kind' IN ('delete-start', 'delete-off', 'delete-run'), false)
+
+-- == fact
+-- The words that were renamed are said anew. All others stay: they are what happened. What is told of a link of before has the source `core:moved`: its number means something
+-- else now, and it is read, as before, by whoever may change the Node. So has what was only typed (typed): else it would be the Brain's own word here
+WITH name AS MATERIALIZED (
+-- @ names
+), first_use AS MATERIALIZED (   -- a yes is used once. A second use of the same one keeps the older word, which nothing counts
+  SELECT DISTINCT ON (f.node, f.body->>'consent_used') f.node, f.id FROM fact f WHERE f.source = 'consent-used' AND f.body ? 'consent_used' ORDER BY f.node, f.body->>'consent_used', f.id
+), typed AS MATERIALIZED (
+-- @ typed
+)
+SELECT @id(f.node) AS node, f.id, @json(new.body) AS body, @text(old.before) AS before, new.source, @id(f.by) AS by, f.at, f.tx, f.seq
+  FROM fact f
+  LEFT JOIN name k ON k.node = f.node AND k.id = f.id
+  LEFT JOIN first_use u ON u.node = f.node AND u.id = f.id
+  LEFT JOIN typed t ON t.id = f.id AND t.source = f.source
+  CROSS JOIN LATERAL (SELECT f.source || ' ' || coalesce(f.body->>'op', f.body->>'kind', '') AS what) w
+  LEFT JOIN node_rev r ON w.what = 'core node.edit' AND r.node = f.node AND r.rev = CASE WHEN w.what = 'core node.edit' THEN (f.body->>'rev')::int END
+  CROSS JOIN LATERAL (SELECT CASE WHEN w.what = 'core node.edit' THEN coalesce(r.prev, f.body->>'prev') END AS before) old
+  CROSS JOIN LATERAL (SELECT CASE
+      WHEN t.id IS NOT NULL THEN NULL
+      WHEN k.turn = 1 THEN f.body - 'space' || jsonb_strip_nulls(jsonb_build_object('within', f.body->'space', 'op', CASE f.body->>'op' WHEN 'node.key' THEN 'key.alias' ELSE f.body->>'op' END))
+      WHEN w.what = 'core node.create' THEN f.body - 'space' - 'key'                     -- another Node has this name; that it was made stays said
+      WHEN k.turn > 1 THEN NULL
+      WHEN w.what = 'core node.edit' THEN f.body - 'prev'
+      WHEN w.what IN ('core node.end', 'core node.unend') THEN jsonb_strip_nulls(f.body)
+      WHEN w.what LIKE 'core link.%' THEN f.body - 'all'
+      WHEN u.id IS NOT NULL THEN jsonb_build_object('op', 'consent.used', 'consent', (f.body->>'consent_used')::bigint)
+      WHEN w.what = 'signin delete-start' THEN jsonb_build_object('op', 'erase.asked', 'until', to_timestamp((f.body->>'due')::float8))
+      WHEN w.what = 'signin delete-off' THEN '{"op": "erase.taken_back"}'
+      WHEN w.what = 'erase begin' THEN '{"op": "erase.stopped"}'
+      WHEN w.what = 'erase resume' THEN '{"op": "erase.opened"}'
+      WHEN w.what = 'erase erase' AND f.body ? 'nodes' THEN '{"op": "erase.done"}'
+      WHEN w.what = 'core:erase removed' THEN '{"op": "erase.removed"}' END AS body) core
+  CROSS JOIN LATERAL (SELECT CASE        -- what the Packages call otherwise now: Meetings, CRM, Wiki
+      WHEN f.source = 'core' OR core.body IS NOT NULL THEN NULL
+      WHEN f.body->>'kind' = 'summary' AND EXISTS (SELECT 1 FROM node n WHERE n.id = f.node AND b2_json(n.body)->>'kind' = 'Meeting') THEN f.body || '{"kind": "recap"}'
+      WHEN f.body->>'kind' = 'job_quote' THEN f.body || '{"kind": "need"}'
+      WHEN f.body->>'kind' = 'cite' THEN f.body || '{"kind": "cited"}'
+      WHEN f.body->>'kind' = 'funding' AND jsonb_typeof(f.body->'text') = 'string' THEN f.body || jsonb_build_object('kind', 'learned', 'text', 'Raised: ' || (f.body->>'text'))      -- a sentence; now it is an amount
+      WHEN f.body->>'kind' = 'learned' AND f.body ? 'learned_from' AND NOT f.body ? 'source' THEN f.body - 'learned_from' || jsonb_build_object('source', f.body->'learned_from') END AS body) packages
+  CROSS JOIN LATERAL (SELECT coalesce(core.body, packages.body, f.body) AS body, CASE WHEN core.body IS NULL AND (k.turn > 1 OR t.id IS NOT NULL)
+                                                                                                   OR w.what LIKE 'core link.%' AND f.body->>'kind' IN ('1', '2', '3', '7') THEN 'core:moved'
+                                                                                                 WHEN core.body IS NOT NULL THEN 'core' ELSE f.source END AS source) new
+
+-- == change
+SELECT c.pos AS number, @id(c.node) AS node, c.id AS fact, c.day FROM change c JOIN fact f ON f.node = c.node AND f.id = c.id
+UNION ALL SELECT NULL, @id(i.node), i.id, (i.at AT TIME ZONE 'UTC')::date FROM change_in i JOIN fact f ON f.node = i.node AND f.id = i.id
+
+-- == done
+SELECT @id(r.caller) AS account, r.request, r.ops, r.answer, r.at FROM receipt r JOIN node n ON n.id = r.caller
+
+-- == run
+-- Only what is over. One that still waited is over too: what it was to begin with stands in the older form, which the new Worker does not read (the class run_still_waits).
+-- One that failed is put aside for the same reason, so that nobody begins it again. The last word of an Automation about no run it still has becomes a run that is over.
+WITH word AS (SELECT * FROM run_kept WHERE slot IN ('run', 'run idle')),
+written AS (SELECT max(f.at) AS last FROM fact f),        -- a run that still waited ended when the older Brain did. Not now(): the sums ask again, and later
+runs AS (
+  SELECT r.id, r.automation, r.body, r.at, r.seq, r.sched, r.ord, r.tries, r.ended, r.said, r.result
+    FROM run r JOIN node a ON a.id = r.automation
+  UNION ALL
+  SELECT md5(w.node || ' ' || w.slot)::uuid, w.node, NULL, w.at, (SELECT coalesce(max(seq), 0) FROM run) + row_number() OVER (ORDER BY w.id), false, NULL, 0, w.at, w.body, NULL
+    FROM word w JOIN node a ON a.id = w.node WHERE NOT EXISTS (SELECT 1 FROM run r WHERE r.id::text = w.body->>'item' AND r.automation = w.node))
+SELECT r.id, @id(r.automation) AS automation, r.body, r.at, r.seq, r.sched, r.ord AS "order", r.tries,
+       CASE WHEN r.said->>'started' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+]00:00)$' THEN (r.said->>'started')::timestamptz END AS began,
+       coalesce(r.ended, greatest(r.at, (SELECT last FROM written))) AS ended,
+       CASE WHEN r.ended IS NULL THEN '{"state": "failed", "why": "the Brain was moved before it ran", "aside": true}'
+            ELSE jsonb_strip_nulls(jsonb_build_object('state', e.state, 'why', left(coalesce(r.said->>'reason', r.result->>'failed'), 200),
+                   'step', CASE WHEN r.said->>'step' ~ '^[0-9]{1,6}$' THEN (r.said->>'step')::int END, 'wrote', CASE WHEN r.said->>'wrote' ~ '^[0-9]{1,9}$' THEN (r.said->>'wrote')::int END,
+                   'aside', CASE WHEN e.state IN ('refused', 'failed') THEN true END)) END AS result
+  FROM runs r CROSS JOIN LATERAL (SELECT CASE      -- done, and yet with a reason: a condition was not met
+      WHEN r.said->>'state' = 'done' AND r.said ? 'reason' THEN 'nothing to do' WHEN r.said->>'state' = 'done' OR r.said IS NULL AND r.result->'ok' = 'true' THEN 'done'
+      WHEN r.said->>'state' = 'refused' THEN 'refused' ELSE 'failed' END AS state) e
+
+-- == cursor
+-- How far the changes were read, by the Worker itself now; how far an outside service was read, by its Mapping and, where it is read for each, its Node; and the clocks.
+-- Such a place is kept as JSON inside a text now. The older one was always a text: empty at the end of a list, which is null now; and a whole number, where the Mapping
+-- sent it as a number (`offset`, or `as` int), is one again
+SELECT x.reader, x.what, x.source, x.node, x.value, x.since, x.at FROM (
+  SELECT @id(@worker) AS reader, 'changes' AS what, NULL::uuid AS source, NULL::uuid AS node, jsonb_build_object('pos', k.body->'pos') AS value, k.since, k.at,
+         row_number() OVER (ORDER BY k.at DESC, k.node) AS turn
+    FROM run_kept k WHERE k.slot = 'stream_place') x WHERE x.turn = 1
+UNION ALL
+SELECT @id(k.node), 'outside', m.id, @id(r.id),
+       CASE WHEN coalesce(k.body->>'value', '') = '' THEN 'null'::jsonb
+            WHEN (x.next ? 'offset' OR x.next->>'as' = 'int') AND k.body->>'value' ~ '^(0|[1-9][0-9]{0,15})$' THEN to_jsonb(k.body->>'value')
+            ELSE to_jsonb((k.body->'value')::text) END, k.since, k.at
+  FROM run_kept k JOIN node n ON n.id = k.node
+  CROSS JOIN LATERAL (SELECT CASE WHEN k.slot LIKE 'cursor:%' THEN split_part(k.slot, ':', 3) ELSE split_part(k.slot, ' ', 2) END AS mapping,
+                             CASE WHEN k.slot LIKE 'cursor:%' THEN split_part(k.slot, ':', 2) END AS node) p
+  JOIN node m ON m.id::text = p.mapping LEFT JOIN node r ON r.id::text = p.node CROSS JOIN LATERAL (SELECT b2_json(m.body)->'next' AS next) x
+ WHERE k.slot LIKE 'cursor%' AND k.run IS NULL AND k.body ? 'value' AND (p.node IS NULL OR r.id IS NOT NULL)
+UNION ALL
+SELECT @id(d.automation), 'schedule', NULL, NULL, jsonb_strip_nulls(jsonb_build_object('schedule', d.schedule, 'since', d.since, 'slot', d.slot)), d.at, d.at
+  FROM run_due d JOIN node n ON n.id = d.automation
+
+-- == session
+-- Without the job: a key for it lives by terms the older Brain did not keep. The job stands at waiting again, but nobody is called to it until its person asks for it anew
+SELECT s.id, @id(s.caller) AS account, @id(o.id) AS open, s.leased_at AS first_job, s.used_at AS used
+  FROM tool_session s JOIN node n ON n.id = s.caller LEFT JOIN node o ON o.id = s.open_node
+
+-- == budgets
+-- What an Account may write was counted on a Node of its own. Now it is counted on the Account, under the key of the Setting that is the limit
+SELECT k.node AS budget, p.id AS account FROM node_key k JOIN node p ON p.id::text = substr(k.key, 13)
+ WHERE k.space = (SELECT holder FROM core_creator WHERE node = core_all()) AND k.key LIKE 'node-budget:%'
+
+-- == usage
+SELECT @id(b.account) AS node, x.what, x.day, sum(m.used)::bigint AS used
+  FROM meter m JOIN (
+-- @ budgets
+) b ON b.budget = m.node
+  CROSS JOIN LATERAL (SELECT CASE WHEN m.key = 'nodes' THEN 'account_nodes' WHEN m.key ~ '^writes[:-][0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN 'account_writes_a_day' END AS what,
+                             CASE WHEN m.key ~ '^writes[:-][0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN right(m.key, 10)::date END AS day) x
+ WHERE x.what IS NOT NULL GROUP BY b.account, x.what, x.day
+
+-- == pass
+-- What is no longer valid, so that nobody comes in by it again. Whose it was the older Brain did not keep
+SELECT encode(sha256(convert_to(s.session, 'UTF8')), 'hex') AS key, NULL::uuid AS account, s.ends AS until, NULL::jsonb AS said FROM session_end s
+UNION ALL SELECT u.key, NULL, u.ends, NULL FROM used_once u
+
+-- ---- Lists of the move itself: what the new form says with a link or a Fact. put reads them
+
+-- == groups
+SELECT core_all() AS id, @id(o.id) AS account, o.id AS older_account, core_key_id_of(o.id, 'operator:group') AS keepers FROM core_operator_id o
+UNION ALL SELECT p.id, @id(p.keeper), p.keeper, NULL FROM core_place p
+
+-- == limits
+-- The Node Limits said how much there may be of a thing. older: its word there. now: the Setting; none: nothing asks for it any more. usual: the value the older
+-- Brain wrote there by itself; what still has it was set by nobody, and stays behind
+SELECT l.key AS older, m.now, l.value
+  FROM node n CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(b2_json(n.body)->'values') = 'object' THEN b2_json(n.body)->'values' ELSE '{}' END) l
+  LEFT JOIN (VALUES
+    ('automation_steps', 'automation_steps', 10), ('automation_on_fail', 'automation_on_fail', 3), ('request_pieces', 'request_pieces', 50), ('mapping_items', 'mapping_items', 1000),
+    ('mapping_items_default', NULL, 500), ('schedule_min_seconds', 'schedule_min_seconds', 60), ('schedule_max_seconds', NULL, 604800),
+    ('now_plus_days', 'now_plus_days', 366), ('now_plus_minutes', NULL, 60), ('due_lead_seconds', 'due_lead_seconds', 2592000), ('for_each_nodes', 'for_each_nodes', 200),
+    ('fanout_nodes', 'linked_at_once', 50), ('fanout_reads', NULL, 5), ('fanout_items', NULL, 20), ('scope_hops', NULL, 5), ('scope_nodes', NULL, 200), ('list_nodes', NULL, 500),
+    ('request_retries', 'request_retries', 2), ('busy_retries', NULL, 2), ('busy_retries_piece', NULL, 20), ('creator_try', NULL, 20), ('chain_seen', 'ring_writes', 2000),
+    ('chain_revisits', 'ring_again', 20), ('chain_work_per_minute', 'chain_a_minute', 100000), ('made_people', NULL, 5), ('grant_days', 'grant_days', 90), ('place_save_s', NULL, 300),
+    ('grants_read', NULL, 1000), ('find_scan', 'find_look_most', 1000), ('find_sort_nodes', 'find_sort_most', 5000), ('get_bytes', 'answer_bytes', 16777216),
+    ('tool_get_bytes', 'tool_answer_bytes', 40000), ('life_batch', NULL, 500), ('life_batches', NULL, 10), ('account_nodes', 'account_nodes', NULL),
+    ('account_writes_day', 'account_writes_a_day', NULL)) m(older, now, usual) ON m.older = l.key
+ WHERE n.id = core_key_id_of((SELECT holder FROM core_creator WHERE node = core_all()), 'operator:limits') AND l.value IS DISTINCT FROM coalesce(to_jsonb(m.usual), 'null')
+
+-- == limits_of_accounts
+-- What somebody gave one Account to use, other than what each got at its first sign-in
+SELECT DISTINCT ON (b.account, f.body->>'meter') b.account, f.body->>'meter' AS meter,
+       CASE f.body->>'meter' WHEN 'nodes' THEN 'account_nodes' WHEN 'writes' THEN 'account_writes_a_day' END AS now, f.body->'limit' AS value
+  FROM (
+-- @ budgets
+) b JOIN fact f ON f.node = b.budget AND f.body ? 'limit' AND f.body ? 'meter' AND f.source <> 'signin' AND f.body->>'limit' <> '9223372036854775807'
+ ORDER BY b.account, f.body->>'meter', f.id DESC
+
+-- == settings
+SELECT NULL::uuid AS whom, CASE s.key WHEN 'meters_keep_days' THEN 'usage_keep_days' ELSE s.key END AS key, coalesce(s.value, to_jsonb(s.val)) AS value FROM core_setting s
+ WHERE coalesce(s.value, to_jsonb(s.val)) IS NOT NULL AND s.key IN ('worker_on', 'own_hosts', 'change_keep_days', 'answers_keep_days', 'events_keep_days', 'runs_keep_days', 'meters_keep_days', 'sessions_keep_days')
+UNION ALL SELECT NULL, l.now, l.value FROM (
+-- @ limits
+) l WHERE l.now IS NOT NULL
+UNION ALL SELECT @id(a.account), a.now, a.value FROM (
+-- @ limits_of_accounts
+) a WHERE a.now IS NOT NULL
+
+-- == ends_of_rights
+-- A Right of the Broker that was still to be taken back after a Connection failed
+SELECT @id(s.broker) AS src, s.record AS dst, max(s.due) AS until FROM sight_due s GROUP BY s.broker, s.record
+
+-- == replaced
+-- The versions of a Package before the one in force. They stay to be read back, and hold nothing any more: they are not installed, nothing is filed in them or seen through them
+SELECT l.src AS at_group, l.dst AS package, NOT EXISTS (SELECT 1 FROM landed x WHERE x.setup = l.dst) AS nowhere
+  FROM link l WHERE l.kind = 110 AND NOT EXISTS (SELECT 1 FROM landed x WHERE x.scope = l.src AND x.setup = l.dst)
+
+-- == made_for
+-- What a new Account was given by a Package
+SELECT d.node, (SELECT f.body->>'key' FROM fact f WHERE f.node = d.node AND f.source = 'core' AND f.body->>'op' IN ('node.create', 'node.key') AND f.body ? 'key' ORDER BY f.id LIMIT 1) AS key
+  FROM core_declared_node d JOIN node n ON n.id = d.node
+
+-- == proved
+-- The address a sign-in proved, of each Person the newest: as the older Brain read it, from the Fact its operator wrote on a Node of the operator's own, `identity:<person>`. Nobody else
+-- could write there. The address in the text of a Person proves nothing: the sign-in wrote it there too, and so could they
+SELECT DISTINCT ON (p.id) @id(p.id) AS account, f.body->>'email' AS address, f.body->>'iss' AS service, f.at
+  FROM core_operator_id o JOIN fact f ON f.by = o.id AND f.source = 'signin' AND f.body->>'kind' = 'verified_email' JOIN node i ON i.id = f.node
+  JOIN node p ON p.id::text = b2_json(i.body)->>'of' WHERE i.id = core_key_id_of(o.id, 'identity:' || p.id) ORDER BY p.id, f.at DESC, f.id DESC
+
+-- == came_in
+-- Each of these people: did the older Brain let them in as somebody it is open to (to those it gave a budget) or as one of its own, and did they keep the Brain
+SELECT p.account, lower(p.address) AS address, EXISTS (SELECT 1 FROM node b WHERE b.id = core_key_id_of(o.id, 'node-budget:' || p.account)) AS open,
+       core_operator_member(p.account) AS keeps
+  FROM core_operator_id o CROSS JOIN (
+-- @ proved
+) p WHERE p.account <> o.id
+
+-- == invited
+SELECT DISTINCT lower(btrim(a.address)) AS address FROM core_operator_id o JOIN node n ON n.id = core_key_id_of(o.id, 'signin:invited') AND n.by = o.id
+  CROSS JOIN LATERAL jsonb_array_elements_text(CASE jsonb_typeof(b2_json(n.body)->'addresses') WHEN 'array' THEN b2_json(n.body)->'addresses' ELSE '[]' END) a(address)
+ WHERE a.address ~ '^[^@[:space:]]+@[^@[:space:]]+$'
+
+-- == addressed
+-- Every Node on which the operator wrote such an address, and whose it is: an erase of that person has to take it. No person: it is not where a sign-in kept it
+SELECT DISTINCT i.id AS node, CASE WHEN i.id = core_key_id_of(o.id, 'identity:' || coalesce(b2_json(i.body)->>'of', '')) THEN b2_json(i.body)->>'of' END AS person
+  FROM core_operator_id o JOIN fact f ON f.by = o.id AND f.source = 'signin' AND f.body->>'kind' = 'verified_email' JOIN node i ON i.id = f.node
+
+-- == kinds_said
+-- Every Kind at every Group: what the older Brain kept of it, against what the new one reads from the Nodes that describe it (packages/kinds.sql)
+--   same       nothing to do
+--   closed     a newer version dropped it, so the Node that describes it lies in no Package in force. It is filed there again, ended: nobody writes that Kind, as before
+--   forgotten  closed in the same way, and there is no such Node or no such Package any more: anybody may write that Kind
+--   otherwise  the two do not say the same
+WITH grp AS (
+-- @ groups
+), told AS (
+  SELECT i.scope, b2_json(n.body) AS form, n.seq, EXISTS (SELECT 1 FROM node_end e WHERE e.node IN (n.id, i.setup)) AS closed
+    FROM landed i JOIN link f ON f.dst = i.setup AND f.kind = 5 JOIN node n ON n.id = f.src),
+reads AS (
+  SELECT DISTINCT ON (t.scope, t.form->>'name') t.scope, t.form->>'name' AS name, t.closed, t.form,
+         CASE WHEN t.form->>'shape' = 'Kind/2' THEN t.form - 'kind' - 'name' - 'shape' - 'mode' END AS spec,
+         CASE WHEN t.form->>'shape' = 'Kind/2' THEN coalesce(t.form->>'mode', 'warn') ELSE 'refuse' END AS mode,
+         CASE jsonb_typeof(t.form->'fields') WHEN 'object' THEN ARRAY(SELECT jsonb_object_keys(t.form->'fields')) WHEN 'array' THEN ARRAY(SELECT jsonb_array_elements_text(t.form->'fields'))
+              ELSE '{}'::text[] END AS fields
+    FROM told t WHERE t.form->>'kind' = 'Kind' AND t.form->>'name' IS NOT NULL ORDER BY t.scope, t.form->>'name', t.closed, t.seq DESC)
+SELECT coalesce(k.scope, r.scope) AS at_group, coalesce(k.kname, r.name) AS name, c.node, c.package, r.closed, r.form,
+       CASE WHEN k.frozen AND r.closed OR NOT k.frozen AND NOT r.closed AND k.spec IS NOT DISTINCT FROM r.spec AND k.mode = r.mode AND coalesce(k.fields, '{}') = r.fields THEN 'same'
+            WHEN k.frozen AND r.name IS NULL THEN CASE WHEN c.node IS NULL THEN 'forgotten' ELSE 'closed' END ELSE 'otherwise' END AS how
+  FROM landed_kind k FULL JOIN reads r ON r.scope = k.scope AND r.name = k.kname
+  LEFT JOIN LATERAL (SELECT x.node, x.package FROM (
+      SELECT n.id AS node, i.setup AS package, n.seq, 1 AS o      -- filed in a version before
+        FROM node s JOIN landed i ON i.scope = k.scope AND i.setup <> s.id AND i.name = b2_json(s.body)->>'name' JOIN link f ON f.dst = s.id AND f.kind = 5 JOIN node n ON n.id = f.src
+       WHERE s.id = k.setup AND b2_json(n.body)->>'kind' = 'Kind' AND b2_json(n.body)->>'name' = k.kname
+      UNION ALL
+      SELECT n.id, i.setup, n.seq, 2                              -- taken out of the one in force: the two Facts of that act say out of which
+        FROM grp g JOIN core_creator w ON w.holder = g.older_account JOIN node_end e ON e.node = w.node JOIN node n ON n.id = w.node
+        JOIN fact h ON h.node = n.id AND h.source = 'core' AND h.body->>'op' = 'link.remove' AND h.body->>'side' = 'src' AND h.body->>'kind' = '5'
+        JOIN fact o ON o.tx = h.tx AND o.source = 'core' AND o.body->>'lid' = h.body->>'lid' AND o.body->>'side' = 'dst' JOIN landed i ON i.setup = o.node AND i.scope = g.id
+       WHERE g.id = k.scope AND b2_json(n.body)->>'kind' = 'Kind' AND b2_json(n.body)->>'name' = k.kname) x
+     WHERE k.frozen ORDER BY x.o, x.seq DESC LIMIT 1) c ON true
+
+-- == declarations_said
+-- The declarations as the new Brain reads them (packages/declared.sql)
+SELECT x.b->>'key' AS key, i.setup AS package, x.b->'value' AS value
+  FROM landed i JOIN link f ON f.dst = i.setup AND f.kind = 5 JOIN node n ON n.id = f.src CROSS JOIN LATERAL (SELECT b2_json(n.body) AS b) x
+ WHERE i.scope = core_all() AND x.b->>'kind' = 'GlobalDeclaration' AND b2_decl_key(x.b->>'key') AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node IN (n.id, i.setup))
+
+-- == closed_kinds
+SELECT DISTINCT k.node, k.package FROM (
+-- @ kinds_said
+) k WHERE k.how = 'closed'
+
+-- == in_force
+-- What must be in force in the new Brain as soon as it is filled: the Kinds, the declarations and the Packages. A text goes as its sum
+SELECT 'kind' AS what, k.at_group, k.name, CASE WHEN k.how = 'closed' OR k.closed THEN 'closed' ELSE md5(@json(k.form)::text) END AS says FROM (
+-- @ kinds_said
+) k WHERE k.how = 'closed' OR k.closed IS NOT NULL
+UNION ALL SELECT 'declaration', d.package, d.key, md5(@json(d.value)::text) FROM (
+-- @ declarations_said
+) d WHERE d.key !~ @unread AND d.key !~ '^lease[.]guard:'      -- the second has its new name later: by-the-rules
+UNION ALL SELECT 'package', i.scope, i.name, i.setup::text FROM landed i
+
+-- == numbers
+SELECT (SELECT last_value FROM core_seq), (SELECT last_value FROM fact_id_seq), (SELECT last_value FROM link_rec_seq),
+       greatest((SELECT last_value FROM change_pos), (SELECT pos FROM change_top)), (SELECT last_value FROM run_seq_seq)
+
+-- == kinds_counted
+-- The three that are the same in every Brain are left out: their text is the new one's. A Person who signs in is counted as the User that by-the-rules makes of them
+SELECT CASE WHEN k.kind = 'Person' AND EXISTS (SELECT 1 FROM link l WHERE l.src = n.id AND l.dst = n.id AND l.kind = 3 AND l.until IS NULL) THEN 'User' ELSE k.kind END AS kind, count(*)
+  FROM node n CROSS JOIN LATERAL (SELECT coalesce(b2_json(n.body)->>'kind', '') AS kind) k WHERE n.id NOT IN (core_all(), @worker, @broker) GROUP BY 1

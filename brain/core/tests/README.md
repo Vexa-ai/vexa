@@ -1,60 +1,71 @@
 # tests
 
-What the core promises, one file for each promise. A test is named for what must hold.
+The whole **Brain** tried at once: the API as it starts at work, on a real database, asked over the network. Tests of one folder alone lie in that folder, in `tests/`.
+[`run`](run) starts them all.
 
-The folders are named as the folders they check, so the test of a thing is where you look for it. The page of a folder lists its promises.
+- **Concern:** to find what goes wrong only when all the parts are there.
+- **Without it:** each folder could be right by itself, and Boris would still be the first to read what is Anna's.
+- **With the others:** it starts [sql](../sql/README.md) and [api](../api/README.md) as they are, takes invented **Brains** from [`core/sql/access/tests`](../sql/access/tests). Whoever releases starts `run`, which
+  starts the tests of every other folder too.
+- **Tried alone:** it is the trial of the whole, so the core itself is never stood in for. Other services are: who proved to be whom is said by [`brain.py`](brain.py), and some tests put up a **Broker**, a model and an **Agent** of their own. What needs real **Packages** is
+  skipped when none are named.
+
+A test is written only where a fault would lose data or money, let somebody see what is not theirs, or stop people.
+
+| Folder | What it tries |
+|---|---|
+| [`whole`](whole) | From a request to the row and back, on an empty **Brain**: the cases of a real day. And: a **Brain** that took every step has the same database as a new one |
+| [`stranger`](stranger) | Somebody without any **Right** tries every address, **Tool** and function, and gets nothing, not even that the **Node** is there |
+| [`every-way`](every-way) | **Brains** invented by [`core/sql/access/tests`](../sql/access/tests): by every way in, everybody opens, finds and counts just what the database says when it is asked itself, and again after each change |
+| [`many-at-once`](many-at-once) | Many people and two copies of the API at one time: nothing answered is lost, nothing is done twice |
+
+[`brain.py`](brain.py) makes what they try: a **Brain** for one test, and people who signed in to it. It is not in the image that is released.
+
+How fast it is, and with how many people, [`shared/load`](../../shared/load/README.md) measures.
+
+## Starting them
+
+On a Linux machine with Docker: they need it, or a PostgreSQL that holds nothing of worth.
 
 ```
-tests/
-  README.md     this page
-  loading/      the files make a brain, move an older one, and say truly what the API may do
-  access/       who may see and change what
-  records/      what a record remembers
-  reading/      the answer is right and complete
-  packages/     a release becomes what is in force
-  work/         work is done once, within its bounds
-  speed/        it stays fast when it is large
-  api/          the API's own code, one folder for each folder of core/api
-  runner/       runs them on the stand and merges the results; `runner/tests` lists what needs a database
-  *.py          tests of the API's own code and the helpers the tests share, listed below
+core/tests/run                             all
+core/tests/run --without-database          those that need no database, and no Docker
+core/tests/run --only core/sql/access      what lies there
+core/tests/run --only core/tests/whole/a_day.py
+
+BRAIN_PACKAGES=<folder of now> BRAIN_PACKAGES_BEFORE=<folder of those that ran last> \
+  core/tests/run --only core/tests/whole/packages_over_older.py       before new Packages are joined: do they go in over the older ones
 ```
 
-Tests in this folder that run the API's own code against a database:
+`run` makes one PostgreSQL in memory, called `brain-trial-tests-<mark>` ([boxes](../../shared/deploy/proofs/boxes)), starts each file as a program of its own, many side by side, and takes the server away at the end. Each file makes the databases it needs, under names of
+its own. It says of each file `held`, `failed` or `skipped`. What is skipped proved nothing, so then `run` does not end with 0.
 
-- `17_account_link.py`: a signed-in person reaches the one account record about them; none or two reach nothing.
-- `18_whoami_space.py`: whoami's space and count's other ends answer as plain statements do, and stay fast for a holder of 10,000 grants.
-- `55_find.py`: find, walk and search: order, cursor, sight, sorting and ceilings, the search index under races and before it is filled.
-- `57_get_pieces.py`: get's pieces stay within the asked bytes, read on whole, and its key ids equal the core's.
-- `73_owned_by.py`: find and search say which Type owns each result's kind, and only a Type the caller may see.
-- `73_read_path.py`: a caller's erase receipt and end are read in one statement, and JIT is off for each API transaction.
-- `86_parallel_reads.py`: a read tool's steps run at once, each under the request's bound, and answer in order.
-- `90_find_body.py`: how find cuts a result's body and says what it left out; `fields` and `body_bytes`.
-- `90_tally.py`: tally counts only what find answers: time buckets, splits, sums, groups and their limits.
-- `91_tool_own.py`: a declared tool ends, unends and edits only the caller's own node that it keyed.
-- `92_tool_repress_link.py`: a tool pressed again after a revoke keeps its existing `in` link instead of failing.
-- `93_tool_door.py`: `POST /v1/tool` runs a declared tool as the signed-in person, with the same answer as MCP, and refuses the rest.
-- `94_shared_tools.py`: a tool that gives rights is shared by no write, and a filing does not read what lies beside it.
+It finds the tests by itself: every program in a folder `tests`, and in the four folders above. A file there that is no test and that no test takes is a failure: it would look like a test and never be
+run. The tests of [`core/move`](../move/README.md) make servers of their own and are started by hand; those of [`edge`](../../edge/README.md) need caddy.
 
-Tests of the API's own code alone, with no database:
+## Writing one
 
-- `unit_codegate_test.py`: the code gate allows its one use of `signal` and refuses every other.
-- the op and condition tests are in `api/language/`, the worker's in `api/runs/`.
+```python
+from core.tests import brain
 
-A static check, with no database:
+with brain.whole("a_day") as here:                       # a database, keys, and the API; copies=2 starts two
+    anna, eve = here.sign_in("Anna"), here.sign_in("Eve")
+    id = anna.makes(title="What we agreed")              # through edge's door, as a browser asks
+    assert eve.reads(id).status == 404
+    here.owner.execute("SELECT rev FROM node WHERE id = %s", (id,))      # past every wall: the row itself
+```
 
-- `done_static.py`: the core names no package, and no core module grows past its line limit; `done_static.json` holds its lists.
+- Nobody signs in at a real service: `brain.py` says who was proved, and from there on it is the code of `core/api/signin`. It has only the keys of the **Brain** it just made, so it opens no other. The
+  API itself has no address that makes an **Account** for a test.
+- A test that is refused says by which status and which word. Any other refusal is a failure: else a function that is gone would look like a closed door.
+- `stranger` asks everything twice, with a **Node** that is there and with one that never was, and compares. An address or a function that is added is tried from then on without a line here; an
+  address that takes a **Node** in its body or behind the question mark needs a line in `BODIES` or `QUESTIONS`.
+- A fault that happened in work gets a test named for what went wrong. Its first lines say when it was and what people saw of it, and it must have failed before the change that mended it.
+- Names are made up, and no text is copied from work.
 
-Helpers:
+## Not tried here
 
-- `lib.py`: what the tests share: a fresh database, people, and acting as one of them.
-- `lc.py`: the same for a record's and a person's life in a brain, up to the erase.
-- `kind_node.py`: one node with 40,000 facts, a few of a rare kind.
-- `land_reads.py`: a setup of kinds, and how often landing them reads the node table whole.
-- `api_text.py`: the API's source by folder, for a test that runs the very statement the API runs.
-- `client.py`: a small HTTP client for the API, shared by its tests and by the script that fills a stand.
-- `shapes.py`: the statements of a gated read and a gated list.
-
-Every test acts the way the product does: as the application's login, with a person as the caller. The owner is used only to prepare a case and
-to compare. Each test makes a database of its own.
-
-A mistake that was found once becomes one more case in the test of the promise it broke.
+- By every way in: a **Package** and the **Brain**'s own keys, for they come from inside; and who sees what by the key of a job at `/mcp`, which needs a **Package** that says what the job is. `every-way` asks such a
+  key only what it opens. [`core/sql/access/tests`](../sql/access/tests) asks the database about both.
+- Going on after a restore: [`shared/deploy/run`](../../shared/deploy/README.md) restores and looks at the result.
+- A payment, and a model that answers: they are outside services.

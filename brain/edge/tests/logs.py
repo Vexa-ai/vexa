@@ -1,6 +1,6 @@
 """Send invented keys in every place one may stand, and read what Edge wrote: no header, no query, no key, in the access log, the error log or the proxy's own lines.
 
-    logs.py <https port> <http port> <Edge's log file> <the status the requests must get: 200, or 502 with the Core gone>
+    logs.py <https port> <http port> <Edge's log file> <the status the requests must get: 200, or 503 with the API gone>
 """
 import json
 import pathlib
@@ -17,14 +17,16 @@ REQUESTS = [
     {"method": "GET", "target": "https://ann:invented-key-in-name@brain.example.test/v1/nodes#invented-key-in-fragment", "headers": HEADERS},
     {"method": "GET", "target": "a+b.1://ann:invented-key-in-name@brain.example.test/v1/nodes", "headers": HEADERS},
 ]
-OVER_HTTP = {"method": "GET", "target": "/panel?api_key=invented-key-in-query", "headers": HEADERS, "way": "http"}
+OVER_HTTP = {"method": "GET", "target": "/any-page?api_key=invented-key-in-query", "headers": HEADERS, "way": "http"}
 
 
 def main():
     https_port, http_port, log, status = int(sys.argv[1]), int(sys.argv[2]), pathlib.Path(sys.argv[3]), int(sys.argv[4])
     wrong = []
     for request, expected in [*((r, status) for r in REQUESTS), (OVER_HTTP, 308)]:
-        got = send(request, https_port, http_port)[0]
+        got, headers, body = send(request, https_port, http_port)
+        if got == 503 and (headers.get("retry-after"), json.loads(body)["reason"]) != ("5", "away"):
+            wrong.append(f"{request['method']} {request['target']}: not the words of the API for a Brain that is away")
         if got != expected:
             wrong.append(f"{request['method']} {request['target']}: status {got}, not {expected}")
     time.sleep(1)   # the last lines of the log
@@ -40,13 +42,13 @@ def main():
             wrong.append(f"a query is in a line of {logger}")
         if "headers" in request or "resp_headers" in read or "headers" in read:
             wrong.append(f"headers are in a line of {logger}")
-    if lines["http.log.access"] != 5 or lines["http.log.error"] != (4 if status == 502 else 0) or not lines["http.handlers.reverse_proxy"]:
+    if lines["http.log.access"] != 5 or lines["http.log.error"] != (4 if status == 503 else 0) or not lines["http.handlers.reverse_proxy"]:
         wrong.append(f"not the lines expected, so nothing was proved: {lines}")
-    core = "gone" if status == 502 else "there"
+    api = "gone" if status == 503 else "there"
     for problem in sorted(set(wrong)):
-        print(f"FAIL  the logs, with the Core {core}: {problem}")
+        print(f"FAIL  the logs, with the API {api}: {problem}")
     if not wrong:
-        print(f"the logs hold no header, no query and no key  (the Core {core})")
+        print(f"the logs hold no header, no query and no key  (the API {api})")
     return 1 if wrong else 0
 
 

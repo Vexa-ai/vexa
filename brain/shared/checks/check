@@ -1,96 +1,99 @@
 #!/usr/bin/env bash
-# shared/checks/check · the one command that says whether a change is sound. It runs what `parts` lists and prints a line for each.
+# The one command that says whether a change is sound. Run it from anywhere; it prints a line for each check.
 #
-#   shared/checks/check               fast: no database, no Docker
-#   shared/checks/check full          and the core's tests on a throwaway database
-#   shared/checks/check release       and the image starts: this is the pass a change needs before it lands
-#   shared/checks/check fast coremin  only the parts whose name begins with "coremin"; never a pass
+#   shared/checks/check read          only what is read from the files: no test, no server. Everybody's change waits for it (shared/checks/parts of the repository)
+#   shared/checks/check               fast: only Python and what core/api/requirements.txt names. No database, no Docker
+#   shared/checks/check full          and every test of the core on a PostgreSQL that is made and taken away
+#   shared/checks/check release       and the image is built and starts: what a change needs before it goes to anybody
+#   shared/checks/check fast sealed   only what is named so: never a pass
 #
-# A line is `ok`, `FAIL`, or `-` when it was not run or only partly: a tool is missing here, or CHECK_ONLY names some tests of the core
-# suite (core_suite.sh). Exit: 0 all ok; 1 something failed; 3 nothing failed and not everything ran, which is no pass; 2 it could not
-# start, or `parts` is not a list it can read whole.
+# A line is `ok`, `FAIL`, or `-` when a tool is missing here. Exit: 0 all holds; 1 something does not; 3 nothing is wrong, but not everything
+# could be tried here, which is no pass; 2 it could not start.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 
+# name | when | what it needs | the longest it may take, in seconds | the command | what it means when it is red
+LIST='
+examples        | read    | core   |  60 | shared/checks/examples                         | an example of a contract comes out otherwise than it says, or a side does not run them
+sealed          | read    | -      |  60 | shared/checks/sealed                           | a contract changed: look at the change, then `shared/checks/sealed write`
+made            | read    | core   |  60 | shared/checks/made                             | something made is not as what it is made from: make it anew
+places          | read    | -      |  60 | shared/checks/places                           | a folder leans on what is above it, or takes what is no door, or a folder does not say why it is there
+core-names-none | read    | -      |  60 | shared/checks/core-names-none                  | the core names a Package or a Kind of one
+names           | read    | -      |  60 | shared/checks/names                            | the code calls a function of the database that is nowhere made, or nobody uses something: take it out
+own-code-only   | read    | -      |  60 | shared/checks/own-code-only                    | the core could run code that is not its own, or a power stands in a second place
+one-concern     | read    | -      |  60 | shared/checks/one-concern                      | a file does not say what it is for, what belongs to one stands in another, or a table has no rule by which its rows end
+one-place-for-rights | read | -      |  60 | shared/checks/one-place-for-rights             | a second place decides who may do what, and a rule that is changed would not hold there
+twice           | read    | -      |  60 | shared/checks/twice                            | the same list or number is said by hand in two files: say it once
+worked-out-once | read    | -      |  60 | shared/checks/worked-out-once                  | two functions of the database work out the same thing: let one ask the other
+mistakes        | read    | tools  | 300 | shared/checks/mistakes                         | more mistakes, or more dangerous code, than before
+tests           | fast    | core   | 300 | core/tests/run --without-database              | a test of a part failed
+edge            | fast    | caddy  | 120 | edge/tests/run.sh                              | edge lets through what is for the inside only, or closes what is open
+chart           | fast    | helm   | 120 | python3 shared/deploy/proofs/rendered_chart.py | the chart renders something it should not
+with a database | full    | docker | 600 | core/tests/run --with-database                 | a test on a real database failed
+image           | release | docker | 1800 | shared/deploy/proofs/imagecheck.sh            | the image does not start on an empty database, or a copy does not come back
+'
+
 depth=${1:-fast} only=${2:-}
 case "$depth" in
-  fast)    runs="fast" ;;
-  full)    runs="fast full" ;;
-  release) runs="fast full release" ;;
-  *)       echo "check [fast|full|release] [<name>]" >&2; exit 2 ;;
+  read)    runs=" read " ;;
+  fast)    runs=" read fast " ;;
+  full)    runs=" read fast full " ;;
+  release) runs=" read fast full release " ;;
+  *)       echo "check [read|fast|full|release] [<name>]" >&2; exit 2 ;;
 esac
 
-# the whole list is read before anything runs: a part written wrongly would otherwise not run, and nobody would see it
-parts=$(grep -vE '^(#|$)' shared/checks/parts)
-wrong=$(awk '
-  NR % 2 { n = split($0, f, "|"); name = f[1]; when = f[2]; gsub(/^ +| +$/, "", name); gsub(/^ +| +$/, "", when)
-           if (/^ / || n < 4 || name == "" || f[3] !~ /[^ ]/ || f[4] !~ /[^ ]/) { print "no part (name | when | needs | command): " $0; bad = 1; exit }
-           if (when !~ /^(fast|full|release)$/) { print name ": " when " is no depth"; bad = 1; exit }
-           if (seen[name]++) { print name " is listed twice"; bad = 1; exit } next }
-  !/^ +[^ ]/ { print name ": the line below it does not say what red means"; bad = 1; exit }
-  END { if (bad) exit
-        if (NR % 2) print name ": the line below it does not say what red means"; else
-        for (k = split("seal|core suite|image starts", must, "|"); k; k--) if (!seen[must[k]]) print must[k] " is not in the list" }
-' <<<"$parts") || wrong="awk could not read the list"
-[ -z "$wrong" ] || { echo "shared/checks/parts: $wrong"; exit 2; }
-
-# the runs of one checkout share results/, so one at a time; core_suite.sh takes the same lock when it is run by itself
-mkdir -p results
-if command -v flock >/dev/null; then
-  exec 9>results/.check.lock
-  flock -n 9 || { echo "another shared/checks/check is running here; one at a time (they share results/)"; exit 2; }
-fi
-export CHECK_HOLDS_LOCK=1
-
-has() { python3 -c "import importlib.util, sys; sys.exit(not all(map(importlib.util.find_spec, sys.argv[1:])))" "$@"; }
-
-# the first of these tools that is not here, and how to get it
+# the first thing of this need that is not here, and how to get it
 lacks() {
-  local tool
-  for tool in $1; do
-    case "$tool" in
-      -)        ;;
-      core)     has psycopg psycopg_pool cryptography jsonschema || { echo "python3 -m pip install -r core/api/requirements.txt"; return; } ;;
-      python:*) python3 -m "${tool#python:}" --version >/dev/null 2>&1 || { echo "${tool#python:}: python3 -m pip install -r shared/checks/settings/quality.txt"; return; } ;;
-      *)        command -v "$tool" >/dev/null || { echo "$tool"; return; } ;;
-    esac
-  done
-}
-
-rm -f results/CHECK.json results/check.json   # an older answer of the core suite is not this run's
-log=$(mktemp); trap 'rm -f "$log"' EXIT
-ok=0 failed=() not_run=()
-
-run() {   # run <name> <needs> <command> <what red means>
-  local began=$SECONDS tool rc
-  tool=$(lacks "$2")
-  if [ -n "$tool" ]; then
-    printf -- '-     %-24s       not run, needs %s\n' "$1" "$tool"; not_run+=("$1"); return
-  fi
-  (eval "$3") >"$log" 2>&1 </dev/null 9>&-; rc=$?
-  case $rc in
-    0) printf 'ok    %-24s %4ds  %s\n' "$1" $((SECONDS - began)) "$(tail -1 "$log" | cut -c1-160)"; ok=$((ok + 1)) ;;
-    3) printf -- '-     %-24s %4ds  %s\n' "$1" $((SECONDS - began)) "$(tail -1 "$log")"; not_run+=("$1") ;;
-    *) printf 'FAIL  %-24s %4ds  %s\n      %s\n' "$1" $((SECONDS - began)) "$3" "$4"
-       tail -60 "$log" | sed 's/^/      | /'; failed+=("$1")
-       [ "$1" != "core suite" ] || echo "      | every test's own line is in results/CHECK.log" ;;
+  case "$1" in
+    -)     ;;
+    core)  python3 -c 'import cryptography, jsonschema, referencing' 2>/dev/null || echo "python3 -m pip install -r core/api/requirements.txt" ;;
+    tools) for tool in ruff mypy bandit; do python3 -m "$tool" --version >/dev/null 2>&1 || { echo "$tool, a tool of shared/checks/mistakes"; return; }; done ;;
+    *)     command -v "$1" >/dev/null || echo "$1" ;;
   esac
 }
 
-while IFS='|' read -r name when needs command && IFS= read -r red; do
-  name=$(echo $name) when=$(echo $when) needs=$(echo $needs)
-  [[ "$name" == "$only"* && " $runs " == *" $when "* ]] || continue
-  run "$name" "$needs" "${command# }" "$(echo "$red" | sed 's/^ *//')"
-  if [ "$name" = seal ] && [ ${#failed[@]} -gt 0 ]; then echo "a sealed byte moved, so it is not known what the rest would check"; break; fi
-done <<<"$parts"
+trim() { local word=$1; word=${word#"${word%%[![:space:]]*}"}; printf '%s' "${word%"${word##*[![:space:]]}"}"; }
 
-echo "$ok ok, ${#failed[@]} failed, ${#not_run[@]} not run"
-if [ ${#failed[@]} -gt 0 ]; then echo "FAIL: ${failed[*]}"; exit 1; fi
-if [ $((ok + ${#not_run[@]})) = 0 ]; then echo "FAIL: nothing ran"; exit 1; fi
-if [ ${#not_run[@]} -gt 0 ]; then echo "NO PASS: nothing failed, and not everything ran"; exit 3; fi
-if [ -n "$only" ]; then echo "these hold; the rest did not run, so this is no pass"; exit 3; fi
-case "$depth" in
-  fast) echo "PASS (fast): the core suite and the image did not run; a change lands on check release" ;;
-  full) echo "PASS (full): the image did not run; a change lands on check release" ;;
-  *)    echo "PASS (release)" ;;
-esac
+# a command, and no longer than so many seconds. Then it is told to end, and what it started with it; what is still there after ten more is ended
+within() {
+  python3 - "$@" <<'PY'
+import os, signal, subprocess, sys
+most, command = int(sys.argv[1]), sys.argv[2]
+work = subprocess.Popen(["bash", "-c", command], stdin=subprocess.DEVNULL, start_new_session=True)
+try: sys.exit(work.wait(most) & 255)
+except (subprocess.TimeoutExpired, KeyboardInterrupt):
+    os.killpg(work.pid, signal.SIGTERM)
+    try: work.wait(10)
+    except subprocess.TimeoutExpired: os.killpg(work.pid, signal.SIGKILL)
+    print("it did not end in %d seconds and was stopped" % most)
+    sys.exit(124)
+PY
+}
+
+said=$(mktemp) || exit 2
+trap 'rm -f "$said"' EXIT
+ok=0 failed=0 missing=0
+
+while IFS='|' read -r name when needs most command red; do
+  name=$(trim "$name") when=$(trim "$when") needs=$(trim "$needs") most=$(trim "$most") command=$(trim "$command") red=$(trim "$red")
+  [ -n "$name" ] || continue
+  [[ "$runs" == *" $when "* ]] || continue
+  [ -z "$only" ] || [ "$name" = "$only" ] || continue
+  tool=$(lacks "$needs")
+  if [ -n "$tool" ]; then printf -- '-     %-16s       needs %s\n' "$name" "$tool"; missing=$((missing + 1)); continue; fi
+  began=$SECONDS
+  within "$most" "$command" >"$said" 2>&1; code=$?
+  case $code in
+    0) printf 'ok    %-16s %4ds  %s\n' "$name" $((SECONDS - began)) "$(tail -1 "$said" | cut -c1-160)"; ok=$((ok + 1)) ;;
+    3) printf -- '-     %-16s %4ds  %s\n' "$name" $((SECONDS - began)) "$(tail -1 "$said" | cut -c1-160)"; missing=$((missing + 1)) ;;
+    *) printf 'FAIL  %-16s %4ds  %s\n      %s\n' "$name" $((SECONDS - began)) "$command" "$red"
+       tail -60 "$said" | sed 's/^/      | /'; failed=$((failed + 1)) ;;
+  esac
+done <<<"$LIST"
+
+echo
+if [ $((ok + failed + missing)) = 0 ]; then echo "there is no check named $only in $depth" >&2; exit 2; fi
+if [ $failed -gt 0 ]; then echo "NO PASS: $failed failed, $ok ok, $missing not tried"; exit 1; fi
+if [ $missing -gt 0 ]; then echo "NO PASS: nothing failed, and $missing could not be tried here"; [ "$depth" = release ] && exit 1; exit 3; fi
+if [ -n "$only" ]; then echo "ok, and no pass: only $only was tried"; exit 3; fi
+echo "PASS ($depth): $ok checks"

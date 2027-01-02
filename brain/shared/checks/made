@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""What is made from something else says the same as what it is made from.
+
+  shared/checks/made [<part>]...
+
+  addresses   the list of core/api/server/addresses.py and that of shared/contracts/api: who may come, how large,
+              for the inside only. Who signs in again first, the database says
+  asked       each address that installer/ asks for stands in shared/contracts/api, with that way of asking; and one that core/api/connections asks the Broker for, in its list of routes
+  tools       the Tools that are always there: core/api/tools/always_there.py and shared/contracts/api, each with the same inputs
+  edge        for each host: what edge closes to the outside, what it lets through and how much, and the same in shared/contracts/api
+  database    what create/api-may-call.sql lets the API call and do with a table, the list of shared/contracts/database, and an example of each. What each function takes and gives,
+              by name and in order: its line in core/sql and in that list; and each question core/api writes asks only for what there is
+  copies      a number, a word or a list with «as in <file>#<name>» beside it, in the Broker too: it is what stands there. Who may not read the other says it so
+  refusals    the words of core/api/request/refusal.py and those of the form of a no, and the status of each in the contract of Packages; the codes of the database on the page of core/sql and in the contract
+  settings    what the compose file and the chart give the API, what the page of shared/deploy tells of it, and SETTINGS of core/api/server/start.py
+  upkeep      the parts that core/sql/health/upkeep.sql names, and those that it does
+  rights      core/sql/access/rules.sql, where every rule, act and key stands: each place of an act is known to core_has, each key is a way of core/sql/nodes/caller.sql, and core/api asks
+              for no other; the links that say who may do what, in core/api/language/links.py; and what the page of core/sql/access quotes of it, word for word
+
+  shared/checks/made rights write     writes the list of the links anew from rules.sql
+
+One file, longer than most: each part is a short comparison, and they read the same few lists, which are named once below."""
+import ast
+import fnmatch
+import importlib
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+sys.path.insert(0, tree.BRAIN)
+SAID, MAY, PACKAGE = "shared/contracts/api/addresses.json", "shared/contracts/database/api_may.json", "shared/contracts/package/package.schema.json"
+NOT_BY_AN_EXAMPLE = {"40001", "40P01", "55P03", "54000"}          # only two writes at once bring these out, or thousands of Nodes, and no example can say that
+A_DAY_LATER = {"core_erase_begin", "core_erase_words", "core_erase_piece", "core_erase_self"}      # answered only a day after somebody asked
+RULES, IN_PROSE, IN_WAYS, IN_PYTHON = "core/sql/access/rules.sql", "core/sql/access/README.md", "core/sql/nodes/caller.sql", "core/api/language/links.py"
+BROKER, SETTINGS = "../broker/vexa_broker", "core/sql/nodes/settings.sql"     # the Broker is not there where the Brain alone was taken
+AS_IN = re.compile(r"[Aa]s in ([\w./-]+\.(?:json|sql|py))#([\w$/*-]+(?:\.(?:most|least))?)")
+IN_BRACKETS = r"\s*\(((?:[^()]|\([^()]*\))*)\)"
+NUMBER = re.compile(r"\d[\d_]*(?:\s*(?:\*|<<)\s*\d[\d_]*)*")
+SIZE = {"KB": 1000, "MB": 1000 ** 2, "KiB": 1024, "MiB": 1024 ** 2}       # as Caddy reads them
+
+
+def addresses():
+    """the server's list and the contract's, a line for each address and way of asking"""
+    from core.api.server.addresses import ADDRESSES
+    served = {(a.site, method, a.path): (sorted(a.who), a.inside, a.most_bytes) for a in ADDRESSES for method in a.methods}
+    said = {(a["site"], method, a["path"]): (sorted(a["who"]), a.get("inside", False), a["largest"]) for a in json.loads(tree.read(SAID))["addresses"] for method in a["methods"]}
+    for key in sorted(set(served) | set(said)):
+        name = "%s %s %s" % key
+        if key not in said: yield "core/api/server/addresses.py:1 %s is served and is not in %s" % (name, SAID)
+        elif key not in served: yield "%s:1 %s is promised and nobody serves it" % (SAID, name)
+        elif served[key] != said[key]: yield "%s:1 %s: the contract says %s, the server %s (who, inside, largest)" % (SAID, name, said[key], served[key])
+
+
+def asked():
+    """What is put together while running is not seen: an address that came in an answer, or one that begins with a name"""
+    rows = [(a["methods"], re.sub(r"\\{\w+\\}", "[^/]+", re.escape(a["path"]))) for a in json.loads(tree.read(SAID))["addresses"]]
+    for path in tree.files("installer", ends=(".py",)):
+        text = tree.read(path)
+        for m in re.finditer(r'(?:"(GET|POST|PUT|PATCH|DELETE)",\s*)?"(/(?:v1/|api/|mcp\b|\.well-known/)[^"?]*)', text):
+            if not any(m[1] in (None, *methods) and re.fullmatch(form, re.sub(r"%\w", "x", m[2])) for methods, form in rows):
+                yield "%s:%d asks for %s, and %s has no such address" % (path, tree.line_of(text, m.start()), " ".join(filter(None, m.groups())), SAID)
+    if not tree.is_there(BROKER): return
+    served = [re.sub(r"{\w+}", "x", a["path"]) for a in json.loads(tree.read(BROKER + "/broker-routes.v1.json"))["routes"] + json.loads(tree.read(SAID))["addresses"]]
+    for path in tree.files("core/api/connections", ends=(".py",)):
+        text = tree.read(path)
+        for m in re.finditer(r'"(/api/[^"?]*)"', text):
+            if not any((path_of + "/").startswith(re.sub(r"%\w", "x", m[1]) + "/") for path_of in served): yield "%s:%d asks for %s, and the Broker has no such route" % (path, tree.line_of(text, m.start()), m[1])
+
+
+def copies():
+    tops = [*tree.OURS, *([BROKER] if tree.is_there(BROKER) else [])]
+    for path in tree.files(*tops, ends=(".py", ".sql", ".json", ".yaml", ".yml", ".tpl", ".md", "")):
+        lines = tree.read(path).split("\n")
+        for nth, line in enumerate(lines):
+            for source, name in AS_IN.findall(line) if path != "shared/checks/made" else ():
+                here = AS_IN.sub("", line + ("\n" + lines[nth + 1] if line.lstrip().startswith(("#", "--", "<!--")) else ""))       # a line that only tells is of the next one
+                if name == "*": good = all(str(_stands(source, key)) == {"None": "null"}.get(value, value) for key, value in re.findall(r'"(\w+)": (\w+)', here))
+                else: good = _has(here, "\n".join(lines[max(0, nth - 8):nth]) + "\n" + here, _stands(source, name))
+                if not good: yield "%s:%d is not as %s has %s" % (path, nth + 1, source, name)
+
+
+def _has(line, above, what):
+    """A list may have begun some lines above"""
+    if isinstance(what, (list, tuple, dict, set, frozenset)):
+        words = [of for m in re.findall(r"[\[({]([^\[\](){}]*)[\])}]", above) + [line] for of in (re.findall(r"[\w.:-]+", m), re.findall(r"[\"']([\w.:-]+)[\"']", m))]
+        return set(map(str, what)) in map(set, words)
+    return what in [eval(re.sub(r"\b0+(?=\d)", "", n)) for n in NUMBER.findall(line) + re.findall(r"\d[\d_]*", line)] if isinstance(what, int) else str(what) in line
+
+
+def _stands(path, name):
+    """What stands there. In a contract: the one value whose place ends so. In SQL: what a function of one text gives, and of a Setting its usual, its .least or its .most"""
+    if path.endswith(".py"):
+        name, *part = name.split("/")
+        said = getattr(importlib.import_module(path[:-3].replace("/", ".")), name)
+        return said[part[0]] if part else said
+    text = tree.read(path)
+    if path == SETTINGS:
+        name, _, which = name.partition(".")
+        row = re.search(r"^ *\('%s', +'[\w-]+', +'(.*?)', +(\w+), +(\w+)," % name, text, flags=re.M)
+        said = row and row[{"": 1, "least": 2, "most": 3}[which]]
+        return int(said) if said and said.isdigit() else said
+    if path.endswith(".sql"): return (re.search(r"FUNCTION %s\(.*?'([^']+)'" % name, text) or [None] * 2)[1]
+    found = [value for place, value in _places(json.loads(text)) if place.endswith("/" + name)]
+    return found[0] if found and all(one == found[0] for one in found) else None
+
+
+def _places(said, at=""):
+    yield at, said
+    for key, value in said.items() if isinstance(said, dict) else enumerate(said) if isinstance(said, list) else (): yield from _places(value, "%s/%s" % (at, key))
+
+
+def tools():
+    from core.api.tools.always_there import TOOLS
+    path = "shared/contracts/api/mcp.schema.json"
+    said = {name: inputs_of(form) for name, form in json.loads(tree.read(path))["$defs"].items()}
+    has = {name: inputs_of(form) for name, (_, form) in TOOLS.items()}
+    for name in sorted(set(said) | set(has)):
+        if said.get(name) != has.get(name): yield "%s:1 %s takes %s, and in core/api/tools/always_there.py %s" % (path, name, said.get(name), has.get(name))
+
+
+def inputs_of(form):
+    """{input: (it must be there, the least and the most of it)}"""
+    return {name: (name in form["required"], one.get("minimum"), one.get("maximum")) for name, one in form["properties"].items()}
+
+
+def edge():
+    from core.api.server.addresses import FOR_BROKER
+    rows = json.loads(tree.read(SAID))["addresses"] + [{"site": a.site, "path": a.path, "inside": a.inside, "largest": a.most_bytes} for a in FOR_BROKER]
+    closed = re.search(r"@inside path ([^\n]+)", tree.read("edge/every-host"))[1].split()
+    text = tree.read("edge/hosts/brain")
+    main = [a for a in rows if a["site"] == "main"]
+    for path in sorted({a["path"] for a in main}):
+        inside = all(a.get("inside", False) for a in main if a["path"] == path)       # the Broker asks an address that is open to others too
+        if inside != fits(path, closed): yield "edge/every-host:1 %s is for the inside only by %s: edge says %s" % (path, inside, not inside)
+    through, largest = size(text, "@to_api"), max(a["largest"] for a in main)
+    if through != largest: yield "edge/hosts/brain:1 lets %d bytes through, and the largest that any address takes is %d" % (through, largest)
+    for pattern in closed:
+        if not any(fits(a["path"], [pattern]) for a in rows): yield "edge/every-host:1 closes %s, which is no address" % pattern
+
+    for site, file in (("confirm", "confirm"), ("page", "pages"), ("published", "published")):
+        through = size(tree.read("edge/hosts/" + file), "")
+        for a in rows:
+            if a["site"] == site and a["largest"] != through: yield "edge/hosts/%s:1 lets %d bytes through to %s, which takes %d" % (file, through, a["path"], a["largest"])
+    allowed = re.search(r"@allowed path ([^\n]+)", tree.read("edge/hosts/confirm"))[1].split()
+    confirm = {a["path"] for a in rows if a["site"] == "confirm"}
+    for path in sorted(confirm):
+        if not fits(path, allowed): yield "edge/hosts/confirm:1 does not let %s through" % path
+    for pattern in allowed:
+        if not any(fits(path, [pattern]) for path in confirm): yield "edge/hosts/confirm:1 lets %s through, which is no address" % pattern
+    from core.api.server.connection import BODY_A_SECOND, BODY_SECONDS
+    waits, needs = int(re.search(r"read_body (\d+)s", tree.read("edge/every-host"))[1]), BODY_SECONDS + largest / BODY_A_SECOND
+    if waits < needs: yield "edge/every-host:1 waits %d seconds for a body, and the API %d for the largest" % (waits, needs)
+
+
+def fits(path, patterns): return any(fnmatch.fnmatchcase(path, p) for p in patterns)
+
+
+def size(text, of):
+    """how many bytes this request_body lets through"""
+    said = re.search(r"request_body\s*%s\s*\{\s*max_size (\d+)([KM]i?B)" % of, text)
+    return int(said[1]) * SIZE[said[2]]
+
+
+def database():
+    leave, contract = tree.without_comments(tree.read("core/sql/create/api-may-call.sql")), json.loads(tree.read(MAY))
+    given = {name for names in re.findall(r"GRANT EXECUTE ON FUNCTION(.*?)TO core_app", leave, re.S) for name in re.findall(r"\w+", names)}
+    of_tables, said = tables(leave), contract["functions"]
+    for name in sorted(set(of_tables) | set(contract["tables"])):
+        if of_tables.get(name) != contract["tables"].get(name):
+            yield "%s:1 says of the table %s: %s, and create/api-may-call.sql: %s" % (MAY, name, contract["tables"].get(name), of_tables.get(name))
+    for name in sorted(given - set(said)): yield "core/sql/create/api-may-call.sql:1 lets the API call %s, which the contract does not have" % name
+    for name in sorted(set(said) - given): yield "%s:1 has %s, which the API may not call" % (MAY, name)
+    from shared.contracts import examples
+    tried = {(e.value["asks"]["calls"], "refuses" in e.value["answers"]) for e in examples.of("database", "call") if e.taken}
+    for name, of in said.items():
+        file = "%s/golden/%s.json:1" % (os.path.dirname(MAY), of["folder"].replace("/", "-"))
+        if (name, False) not in tried and name not in A_DAY_LATER: yield "%s has no answer of %s" % (file, name)
+        if set(of["refuses"]) - NOT_BY_AN_EXAMPLE and (name, True) not in tried: yield "%s has no refusal of %s" % (file, name)
+    yield from forms(said)
+    yield from questions(said, contract["tables"])
+
+
+def forms(said):
+    """what a function takes and gives, as core/sql makes it and as the contract says it"""
+    makes = {}
+    for path in ["create/upgrades/form.sql", *tree.read("core/sql/create/order").split()]:
+        if not path.endswith(".sql") or not tree.is_there("core/sql/" + path): continue
+        code = tree.without_comments(tree.read("core/sql/" + path))
+        for m in re.finditer(r"CREATE (?:OR REPLACE )?FUNCTION (?:public\.)?(core_\w+)%s\s+RETURNS (TABLE ?%s|(?:SETOF )?[\w.]+(?:\[\])?)" % (IN_BRACKETS, IN_BRACKETS), code):
+            makes[m[1]] = ("core/sql/%s:%d" % (path, tree.line_of(code, m.start())), _in_one_form(m[2]), _in_one_form(m[3].removeprefix("TABLE").strip().strip("()") if m[3].startswith("TABLE") else m[3]))
+    for name, of in said.items():
+        where, *made = makes.get(name, ("core/sql/create/order:1", "nothing", "nothing"))
+        for word, one, other in zip(("takes", "gives"), made, (of.get("takes", ""), of.get("gives", "").removeprefix("TABLE").strip().strip("()"))):
+            if one != _in_one_form(other): yield "%s %s %s (%s), and %s says (%s)" % (where, name, word, one, MAY, _in_one_form(other))
+
+
+def _in_one_form(said): return re.sub(r"\binteger\b", "int", " ".join(said.replace('"', "").replace("public.", "").split())).replace(" ,", ",")
+
+
+def questions(said, leave):
+    """a name that a question of core/api gives a value to, or asks for, is one of those the function takes, or gives"""
+    for path in tree.files("core/api", ends=(".py",)):
+        for node in ast.walk(ast.parse(tree.read(path), path)):
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)): continue
+            called = [(m[1], m[2]) for m in re.finditer(r"\b(core_\w+)%s" % IN_BRACKETS, node.value) if m[1] in said]
+            for name, inside in called:
+                takes = [one.split()[0] for one in re.split(r",\s*", said[name].get("takes", "")) if one]
+                unknown = set(re.findall(r"(\w+) =>", inside)) - set(takes)
+                if unknown or "=>" not in inside and inside.strip() and len(re.split(r",(?![^\[(]*[\])])", inside)) > len(takes): yield "%s:%d %s takes %s, and is given (%s)" % (path, node.lineno, name, takes, inside)
+            asks = called and re.match(r"\s*SELECT (.*?)\s+FROM core_\w+\(", node.value, re.S)
+            if not asks: continue
+            gives = {one.split()[0] for name, _ in called for one in re.split(r",\s*", re.sub(r'TABLE|"', "", said[name].get("gives", "")).strip(" ()"))} | {word for table in leave if re.search(r"\bJOIN %s\b" % table, node.value) for word in leave[table].get("select", "").split()}
+            for one in re.split(r",\s*", asks[1]):
+                plain = re.fullmatch(r'(?:\w+\.)?"?(\w+)"?(?:::[\w\[\]]+)?(?: AS \w+)?', one.strip())
+                if plain and plain[1] not in gives and not plain[1].isdigit(): yield "%s:%d asks for %s, and none of %s gives it" % (path, node.lineno, plain[1], ", ".join(sorted({name for name, _ in called})))
+
+
+def tables(leave):
+    """{table: {what the API may do: the columns}}, as the contract writes it. The numbers of new rows, `fact_id_seq` and `core_seq`, are no tables"""
+    out = {}
+    for rights, table in re.findall(r"GRANT ((?:SELECT|INSERT|UPDATE|DELETE)\b[^;]*?)\s+ON\s+(\w+)\s+TO core_app", leave):
+        out[table] = {what.lower(): True if what == "DELETE" else " ".join(columns.replace(",", " ").split()) or "*"
+                      for what, columns in re.findall(r"(SELECT|INSERT|UPDATE|DELETE)\s*(?:\(([^)]*)\))?", rights)}
+    return out
+
+
+def refusals():
+    from core.api.request.refusal import STATUS, WORDS
+    form = json.loads(tree.read("shared/contracts/api/api.schema.json"))["$defs"]["why"]
+    yield from both("core/api/request/refusal.py", {w for words in WORDS.values() for w in words.split()}, "shared/contracts/api/api.schema.json", set(form["enum"]))
+    for place, said in _places(json.loads(tree.read(PACKAGE))):
+        if isinstance(said, dict) and "const" in said.get("status", ()) and "reason" in said.get("body", {}).get("properties", ()):
+            for word in said["body"]["properties"]["reason"]["enum"]:
+                if STATUS.get(word) != said["status"]["const"]: yield "%s:1 says %s with %d, and core/api/request/refusal.py with %s" % (PACKAGE, word, said["status"]["const"], STATUS.get(word))
+    codes = set(json.loads(tree.read(MAY))["codes"])
+    page = {code for line in tree.read("core/sql/README.md").split("\n") if line.startswith("|") for code in re.findall(r"`(VX\d{3}|\d[0-9A-Z]{4})`", line.split("|")[1])}
+    yield from both("core/sql/README.md", page, MAY, codes)
+    yield from both(MAY, codes, "shared/contracts/database/database.schema.json", set(json.loads(tree.read("shared/contracts/database/database.schema.json"))["$defs"]["code"]["enum"]))
+
+
+def both(one, its, other, theirs):
+    for word in sorted(its - theirs): yield "%s:1 has %s, and %s does not" % (one, word, other)
+    for word in sorted(theirs - its): yield "%s:1 has %s, and %s does not" % (other, word, one)
+
+
+def settings():
+    from core.api.server.start import PORTS, SETTINGS
+    known = {s.name: s for s in SETTINGS}
+    page = tree.read("shared/deploy/README.md")
+    for name in sorted(known):
+        if "`%s`" % name not in page: yield "shared/deploy/README.md:1 does not say what %s is for" % name
+    for path in ("shared/deploy/compose/docker-compose.yml", "shared/deploy/helm/charts/brain/templates/api.yaml"):
+        text = tree.read(path)
+        for name in sorted(known):
+            if known[name].must and not re.search(r"\b%s\b" % name, text): yield "%s:1 does not give %s, without which the API does not start" % (path, name)
+        for name in sorted(set(re.findall(r"\bBRAIN_[A-Z_]+\b", text)) - set(known)):
+            if not re.search(r"\b%s\b" % name, page): yield "%s:%d has %s: the API does not read it, and shared/deploy/README.md does not say what it is for" % (path, tree.line_of(text, text.index(name)), name)
+    for path in tree.files("edge/hosts", "shared/deploy/compose", "shared/deploy/run", ends=("", ".yml")):
+        for m in re.finditer(r"\b(?:core|api):(\d+)", tree.read(path)):
+            if int(m[1]) not in PORTS.values(): yield "%s:%d asks the API at %s, where it does not listen" % (path, tree.line_of(tree.read(path), m.start()), m[1])
+
+
+def upkeep():
+    """A part that is done and stands in no list is never asked for"""
+    sql = tree.read("core/sql/health/upkeep.sql")
+    done, named = set(re.findall(r"WHEN '(\w+)' +THEN RETURN", sql)), set(re.search(r"unnest\('\{(.+?)\}'", sql).group(1).split(", "))
+    for name in sorted(done ^ named): yield "core/sql/health/upkeep.sql:1 has the part %s only among the parts, or only among what is done" % name
+
+
+def rights():
+    """Whoever says something of the rules says what rules.sql says"""
+    sql, ways = tree.read(RULES), tree.read(IN_WAYS)
+    known = set(re.findall(r"^    \('(\w+)'", ways[slice(*_where(ways, "ways"))], flags=re.M))
+    for word in sorted(known ^ set(re.findall(r"^    \('(\w+)'", sql[slice(*_where(sql, "keys"))], flags=re.M))):
+        yield "%s:1 knows the way %s, and core_keys of %s does not, or the other way round" % (IN_WAYS, word, RULES)
+    for path in tree.files("core/api", ends=(".py",)):
+        for m in re.finditer(r'\bthrough (?:[!=]=|(?:not )?in) (\(.*?\)|"\w+")', tree.read(path)):
+            for word in set(re.findall(r'"(\w+)"', m[1])) - known: yield "%s:%d asks for the way %s, and %s has none" % (path, tree.line_of(tree.read(path), m.start()), word, IN_WAYS)
+    asks = sql[sql.index("CREATE FUNCTION core_has("):].split("$$;")[0]
+    for place in sorted(set(re.findall(r"^    \('\w+', +\d, +'(\w+)'", sql[slice(*_where(sql, "acts"))], flags=re.M))):
+        if "'%s'" % place not in asks: yield "%s:1 core_has does not know the place «%s», so nobody may do what needs it" % (RULES, place)
+    from core.api.language.links import OTHERS
+    for name, number in OTHERS.items():
+        if "· %d %s ·" % (number, name.replace("_", " ")) not in tree.read("core/sql/tables/tables.sql"): yield "%s:1 has %s as %d, and the line of link.kind in core/sql/tables/tables.sql does not" % (IN_PYTHON, name, number)
+    python, said, page = tree.read(IN_PYTHON), " ".join(" ".join(re.findall(r"-- *(.*)", sql)).split()), tree.read(IN_PROSE)
+    for m in re.finditer(r"«([^»]+\.)»", page):
+        if " ".join(m[1].split()) not in said: yield "%s:%d quotes «%s», which %s does not say" % (IN_PROSE, tree.line_of(page, m.start()), m[1], RULES)
+    if _links_of(sql) != python[slice(*_where_links(python))]:
+        yield "%s:%d is not the list of links of %s: shared/checks/made rights write" % (IN_PYTHON, tree.line_of(python, _where_links(python)[0]), RULES)
+
+
+def _links_of(sql):
+    """The links in the head of rules.sql, each by the name it has outside the database, with its number and what core_means says of it"""
+    head = sql[sql.index("--   link  "):sql.index("-- A Right is a number here")]
+    means = [(int(first), int(last or first), word) for first, last, word in
+             re.findall(r"WHEN \$1 (?:BETWEEN|=) (\d+)(?: AND (\d+))? THEN '(\w+)'", sql[sql.index("CREATE FUNCTION core_means("):].split("$$;")[0])]
+    out = ""
+    for line in head.strip().split("\n"):
+        for number, name in re.findall(r"(\d+) (\w+(?: in)?)(?= ·|  )", line):
+            [word] = [word for first, last, word in means if first <= int(number) <= last]
+            out += '    "%s": (%s, "%s"),\n' % ("at_most_" + name if word == "limit" else name.replace(" ", "_"), number, word)
+    return out
+
+
+def _where_links(python):
+    start = python.index("OF_THE_RULES = {\n") + len("OF_THE_RULES = {\n")
+    return start, python.index("}\n", start)
+
+
+def _where(sql, name):
+    """from where to where the lines of core_<name>() stand"""
+    start = sql.index(" VALUES\n", sql.index("CREATE FUNCTION core_%s()" % name)) + len(" VALUES\n")
+    return start, sql.index("$$;", start)
+
+
+def write_links():
+    python, sql = tree.read(IN_PYTHON), tree.read(RULES)
+    start, end = _where_links(python)
+    with open(os.path.join(tree.BRAIN, IN_PYTHON), "w", encoding="utf-8") as f: f.write(python[:start] + _links_of(sql) + python[end:])
+
+
+if __name__ == "__main__":
+    parts = {part.__name__: part for part in (addresses, asked, copies, tools, edge, database, refusals, settings, upkeep, rights)}
+    if sys.argv[1:] == ["rights", "write"]:
+        write_links()
+        sys.argv.pop()
+    if set(sys.argv[1:]) - set(parts): sys.exit(__doc__)
+    tree.tell([f for name in sys.argv[1:] or parts for f in parts[name]()], "what is made from something else says the same as what it is made from", whole=not sys.argv[1:])

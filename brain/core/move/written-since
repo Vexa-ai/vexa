@@ -1,0 +1,10 @@
+-- What was written into the new Brain since the move: counts alone. It is what a way back to the older one would lose. By the owner:
+--   psql -d <new database> -v moment=<the moment in the first line that move printed> -f core/move/written-since
+SET ROLE core_owner;
+SELECT 'Nodes made ' || count(*) FROM node WHERE at > :'moment';
+SELECT 'Facts of the Brain: ' || coalesce(f.body->>'op', f.source) || ' ' || count(*) FROM fact f WHERE f.at > :'moment' AND f.source IN ('core', 'setting', 'consent', 'signin') GROUP BY coalesce(f.body->>'op', f.source) ORDER BY 1;
+SELECT 'other Facts ' || count(*) FROM fact f WHERE f.at > :'moment' AND f.source NOT IN ('core', 'setting', 'consent', 'signin');
+-- the newest word of each Account about its own erase, when it is that one was asked for
+SELECT 'erases asked for and not done ' || count(*) || ', the next one due ' || coalesce(min(x.until)::text, 'never') FROM (
+  SELECT DISTINCT ON (f.node) f.body->>'op' AS op, (f.body->>'until')::timestamptz AS until FROM fact f
+   WHERE f.source = 'core' AND f.body->>'op' IN ('erase.asked', 'erase.taken_back', 'erase.done') ORDER BY f.node, f.id DESC) x WHERE x.op = 'erase.asked';

@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Every file in its folder, every door in the page of its folder, and who leans on whom.
+
+  shared/checks/places              0: all holds. 1: each thing that does not, on a line
+
+A door is what a folder lets others call. It stands under "## Doors" of the folder's README.md, its name in backticks:
+  core_<name>                       a function of the database, in a page of core/sql
+  <file>.<name>, <name>(...)        a function of a folder of Python. Others write <folder>/<file>.<name>, or link to the file
+A page that names a door of another folder is held against the page of that folder, and then the code against the pages:
+  a folder of the database calls only folders that create/order names before it, and only their doors
+  a folder inside another is a part of it: the two take what they need of each other. One without a page is told of in the page above it
+  a folder of Python calls only the doors of another, no two folders lean on each other in a ring, and a part leans on no part but those it may (LEANS)
+  every file of code is named in the page of its folder
+  every folder with files has a page, and the page says in four lines why the folder is there: LINES
+"""
+import ast
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+BRAIN = tree.BRAIN
+LEFT_OUT = tree.MADE_UP
+# the users of the database, and what a sentence says of all doors: names of this form that are no functions
+NO_FUNCTION = {"core_owner", "core_app", "core_facts", "core_reader", "core_end_", "core_"}
+# words of the language of Packages that look like a file and what is in it: `steps.book` is what a Step saved
+OF_THE_LANGUAGE = {("trigger", "person"), ("steps", "book")}
+PYTHON = ("core/api/", "installer")
+LINES = ("Concern", "Without it", "With the others", "Tried alone")
+# on which of our other parts each may lean, and on no other. The installer asks the core's own language before it sends anything, so the rules of the language stand once
+LEANS = {"core.api": ("shared.postgres",), "installer": ("core.api.language",), "shared.contracts": (), "shared.postgres": (),
+         "shared.stand": ("shared.contracts", "shared.postgres")}
+
+
+def pages():
+    """-> {folder: the part of its page under "## Doors"}, None where the page has no such part"""
+    out = {}
+    for root, inside, files in os.walk(BRAIN):
+        inside[:] = sorted(d for d in inside if d not in LEFT_OUT and not d.startswith("."))
+        if "README.md" not in files: continue
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f: page = f.read()
+        part = re.search(r"^## Doors[^\n]*\n(.*?)(?=^## |\Z)", page, re.M | re.S)
+        out[os.path.relpath(root, BRAIN)] = part[1] if part else None
+    return out
+
+
+def said(part): return re.findall(r"`([^`\n]+)`", part)
+
+
+def of_database(part): return {n for s in said(part) for n in re.findall(r"\bcore_\w+", s)} - NO_FUNCTION
+
+
+def told(part):
+    """the functions of the database a page describes: first in a line of a table, or with what they give"""
+    first = re.findall(r"^\|([^|]*)\|", part, re.M)
+    whole = re.findall(r"`(core_\w+)\([^`]*\) returns ", part)
+    form = re.findall(r"`(core_\w+) \(", part)                 # a form of rows: `core_answer (allowed boolean, …)`
+    trigger = re.findall(r"`(core_\w+)\(\)`, a trigger", part)  # nobody calls it, its table does
+    return (of_database("\n".join(first)) | set(whole) | set(form) | set(trigger)) - NO_FUNCTION
+
+
+def of_python(folder, part):
+    """-> {(the folder or None, the file, the name)}: what a page names as <folder>/<file>.<name>"""
+    out = set()
+    for s in said(part):
+        m = re.match(r"(?:([\w/.]+)/)?(\w+)\.([A-Za-z]\w*)", s)
+        if m and ((m[2], m[3]) in OF_THE_LANGUAGE or m[2][0].isupper()): continue          # `Waits.then`: a class, and no file is called so
+        if m and m[3] not in ("py", "md", "sql", "json", "txt", "js", "sh", "yaml", "yml", "toml", "schema"): out.add((m[1], m[2], m[3]))
+    for text, path in re.findall(r"\[`?([\w.]+)[^\]`]*`?\]\(([^)#]+\.py)\)", part):
+        where = os.path.normpath(os.path.join(folder, path))
+        if re.match(r"[a-z_]\w*(\.\w+)?$", text) and not text.endswith(".py"):
+            out.add((os.path.dirname(where), os.path.basename(where)[:-3], text.split(".")[-1]))
+    return out
+
+
+def made_by(folder):
+    """what the files of a folder of the database make: its page may name these without a door, they are its own"""
+    out = set()
+    for file in os.listdir(os.path.join(BRAIN, folder)):
+        if file.endswith(".sql"):
+            with open(os.path.join(BRAIN, folder, file), encoding="utf-8") as f: out |= set(re.findall(r"FUNCTION (?:public\.)?(core_\w+)", f.read()))
+    return out
+
+
+def one_part(a, b): return (a + "/").startswith(b + "/") or (b + "/").startswith(a + "/")
+
+
+def with_a_page(folder, parts):
+    """the folder whose page tells of this one: itself, or the nearest above it that has a page"""
+    while folder not in parts and "/" in folder: folder = os.path.dirname(folder)
+    return folder
+
+
+def may_lean(asks, on):
+    """both as paths. What stands in none of these parts may lean on everybody: it starts them, or tries them"""
+    for part, others in LEANS.items():
+        if (asks + "/").startswith(part.replace(".", "/") + "/"): return any((on + "/").startswith(o.replace(".", "/") + "/") for o in (part, *others))
+    return True
+
+
+def owner(asks, near, file, folders):
+    """the folder a file belongs to; None when it is the asking one's own, or no folder of Python has it"""
+    if near:
+        near = near.removeprefix("../").removeprefix("./")
+        found = [f for f in folders if f == near or f.endswith("/" + near)]
+    else:
+        if file == "caller": return None                                    # `caller.group`: the argument of nearly every door, no file
+        if asks.startswith("core/sql/"): return None                       # there a word before a point is a table
+        if os.path.exists(os.path.join(BRAIN, asks, file + ".py")): return None
+        found = [f for f in folders if os.path.exists(os.path.join(BRAIN, f, file + ".py")) and may_lean(asks, f)]     # what one may not call, one does not mean
+    return found[0] if len(found) == 1 and found[0] != asks else None
+
+
+def faults():
+    page = pages()
+    parts = {f: p for f, p in page.items() if p is not None}
+    python = [f for f in page if f.startswith(PYTHON)]
+    # the database: one owner for a door, and one door for a name
+    doors = {}
+    for folder, part in parts.items():
+        if folder.startswith("core/sql/"):
+            for name in told(part): doors.setdefault(name, []).append(folder)
+    asked = {}
+    for folder, part in parts.items():
+        own = made_by(folder) - set(doors) if folder.startswith("core/sql") else set()
+        for name in of_database(part) - own: asked.setdefault(name, set()).add(folder)
+    for name in sorted(asked):
+        others = sorted(asked[name] - set(doors.get(name, [])))
+        if name not in doors: yield "no page has  %s, named by %s" % (name, ", ".join(others))
+        elif len(doors[name]) > 1: yield "two pages    have %s: %s" % (name, ", ".join(doors[name]))
+    # the folders of Python
+    wanted = {}
+    for folder, part in parts.items():
+        if folder == "shared/contracts/fact": continue                      # there `erase.done` is the kind of a Fact
+        for near, file, name in of_python(folder, part):
+            whose = owner(folder, near, file, python)
+            if whose: wanted.setdefault((whose, file, name), set()).add(folder)
+    for (whose, file, name), by in sorted(wanted.items()):
+        if parts.get(whose) is None: yield "no doors     %s has no part ## Doors, and %s names %s.%s" % (whose, ", ".join(sorted(by)), file, name)
+        elif not is_door(name, parts[whose]):
+            yield "no page has  %s/%s.%s, named by %s" % (whose, file, name, ", ".join(sorted(by)))
+
+
+def of_order():
+    """-> [(the folders of a part, its files)], as create/order has them: each part leans only on those before it"""
+    out = []
+    for line in tree.read("core/sql/create/order").split("\n"):
+        head = re.match(r"# == (.+)", line)
+        if head: out.append((["core/sql/" + w for w in re.findall(r"[a-z]\w*", head[1].replace(" with ", " "))], []))
+        elif line.strip() and not line.startswith("#") and out: out[-1][1].append("core/sql/" + line)
+    return out
+
+
+def in_the_database(parts):
+    """each function that a file of core/sql calls in another folder: is it below, and is it a door"""
+    code = {f: tree.without_comments(tree.read(f)) for _, files in of_order() for f in files if tree.is_there(f)}
+    place, home = {}, {}
+    for number, (_, files) in enumerate(of_order()):
+        for f in files:
+            place[f] = number
+            for name in re.findall(r"CREATE (?:OR REPLACE )?FUNCTION (?:public\.)?(core_\w+)", code.get(f, "")): home[name] = f
+    for f, text in code.items():
+        for m in re.finditer(r"\b(core_\w+)\s*\(", text):
+            theirs = home.get(m[1])
+            if theirs is None or one_part(os.path.dirname(theirs), os.path.dirname(f)): continue
+            where, whose = "%s:%d" % (f, tree.line_of(text, m.start())), os.path.dirname(theirs)
+            if place[theirs] > place[f]: yield "%s calls %s of %s, which stands above it" % (where, m[1], whose)
+            if m[1] not in told(parts.get(whose) or ""): yield "%s calls %s, which is no door of %s" % (where, m[1], whose)
+
+
+def in_python(parts):
+    """what each file of Python takes from another folder; and rings of folders that lean on each other"""
+    leans, folders = {}, {os.path.dirname(p) for p in tree.files("core/api", "installer", ends=(".py",))}
+    for path in tree.files("core/api", "installer", "shared/stand", "shared/contracts", "shared/postgres", ends=(".py",)):
+        here, code, called = os.path.dirname(path), ast.parse(tree.read(path), path), {}
+        for n in ast.walk(code):
+            if not isinstance(n, (ast.Import, ast.ImportFrom)): continue
+            for name in [a.name for a in n.names] if isinstance(n, ast.Import) else ["%s.%s" % (n.module, a.name) for a in n.names]:
+                if name.split(".")[0] in tree.OURS and not may_lean(path, name.replace(".", "/")): yield "%s:%d imports %s, and may not lean on it" % (path, n.lineno, name)
+                bits = name.split(".")
+                for cut in range(len(bits), 0, -1):                 # core.api.request.refusal.Refusal: the file is the longest part that is one
+                    file = "/".join(bits[:cut])
+                    if not tree.is_there(file + ".py"): continue
+                    whose = os.path.dirname(file)
+                    if whose != here:
+                        if whose in folders and here in folders: leans.setdefault(here, set()).add(whose)
+                        if one_part(whose, here): pass
+                        elif cut < len(bits): yield from no_door(path, n.lineno, whose, bits[cut], parts)
+                        else: called[next((a.asname for a in n.names if a.asname and name.endswith(a.name)), None) or bits[-1]] = whose
+                    break
+        for n in ast.walk(code):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in called:
+                yield from no_door(path, n.lineno, called[n.value.id], n.attr, parts)
+    def reaches(a, b, seen):
+        return any(c == b or c not in seen and reaches(c, b, seen | {c}) for c in leans.get(a, ()))
+    for a in sorted(leans):
+        for b in sorted(leans[a]):
+            if a < b and reaches(b, a, {b}): yield "%s and %s lean on each other: what the lower one needs is handed to it from above, in core/api by server/wire.py" % (a, b)
+
+
+def is_door(name, part):
+    """it stands in backticks or as the text of a link: a word in a sentence is no door"""
+    return re.search(r"(?<![\w])%s(?!\w)" % re.escape(name), " ; ".join(said(part or "") + re.findall(r"\[([^\]\n]+)\]\(", part or "")))
+
+
+def no_door(path, line, whose, name, parts):
+    whose = with_a_page(whose, parts)
+    if whose.startswith(PYTHON) and not is_door(name, parts.get(whose)): yield "%s:%d takes %s of %s, which is no door of it" % (path, line, name, whose)
+
+
+def without_a_place():
+    for path in tree.files("core/sql", "core/api", "installer", "shared/stand", "shared/postgres", ends=(".py", ".sql")):
+        folder, name = os.path.split(path)
+        if name == "__init__.py": continue
+        page = folder
+        while not tree.is_there(page + "/README.md"): page = os.path.dirname(page)
+        name = re.sub(r"^[0-9]+$", "<n>", os.path.splitext(name)[0])                    # the steps have numbers, and one line for all of them
+        if not re.search(r"(?<!\w)%s(?!\w)" % re.escape(name), tree.read(page + "/README.md")): yield "%s:1 is not named in %s/README.md" % (path, page)
+
+
+def without_a_page():
+    for root, inside, files in os.walk(BRAIN):
+        folder = os.path.relpath(root, BRAIN)
+        inside[:] = sorted(d for d in inside if d not in LEFT_OUT and not d.startswith((".", "__")) and os.path.normpath(os.path.join(folder, d)) not in tree.LEFT_OUT)
+        if folder == "." or not files: continue                                        # the page of the Brain itself is for a newcomer
+        if "README.md" not in files: yield "%s:1 has no README.md: nothing says why this folder is there" % folder
+        else:
+            missing = [line for line in LINES if "- **%s:** " % line not in tree.read(folder + "/README.md")]
+            if missing: yield "%s/README.md:1 does not say: %s" % (folder, ", ".join(missing))
+
+
+if __name__ == "__main__":
+    its = {f: p for f, p in pages().items() if p is not None}
+    found = [*faults(), *in_the_database(its), *in_python(its), *without_a_place(), *without_a_page()]
+    tree.tell(found, "every file has its place, every folder says why it is there, every door stands in the page of its folder, and nobody leans on what stands above")

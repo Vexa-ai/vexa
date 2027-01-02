@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Every name has both its ends: what is called is made, and what is made is used.
+
+  shared/checks/names
+
+  not made     a function of the database that is called, and no file of core/sql makes it. PostgreSQL looks at a call only when it runs: without this a wrong
+               name is found by the first customer who comes that way
+  not used     a function, a constant or a file of Python, a function of the database and a leave given to the API: each is named somewhere besides where it is
+               made. A test does not count as a user, and neither does a page. What stands in for a side in the tests is used by them, and by nobody else"""
+import ast
+import collections
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+MADE = re.compile(r"CREATE (?:OR REPLACE )?(?:FUNCTION|PROCEDURE) (?:public\.)?(core_\w+)")
+PYTHON = ("core/api", "installer", "shared/stand")
+# begun from outside the code, and by whom
+FROM_OUTSIDE = {"main": "a command", "do_GET": "the server of Python", "do_POST": "the same", "do_PUT": "the same", "do_DELETE": "the same",
+                "log_message": "the same", "handle_starttag": "the reader of HTML in Python", "handle_data": "the same", "handle_endtag": "the same",
+                "handle_comment": "the same", "handle_error": "the server of Python", "send_error": "the same", "redirect_request": "what opens addresses in Python"}
+VISITED = "visit_"                                          # by the name of what stands in a file: `ast` of Python calls it
+WORDS = "installer/words/"                                  # what a Package writes with. Packages stand elsewhere
+
+
+def not_made():
+    code = {p: tree.without_comments(tree.read(p)) for p in tree.files("core/sql", ends=(".sql",), tests=True)}
+    loaded = {"core/sql/" + line for line in tree.read("core/sql/create/order").split("\n") if line.strip() and not line.startswith("#")}
+    def makes(paths): return {n for p in paths for n in MADE.findall(code[p])}
+    made = makes(loaded & set(code))                           # what a database really gets
+    code.update({p: tree.read(p) for p in tree.files("core/api", "installer", "core/tests", "shared/deploy/run", ends=(".py", ""), tests=True)})
+    for path, text in code.items():
+        if "/upgrades/" in path: continue                       # a step speaks of the database as it was then
+        its_own = makes([path]) if path.endswith(".sql") else set(re.findall(r"FUNCTION (?:public\.)?(core_\w+)", text))
+        for m in re.finditer(r"\b(core_\w+)\s*\(", text):
+            if m[1] not in made and m[1] not in its_own: yield "%s:%d nothing in core/sql makes %s" % (path, tree.line_of(text, m.start()), m[1])
+
+
+def words_of(text):
+    """the names in the code, and the words inside its texts, since SQL and names of addresses stand there. What a comment or the text at the head of a
+    function says makes nobody a user"""
+    code = ast.parse(text)
+    heads = {id(n.body[0].value) for n in ast.walk(code) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body and isinstance(n.body[0], ast.Expr)}
+    for n in ast.walk(code):
+        if isinstance(n, ast.Name): yield n.id
+        if isinstance(n, ast.Attribute): yield n.attr
+        if isinstance(n, (ast.FunctionDef, ast.ClassDef)): yield n.name
+        if isinstance(n, ast.keyword) and n.arg: yield n.arg
+        if isinstance(n, ast.ImportFrom) and n.module: yield from n.module.split(".")
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            for a in n.names: yield from a.name.split(".")
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in heads: yield from re.findall(r"\w+", n.value)
+
+
+def not_used():
+    python = {p: tree.read(p) for p in tree.files(*PYTHON, ends=(".py",))}
+    sql = {p: tree.without_comments(tree.read(p)) for p in tree.files("core/sql", ends=(".sql",))}
+    # core/move goes when the last older Brain has moved, and what it alone uses is then told here
+    others = [tree.read(p) for p in tree.files("shared/deploy", "shared/load", "core/sql/create", "core/tests", *(["core/move"] if tree.is_there("core/move") else []),
+                                               ends=("", ".sh", ".py", ".yaml", ".yml")) if p not in python and p not in sql]
+    said = collections.Counter(w for text in python.values() for w in words_of(text))
+    said.update(w for text in [*sql.values(), *others] for w in re.findall(r"\w+", text))
+    of_tests = collections.Counter(w for p in tree.files(*PYTHON, "core/sql", ends=(".py",), tests=True) if p not in python for w in words_of(tree.read(p)))
+    for path, text in python.items():
+        for n in ast.parse(text, path).body:
+            names = [n.name] if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else \
+                [t.id for t in n.targets if isinstance(t, ast.Name)] if isinstance(n, ast.Assign) else []
+            if isinstance(n, ast.ClassDef): names += [f.name for f in n.body if isinstance(f, ast.FunctionDef)]
+            for name in names:
+                if path.startswith("shared/stand/") and of_tests[name] or path.startswith(WORDS) or name.startswith(VISITED): continue
+                if said[name] < 2 and name not in FROM_OUTSIDE and not name.startswith("__"): yield "%s:%d nobody uses %s" % (path, n.lineno, name)
+        name = os.path.basename(path)[:-3]
+        if name != "__init__" and not said[name] and '__name__ == "__main__"' not in text: yield "%s:1 nobody imports this file" % path
+    leave = tree.without_comments(tree.read("core/sql/create/api-may-call.sql"))
+    # beside what the API asks: what PostgreSQL works out in its name, for the walls, a new row and an index. That stands outside the functions
+    asked = "\n".join([*python.values(), *(re.sub(r"\$\$.*?\$\$|FUNCTION \w+", "", text, flags=re.S) for p, text in sql.items() if "/create/" not in p)])
+    # the report asks for each of its parts by its name (core/sql/health/report.sql)
+    parts = re.search(r"FUNCTION core_report_parts\(\).*?\$\$(.*?)\$\$", sql["core/sql/health/report.sql"], re.S)[1]
+    for path, text in sql.items():
+        for m in MADE.finditer(text):
+            name, line = m[1], tree.line_of(text, m.start())
+            given = re.search(r"\b%s\b" % name, leave)
+            if given and not re.search(r"\b%s\b" % name, asked): yield "%s:%d the API may call %s and does not" % (path, line, name)
+            elif said[name] < 2 + bool(given) and "'%s'" % name.removeprefix("core_report_") not in parts: yield "%s:%d nobody uses %s" % (path, line, name)
+
+
+if __name__ == "__main__": tree.tell([*sorted(set(not_made())), *not_used()], "every function of the database that is called is there, and everything has somebody who uses it")

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Every contract has examples, each is taken or refused as it says, and both sides run them.
+
+  shared/checks/examples
+
+  form      each example of shared/contracts/<name>/golden fits the form it names, or does not, as its verdict says
+  empty     no contract is without a page, a form and an example of each verdict
+  sides     each side of shared/contracts/sides.json has a test that runs the examples of the contract, or holds what it writes against the form; what
+            stands in for a side runs them too; and there is no form that no side runs. What a program beside brain/ runs is only named in sides.json
+  api       each form that an address names is there, and each address that answers in a form has an example in which it is asked and says yes. When the form is
+            another contract's, so is the example"""
+import ast
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tree
+
+sys.path.insert(0, tree.BRAIN)
+CONTRACTS = "shared/contracts"
+
+
+def tests_of(folder):
+    """every test that lies in this folder or under it. That of a single file lies in tests/ beside it"""
+    top = folder if os.path.isdir(os.path.join(tree.BRAIN, folder)) else os.path.dirname(folder)
+    if not tree.is_there(top): return {}
+    return {p: tree.read(p) for p in tree.files(top, ends=(".py", ".sh", ""), tests=True) if "/tests/" in p}
+
+
+def runs(contract, side, folder):
+    """the names of the forms that a test there runs; "*" for all, and so for a side that shows what it wrote. A test may also take them one by one, in a loop
+    over examples.of. Read as Python reads it: what stands in a comment is not run"""
+    out = set()
+    for path, text in tests_of(folder).items():
+        if not path.endswith(".py"): continue
+        for call in ast.walk(ast.parse(text, path)):
+            if isinstance(call, ast.For) and isinstance(call.iter, ast.Call) and ast.unparse(call.iter.func) == "examples.of":
+                said = [a.value for a in call.iter.args if isinstance(a, ast.Constant)]
+                if said[:1] == [contract]: out |= set(said[1:]) or {"*"}
+            if not isinstance(call, ast.Call) or ast.unparse(call.func) not in ("examples.run", "examples.ask", "examples.wrote"): continue
+            said = [a.value if isinstance(a, ast.Constant) else "*" for a in call.args]             # a name that is worked out may be any of them
+            if said[:2] == [contract, side]: out |= {"*"} if call.func.attr == "wrote" else set(said[3:]) or {"*"}
+    return out
+
+
+def faults():
+    from shared.contracts import examples
+    sides = json.loads(tree.read(CONTRACTS + "/sides.json"))["contracts"]
+    folders = {d for d in os.listdir(os.path.join(tree.BRAIN, CONTRACTS)) if os.path.isdir(os.path.join(tree.BRAIN, CONTRACTS, d))} - {"seals", "__pycache__"}
+    for name in sorted(folders ^ set(sides)): yield "%s/%s:1 %s" % (CONTRACTS, name, "is not in sides.json" if name in folders else "is in sides.json and has no folder")
+    for name in sorted(folders & set(sides)):
+        here, found = "%s/%s" % (CONTRACTS, name), list(examples.of(name))
+        if not tree.is_there(here + "/README.md"): yield "%s/README.md:1 is missing: a contract says what it is for and who is on each side" % here
+        if not any(f.endswith(".schema.json") for f in os.listdir(os.path.join(tree.BRAIN, here))): yield "%s:1 has no form (<what>.schema.json)" % here
+        for verdict in (True, False):
+            if not any(e.taken is verdict for e in found): yield "%s/golden:1 has no example that is %s" % (here, "taken" if verdict else "refused")
+        for e in found:
+            wrong = examples.fits(name, e.form, e.value, any_fits=e.asked)
+            if e.taken and wrong: yield "%s/golden/%s should be taken and is refused: %s" % (here, e.name, wrong)
+            if not e.taken and not wrong: yield "%s/golden/%s should be refused and is taken" % (here, e.name)
+            if not e.taken and not e.why: yield "%s/golden/%s is refused and does not say why" % (here, e.name)
+        forms, run = {e.form.rsplit("/", 1)[-1] for e in found}, set(sides[name].get("run by the other side", ()))
+        for side in sides[name]["between"]:
+            its = runs(name, side, side)
+            if not its: yield "%s:1 no test there runs the examples of %s: examples.run(\"%s\", \"%s\", …)" % (side, name, name, side)
+            run |= its
+        if run and "*" not in run:
+            for form in sorted(forms - run): yield "%s/golden:1 has examples of %s, and no side runs them" % (here, form)
+        for form in sorted(run - forms - {"*"}): yield "%s/golden:1 has no example of %s, and a side says it runs them" % (here, form)
+        double = sides[name]["double"]
+        if double.startswith("none: "): continue
+        if not tree.is_there(double): yield "%s:1 is missing: it stands in for a side of %s" % (double, name)
+        elif not runs(name, "double", double): yield "%s:1 no test runs the examples of %s on it: examples.run(\"%s\", \"double\", …)" % (double, name, name)
+    if "api" in folders: yield from of_addresses(examples)
+
+
+def of_addresses(examples):
+    asked = set()
+    for e in examples.of("api", "exchange"):
+        here, asks, answers = "%s/api/golden/%s" % (CONTRACTS, e.name), e.value["asks"], e.value["answers"]
+        for wrong in examples.misfits("api", e.value, answers): yield "%s: %s" % (here, wrong)
+        line = examples.address_of(asks)
+        if answers["status"] >= 400: continue
+        if line is None: yield "%s says yes at an address that is not in addresses.json" % here
+        else: asked.add((line["path"], asks["method"]))
+    lines = json.loads(tree.read(CONTRACTS + "/api/addresses.json"))["addresses"]
+    for form in sorted({line[what] for line in lines for what in ("takes", "gives") if what in line}):
+        file, _, name = form.partition("#/$defs/")
+        path = os.path.normpath(os.path.join(CONTRACTS, "api", file))
+        if not tree.is_there(path) or name not in json.loads(tree.read(path))["$defs"]: yield "%s/api/addresses.json:1 names the form %s, which is not there" % (CONTRACTS, form)
+    for line in lines:
+        if "gives" not in line or any((line["path"], method) in asked for method in line["methods"]): continue
+        if not (line["gives"].startswith("../") and is_answered(examples, line["gives"][3:])):
+            yield "%s/api/golden:1 has no example of %s %s that is answered yes" % (CONTRACTS, line["methods"][0], line["path"])
+
+
+def is_answered(examples, gives):
+    """gives: <contract>/<form>. Whether a yes there has this form"""
+    contract, _, form = gives.partition("/")
+    return any(e.taken and e.asked and e.value["answers"]["status"] < 400 and not examples.fits(contract, form, e.value["answers"]["body"], any_fits=True)
+               for e in examples.of(contract))
+
+
+if __name__ == "__main__": tree.tell(faults(), "every contract has examples, they come out as they say, and both sides run them")

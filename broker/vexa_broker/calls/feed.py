@@ -9,11 +9,13 @@ Nothing here is written for one Connection.
   mark (1, 2, 3, …), in this process's memory only, at most LINES_MAX lines a feed, oldest out first. Nothing from a feed is
   written to disk, a store or a log.
 * A second stream call for the same feed joins it. A feed with no reader for LINGER_SECONDS closes and its memory goes. At most
-  FEEDS_MAX feeds at once (was 20 meetings a user in vexa_live.py; now 200 feeds); one more is refused.
+  FEEDS_MAX feeds at once; one more is refused.
 * Every RECHECK_SECONDS the feed's `still_ok()` is asked again (its Grant still checks); on "no" the socket closes and every
   reader is dropped. A lost socket reconnects with backoff (1 s doubling to 30 s).
-* The client is the minimal RFC 6455 client from vexa_live.py (lines 43-170), on the standard library: text frames,
+* The client is a minimal RFC 6455 client on the standard library: text frames,
   fragmentation, ping/pong, close. Errors never carry the key, a URL or a frame.
+
+One file, longer than most: the socket, the feed on it and the count of both end together, and a reader must see that none outlives the others.
 """
 from __future__ import annotations
 
@@ -32,14 +34,14 @@ from typing import Any, Callable, Optional
 
 from ..outside import address as ssrf
 
-LINGER_SECONDS = 30.0
-RECHECK_SECONDS = 15.0
-FEEDS_MAX = 200
-LINES_MAX = 5000
-FRAME_MAX = 4 * 1024 * 1024
-BACKOFF_MAX = 30.0
-ANSWER_SECONDS = 10.0
-TICK = 0.25
+LINGER_SECONDS = 30.0                   # a feed without a reader stays so long, so that one who comes back at once finds it
+RECHECK_SECONDS = 15.0                  # how often it is asked whether its Grant still holds: so late one that was taken back ends it
+FEEDS_MAX = 200                         # open at once in this process, each with a thread and a socket of its own. One more is refused
+LINES_MAX = 5000                        # kept of one feed for who comes back; then the oldest goes
+FRAME_MAX = 4 * 1024 * 1024             # bytes of one message, all its parts together. A longer one ends the connection
+BACKOFF_MAX = 30.0                      # seconds: a socket that is down is tried again after 1, 2, 4 and so on, and never later than this
+ANSWER_SECONDS = 10.0                   # within these the service says yes to the first message, or the connection counts as broken
+TICK = 0.25                             # seconds between two looks: how late a line, or an end, is seen at most
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
@@ -92,8 +94,9 @@ class Client:
             ips = ssrf.revalidate_at_connect(host, resolver)
         except ssrf.SSRFError:
             raise WSError("private_address") from None
+        raw = None
         try:
-            raw = socket.create_connection((ips[0], 443), timeout=timeout)
+            raw = sock = socket.create_connection((ips[0], 443), timeout=timeout)
             sock = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
             nonce = base64.b64encode(os.urandom(16)).decode()
             req = ("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -105,8 +108,10 @@ class Client:
                 if not chunk or len(head) > 65536:
                     raise WSError("handshake")
                 head += chunk
-        except (OSError, UnicodeEncodeError):
-            raise WSError("unreachable") from None
+        except (OSError, UnicodeEncodeError, WSError) as e:
+            if raw is not None:
+                sock.close()
+            raise e if isinstance(e, WSError) else WSError("unreachable") from None
         top, _, rest = head.partition(b"\r\n\r\n")
         lines = top.decode("latin-1").split("\r\n")
         hdrs = {ln.split(":", 1)[0].strip().lower(): ln.split(":", 1)[1].strip() for ln in lines[1:] if ":" in ln}
@@ -192,7 +197,7 @@ class Client:
     def close(self) -> None:
         try:
             self._send(0x8, struct.pack("!H", 1000))
-        except WSError:
+        except WSError:                      # the other side is gone already
             pass
         try:
             self.sock.close()
@@ -268,6 +273,15 @@ class Feeds:
             return not f.dropped and (f.readers > 0 or time.monotonic() - f.last_reader <= LINGER_SECONDS)
 
     def _run(self, f: Feed) -> None:
+        """However it ends, the feed is dropped: one that ran no more and stood on would keep its readers waiting for ever."""
+        try:
+            self._follow(f)
+        except Exception:  # noqa: BLE001 — a store that is away for a moment: the readers come back, and open it anew
+            self.fault("feed_broke_off")
+        finally:
+            self._drop(f)
+
+    def _follow(self, f: Feed) -> None:
         backoff = 1.0
         while self._wanted(f):
             if not f.still_ok():
@@ -284,7 +298,7 @@ class Feeds:
                 try:
                     if self._serve(f, c):
                         backoff = 1.0
-                except WSError:
+                except WSError:              # said below, as a socket that is down
                     pass
                 finally:
                     c.close()
@@ -295,7 +309,6 @@ class Feeds:
             while time.monotonic() < deadline and self._wanted(f):
                 time.sleep(TICK)
             backoff = min(BACKOFF_MAX, backoff * 2)
-        self._drop(f)
 
     def _serve(self, f: Feed, c) -> bool:
         """run one connection; True if it carried a line. Returns when nothing wants the feed or its Grant stops checking."""

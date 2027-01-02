@@ -1,4 +1,5 @@
-"""How long the words of a meeting stay in a kept answer, and which request brings them back.
+"""How long a kept answer stays, and which request brings it back. The answer tried here is the words of a meeting, as if its pin kept
+them: the image's own pin names them `unkept` (6d3e059d5e), so of that call no copy is made at all.
 
 Each reading has a request_id of its own and is kept for 24 hours from that reading. The same id answers from the kept copy and
 does not make the time longer; another id reads the service again. The two reads of a recap leave no copy at all, nor do a
@@ -41,6 +42,8 @@ class Kept:
 def kept(world, broker, tmp_path, monkeypatch):  # noqa: F811
     path = tmp_path / "secrets.sqlite"
     monkeypatch.setattr(broker, "store", LocalEncryptedStore(path, b"k" * 32))
+    pinned = cx.PINS["vexa-meetings"]
+    monkeypatch.setitem(cx.PINS, "vexa-meetings", {**pinned, "unkept": [call for call in pinned["unkept"] if call != "transcript.by_id"]})
     return Kept(world[0], world[2], path)
 
 

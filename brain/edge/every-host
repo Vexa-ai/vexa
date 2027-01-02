@@ -1,0 +1,103 @@
+# What holds for every host: https, how long a request may take, the caller's real address, the log. The hosts stand in hosts/.
+# Everything that decides is in these files, and they are in the image. A deployment gives only names and addresses, as variables;
+# README.md lists them. A wrong switch stops the start.
+
+# What each switch means: `on` and `off` for the optional hosts, `public` and `local` for certificates.
+import hosts/confirm
+import hosts/published
+import hosts/pages
+
+(certificates_public) {
+}
+(certificates_local) {
+	# our own issuer, for a stand and for tests: nothing is asked of the internet
+	local_certs
+	# and the machine it runs on is not asked to trust it
+	skip_install_trust
+}
+
+# What a log line may hold: no header, of the request or of the answer, and no query. A key, a cookie or a sign-in code can stand
+# in any of them.
+(line_without_headers_and_query) {
+	format filter {
+		wrap json
+		fields {
+			request>headers delete
+			# nor the name and password or the fragment of an address written out in full
+			request>uri regexp "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*|[?#].*" ""
+			resp_headers delete
+			headers delete
+		}
+	}
+}
+
+{
+	# Edge's own lines, those about a failed request among them. The access log below is the other one.
+	log default {
+		import line_without_headers_and_query
+	}
+	admin off
+	http_port 8080
+	https_port 8443
+	# plain http is answered by the sites below, so nothing answers for a host that is not ours
+	auto_https disable_redirects
+	import certificates_{$EDGE_CERTIFICATES:public}
+	import ask_before_certificate_{$EDGE_PUBLISHED:off}
+
+	servers {
+		protocols h1 h2
+		# whose word on a caller's address is believed: only a proxy the deployment names. Nobody has the address that stands here with none
+		trusted_proxies static {$EDGE_PROXY:0.0.0.0/32}
+		client_ip_headers CF-Connecting-IP
+		# the Host must be the name the TLS handshake asked for, else 421
+		strict_sni_host on
+		timeouts {
+			read_header 10s
+			read_body 140s		# a file of 8 MiB over a slow line; the API itself waits no longer (core/api/server/connection.py)
+			idle 5m
+		}
+	}
+}
+
+# One JSON line for each request.
+(access_log) {
+	log {
+		output stdout
+		import line_without_headers_and_query
+	}
+}
+
+# Plain http carries nothing: the same address, over https.
+(to_https) {
+	import access_log
+	redir https://{host}{uri} 308
+}
+
+# What every host does first, whoever answers after it.
+(every_host) {
+	import access_log
+	header Strict-Transport-Security "max-age=31536000"
+	# Edge itself says where a request came from. By CF-Connecting-IP the API counts attempts to sign in
+	# and knows that a request came from outside: Edge always writes it, from the connection or from the proxy it was told of.
+	request_header CF-Connecting-IP {client_ip}
+	# what a caller says of its connection ends here: the one that goes on is Edge's own
+	request_header -Connection
+}
+
+# A target that is no path (`x:y/healthz`) would slip past every rule on paths.
+(only_paths) {
+	@no_path not path /*
+	respond @no_path 400
+}
+
+# What the parts ask each other, and what whoever runs the Brain asks from inside, does not exist from outside. It is the mark `inside` in
+# shared/contracts/api, and beside what only the Broker asks; shared/checks/made compares.
+(nothing_from_inside) {
+	@inside path /healthz /readyz /v1/event /v1/may-use/* /v1/model /v1/site /.well-known/vexa-host
+	respond @inside 404
+}
+
+import hosts/brain
+import confirm_{$EDGE_CONFIRM:off}
+import published_{$EDGE_PUBLISHED:off}
+import pages_{$EDGE_PAGES:off}

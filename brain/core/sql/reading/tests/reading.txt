@@ -1,0 +1,276 @@
+# Reading, with core/sql up to this folder. Anna, Boris and Fay are of one company, Eve is in no Group. Every list is read in pages of two. The names are invented.
+
+who | what they do | what must come out
+
+# ---- a search finds only what is yours, the newest first
+Anna  | writes the task One due 2026-01-03                 | yes
+Anna  | writes the task Two due 2026-01-01                 | yes
+Anna  | writes the task Three due 2026-01-02               | yes
+Anna  | writes the task Four of size 7                     | yes
+Anna  | writes the task Five                               | yes
+Anna  | finds Tasks                                        | Five, Four, Three, Two, One
+Boris | finds Tasks                                        | nothing
+Eve   | finds all with the words one                       | nothing
+Anna  | lets Boris see Two                                 | yes
+Boris | finds Tasks                                        | Two
+Boris | finds Tasks in the order of record.due             | Two
+Boris | finds Tasks in the order of changed                | Two
+Boris | finds all with the words 2026                      | Two
+Boris | counts Tasks                                       | 1
+Anna  | counts Tasks                                       | 5
+Anna  | takes from Boris the Right on Two                  | yes
+Boris | finds Tasks                                        | nothing
+
+# ---- in the order of a field: those without it last, also when it is turned round. No page repeats one or leaves one out
+Anna  | finds Tasks in the order of record.due             | One, Three, Two, Five, Four
+Anna  | finds Tasks in the order of -record.due            | Two, Three, One, Four, Five
+Anna  | finds Tasks in the order of -new                   | One, Two, Three, Four, Five
+
+# ---- words, and a field with a value
+Anna  | finds all with the words 2026 TASK                 | Three, Two, One
+Anna  | finds all with the words nobody wrote this         | nothing
+Anna  | finds Tasks where name is Two                      | Two
+Anna  | finds Tasks where name is two                      | nothing
+Anna  | finds Tasks where size is 7.0                      | Four
+Boris | finds Tasks where name is One                      | nothing
+
+# ---- in a Collection at any depth. Who sees the Collection finds in it only what they see for themselves
+Anna  | writes the collection Box                          | yes
+Anna  | writes the collection Inner                        | yes
+Anna  | puts Inner in Box                                  | yes
+Anna  | puts Five in Inner                                 | yes
+Anna  | finds Tasks in Box                                 | Five
+Boris | finds Tasks in Box                                 | nothing
+Anna  | lets Boris see Box                                 | yes
+Boris | finds Tasks in Box                                 | nothing
+Anna  | lets Boris see Inner                               | yes
+Boris | finds Tasks in Box                                 | nothing
+Anna  | lets Boris see Five                                | yes
+Boris | finds Tasks in Box                                 | Five
+Anna  | takes Five out of Inner                            | yes
+Boris | finds Tasks in Box                                 | nothing
+Anna  | takes from Boris the Right on Five                 | yes
+Boris | finds Tasks                                        | nothing
+
+# ---- a number goes by its number and not by its first letter
+Boris | writes the task Small of size 3                    | yes
+Boris | writes the task Large of size 10.5                 | yes
+Boris | writes the task Middle of size 9.5                 | yes
+Boris | finds Tasks in the order of record.size            | Large, Middle, Small
+
+# ---- a whole day stands among the moments, as its beginning in UTC, and what has no day stands last both ways
+Carl  | writes the task Noon due 2026-01-02T12:00:00Z      | yes
+Carl  | writes the task Never                              | yes
+Carl  | writes the task Second due 2026-01-02              | yes
+Carl  | writes the task Late due 2026-01-01T23:30:00-05:00 | yes
+Carl  | writes the task Third due 2026-01-03               | yes
+Carl  | writes the task Nowhen                             | yes
+Carl  | writes the task Dusk due 2026-01-01T23:59:59Z      | yes
+Carl  | writes the task First due 2026-01-01               | yes
+Carl  | writes the task Someday                            | yes
+Carl  | writes the task Unset                              | yes
+Carl  | finds Tasks in the order of -record.due, three at a time | First, Dusk, Second, Late, Noon, Third, Never, Nowhen, Someday, Unset
+Carl  | finds Tasks in the order of record.due, three at a time | Third, Noon, Late, Second, Dusk, First, Unset, Someday, Nowhen, Never
+
+# ---- who has a Right on a Node: they themselves and those they see. That there are others is not told
+Anna  | lets Boris see Three                               | yes
+Anna  | lets Fay see Three                                 | yes
+Anna  | lets Eve see Three                                 | yes
+Anna  | asks who has a Right on Three                      | Anna, Boris, Eve, Fay
+Boris | asks who has a Right on Three                      | Anna, Boris, Fay
+Eve   | asks who has a Right on Three                      | Anna, Eve
+Carl  | asks who has a Right on Three                      | not there
+Anna  | takes from Eve the Right on Three                  | yes
+
+# ---- whoever asks an address in is told the address until they came in, in the same words whether somebody has it or not
+Boris | proves the address boris@example.test              | yes
+Anna  | makes the Group Press                              | yes
+Anna  | asks boris@example.test into Press                 | yes
+Anna  | asks nobody@example.test into Press                | yes
+Anna  | asks what they gave on Press                       | boris@example.test, nobody@example.test
+Anna  | asks who has a Right on Press                      | Anna
+Boris | says yes to Press                                  | yes
+Anna  | asks what they gave on Press                       | Boris, nobody@example.test
+Anna  | asks who has a Right on Press                      | Anna, Boris
+
+# ---- who keeps a Group is told each Group that has a Right in it, also one they do not see, and ends it
+Eve   | makes the Group Den                                | yes
+Anna  | has for Den a Right in Press                       | yes
+Anna  | asks who has a Right on Press                      | Anna, Boris, Den, Eve
+Boris | asks who has a Right on Press                      | Anna, Boris
+Anna  | ends the Right of Den in Press                     | yes
+Anna  | asks who has a Right on Press                      | Anna, Boris
+Eve   | asks who has a Right on Press                      | not there
+
+# ---- what has ended is left out, unless it is asked for
+Anna  | ends Four                                          | yes
+Anna  | finds Tasks                                        | Five, Three, Two, One
+Anna  | finds Tasks, the ended too                         | Five, Four, Three, Two, One
+Anna  | counts Tasks                                       | 4
+
+# ---- an earlier text stays whole, and is only for whoever may change it
+Anna  | lets Boris see One                                 | yes
+Anna  | makes of One the task First due 2026-01-04         | yes
+Anna  | reads version 1 of One                             | One, 2026-01-03
+Anna  | reads version 2 of One                             | First, 2026-01-04
+Boris | reads version 1 of One                             | nothing
+Boris | opens One                                          | First, 2026-01-04
+Anna  | opens the edits of One                             | One, 2026-01-03
+Boris | opens the edits of One                             | nothing
+Eve   | opens One                                          | not there
+
+# ---- what changed, once and in order, and a slow write is not missed. Whoever only sees a Node hears what people noted on it, and not what was done to it
+Anna  | goes on from now                                   | nothing
+Boris | goes on from now                                   | nothing
+Eve   | goes on from now                                   | nothing
+Anna  | writes the task Six                                | yes
+Anna  | makes of One the task Third due 2026-01-05         | yes
+Boris | hears what changed                                 | nothing
+Anna  | notes something on One                             | yes
+Boris | hears what changed                                 | One
+Anna  | hears what changed                                 | Six, One
+Anna  | hears what changed                                 | nothing
+Anna  | writes Slow while Fast is written and heard of     | Fast
+Anna  | hears what changed                                 | Slow
+Eve   | hears what changed                                 | nothing
+Eve   | asks as the Worker which Nodes changed             | no: by the key they came by nobody does this
+
+# ---- by what they are linked to: of several, one is enough; of several ways, each must be there
+Anna  | writes the collection Acme                         | yes
+Anna  | writes the collection Bolt                         | yes
+Anna  | writes the collection Dora                         | yes
+Anna  | writes the collection Vaasa                        | yes
+Anna  | writes the collection Finland                      | yes
+Anna  | writes the task Call due 2026-03-01                | yes
+Anna  | writes the task Mail due 2026-01-01                | yes
+Anna  | writes the task Visit due 2026-02-01               | yes
+Anna  | ties Call to Acme                                  | yes
+Anna  | ties Mail to Acme                                  | yes
+Anna  | ties Visit to Acme                                 | yes
+Anna  | ties Call to Dora                                  | yes
+Anna  | ties Six to Bolt                                   | yes
+Anna  | finds Tasks tied to Acme                           | Visit, Mail, Call
+Anna  | finds Tasks tied to Acme in the order of record.due | Call, Visit, Mail
+Anna  | finds Tasks tied to Acme, with the words mail      | Mail
+Anna  | finds Tasks tied to Acme and to Dora               | Call
+Anna  | finds Tasks tied to Dora or Bolt                   | Call, Six
+Anna  | finds what Call is tied to                         | Dora, Acme
+Anna  | counts Tasks tied to Acme                          | 3
+
+# ---- a link that repeats: a company in a city, the city in a country. A circle ends
+Anna  | places Acme in Vaasa                               | yes
+Anna  | places Vaasa in Finland                            | yes
+Anna  | places Bolt in Finland                             | yes
+Anna  | finds Tasks tied to what is placed in Vaasa        | Visit, Mail, Call
+Anna  | places Finland in Acme                             | yes
+Anna  | finds Tasks tied to what is placed in Finland      | Visit, Mail, Call, Six
+
+# ---- a way goes on only through what one sees and what has not ended, and nobody is told that there is more
+Anna  | lets Boris see Call                                | yes
+Boris | finds Tasks tied to Acme                           | nothing
+Anna  | lets Boris see Acme                                | yes
+Boris | finds Tasks tied to Acme                           | Call
+Boris | counts Tasks tied to Acme                          | 1
+Anna  | lets Boris see Finland                             | yes
+Boris | finds Tasks tied to what is placed in Finland      | nothing
+Anna  | lets Boris see Vaasa                               | yes
+Boris | finds Tasks tied to what is placed in Finland      | Call
+Eve   | finds Tasks tied to Acme                           | nothing
+Anna  | ends Vaasa                                         | yes
+Anna  | finds Tasks tied to what is placed in Finland      | Six
+Anna  | finds Tasks tied to what is placed in Vaasa        | Visit, Mail, Call, Six
+
+# ---- of two ways one is enough. Whoever is found by both comes once, and is counted once. Two entries must both hold, as before
+Anna  | finds Tasks tied to Dora, or to what is placed in Finland           | Call, Six
+Anna  | finds Tasks tied to Acme, or to what is placed in Finland           | Visit, Mail, Call, Six
+Anna  | finds Tasks tied to Bolt, or to what is placed in Finland           | Six
+Anna  | counts Tasks tied to Bolt, or to what is placed in Finland          | 1
+Anna  | finds Tasks tied to Acme, or to what is placed in Finland, and to Dora | Call
+Boris | finds Tasks tied to Dora, or to what is placed in Finland           | nothing
+
+# ---- a Node that everybody sees, and strangers tie theirs to: each finds what is their own, is not held up or refused for what others tied, and is not told that they did
+Dana  | writes the collection Land                         | yes
+Dana  | lets everybody see Land                            | yes
+Dana  | lets 2000 links into a Node be read as they stand | yes
+Anna  | ties Six to Land                                   | yes
+Boris | ties Small to Land                                 | yes
+Boris | writes the collection Town                         | yes
+Boris | places Town in Land                                | yes
+Boris | ties Large to Town                                 | yes
+Boris | looks at all of Land, and remembers it             | Small, Town
+Dana  | goes on from now                                   | nothing
+Boris | goes on from now                                   | nothing
+Eve   | writes the task Loud                               | yes
+Eve   | ties Loud to Land                                  | yes
+Eve   | ties 6000 more to Land                             | yes
+Dana  | hears what changed                                 | nothing
+Boris | hears what changed                                 | nothing
+Boris | looks at all of Land, and it is as remembered      | yes
+Dana  | asks what was tied to Land                         | nothing
+Boris | finds Tasks tied to Land                           | Small
+Boris | counts Tasks tied to Land                          | 1
+Boris | finds Tasks tied to what is placed in Land         | Large
+Boris | finds Tasks tied to Land, or to what is placed in Land | Large, Small
+Boris | goes through few links to find what is tied to Land | yes
+Anna  | finds Tasks tied to Land                           | Six
+Boris | ties Middle to Land while Eve ties another to it   | yes
+Boris | finds Tasks tied to Land                           | Middle, Small
+
+# ---- whoever may change it is told what they tied to it themselves. And too many of one's own are refused, not cut short
+Dana  | writes the task Own                                | yes
+Dana  | ties Own to Land                                   | yes
+Dana  | hears what changed                                 | Own, Land
+Dana  | asks what was tied to Land                         | one
+Eve   | finds Tasks tied to Land                           | no: ask for fewer
+Eve   | counts Tasks tied to Land                          | no: ask for fewer
+
+# ---- a long history
+Eve   | says 2000 things about Land                        | yes
+Boris | reads the last 100 Facts of Land                   | 100 Facts
+
+# ---- among people who know each other it is told: whoever owns a Node hears what a colleague ties to it, and what is to end with it. Not when a stranger sees it too
+Anna  | writes the task Boat                               | yes
+Anna  | lets Boris see Boat                                | yes
+Boris | writes the task Sail                               | yes
+Boris | writes the task Mast                               | yes
+Anna  | goes on from now                                   | nothing
+Boris | ties Sail to Boat                                  | yes
+Anna  | hears what changed                                 | Boat
+Anna  | asks what was tied to Boat                         | one
+Boris | lets Mast belong to Boat                           | yes
+Anna  | hears what changed                                 | Boat
+Anna  | asks what was tied to Boat                         | many
+Dana  | goes on from now                                   | nothing
+Boris | lets Mast belong to Land                           | yes
+Dana  | hears what changed                                 | nothing
+
+# ---- where it was filed is said of a Node when whoever files it may change it: also when they made it in the same write, and no more once they may only see it
+Anna  | makes the Group Yard                               | yes
+Anna  | asks Boris to change in Yard, and they come        | yes
+Boris | writes the collection Drawer                       | yes
+Boris | writes the collection Tray                         | yes
+Boris | writes the task Pole in Yard and puts it in Drawer, in one write | yes
+Boris | asks where Pole was filed                         | one
+Anna  | asks where Pole was filed                         | one
+Anna  | limits Boris in Yard to see                        | yes
+Boris | writes the task Beam in Yard and puts it in Drawer, in one write | no
+Boris | puts Pole in Tray                                  | yes
+Anna  | asks where Pole was filed                         | one
+Boris | asks where Pole was filed                         | nothing
+
+# ---- whoever once saw a Node and tied thousands to it does not make it slow for ever, when they see it no more
+Dana  | takes back that everybody sees Land                | yes
+Eve   | finds Tasks tied to Land                           | nothing
+Dana  | finds Tasks tied to Land                           | Own
+Dana  | goes through no more than a page looks at to find what is tied to Land | yes
+
+# ---- in a Collection one sees, no refusal tells how much lies there that one does not see
+Anna  | writes the collection Chest                        | yes
+Anna  | writes the task Pin due 2026-02-01                 | yes
+Anna  | writes the task Nut due 2026-02-02                 | yes
+Anna  | puts Pin in Chest                                  | yes
+Anna  | puts Nut in Chest                                  | yes
+Anna  | lets Boris see Chest                               | yes
+Dana  | lets 1 be sorted at once                           | yes
+Anna  | finds Tasks in Chest in the order of record.due    | no: ask for fewer
+Boris | finds Tasks in Chest in the order of record.due    | nothing

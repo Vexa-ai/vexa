@@ -1,1 +1,1 @@
-"""The Gmail and Google Calendar calls the broker has code for."""
+"""Signing in at Google, consent at any provider, and the changes of a Google calendar."""

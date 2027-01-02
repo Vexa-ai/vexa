@@ -1,0 +1,186 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:brain:contract:by_hand.v1",
+ "title": "by_hand.v1 · what a person does at the Broker with what is their own",
+ "description": "A person connects a service and ends it, by a press on a page of the API. The API asks as that person, by POST, with a statement of who they are that is good for one request (role `human` of broker/contracts/credential-broker.v1). A key goes through here once, towards the Broker; no answer holds one.",
+ "$ref": "#/$defs/by_hand",
+ "$defs": {
+  "uuid": {"$ref": "urn:brain:contract:broker.v1#/$defs/uuid"},
+  "sum": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "binds the yes to exactly what the page showed"},
+  "text": {"type": "string", "minLength": 1},
+  "way": {"type": "string", "pattern": "^https://", "description": "where the person goes on to. Its `state` begins with vxc_ for a sign-in and with vxo_ for an app of their own, and by it the answer is known"},
+  "calls": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["path", "args", "reads"],
+   "properties": {"path": {"type": "string"}, "args": {"type": "array", "items": {"type": "string"}}, "reads": {"type": "string", "description": "what it reads, in words"}}}},
+  "group": {"oneOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}], "description": "the Group whose people may use it too. null: nobody but its owner"},
+  "group_name": {"type": ["string", "null"], "maxLength": 200, "description": "null together with `group`"},
+  "limits": {"type": "object", "additionalProperties": false, "required": ["unit", "month"], "description": "in US cents, `unit` for one job, never more than `month`",
+   "properties": {"unit": {"type": "integer", "minimum": 1}, "month": {"type": "integer", "minimum": 1}}},
+  "purpose": {"enum": ["live_notes", "web", "both", "chat", "chat_notes", "chat_web", "chat_both", "chat_tools", "chat_notes_tools", "chat_web_tools", "chat_both_tools"],
+   "description": "one word for each set of uses a key to a model is let do"},
+
+  "by_hand": {
+   "type": "object", "additionalProperties": false, "required": ["asks", "answers"],
+   "properties": {
+    "asks": {"type": "object", "additionalProperties": false, "required": ["path", "body"], "properties": {"path": {"type": "string"}, "body": {"type": "object"}}},
+    "answers": {"type": "object", "additionalProperties": false, "required": ["status", "body"], "properties": {"status": {"enum": [200, 401, 403, 404, 409, 503]}, "body": {"type": "object"}}}
+   },
+   "oneOf": [{"$ref": "#/$defs/view"}, {"$ref": "#/$defs/connect"}, {"$ref": "#/$defs/came_back"}, {"$ref": "#/$defs/disconnect"},
+             {"$ref": "#/$defs/sign_in"}, {"$ref": "#/$defs/key_for_grant"}, {"$ref": "#/$defs/account_for_grant"}]
+  },
+
+  "view": {
+   "description": "How a Connection stands that this person described for a key or an app of their own, `{id}` its Node. Nothing is kept by it.",
+   "properties": {
+    "asks": {"properties": {
+     "path": {"pattern": "^/api/own/[0-9a-f-]{36}/view$"},
+     "body": {"additionalProperties": false, "required": ["body"], "properties": {
+      "body": {"type": "object", "description": "the text of the Connection, as its owner reads it"},
+      "models": {"type": "array", "items": {"$ref": "urn:brain:contract:inference.v1#/$defs/asked_model"}, "description": "the models of the Brain, for `web_most`"}}}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"oneOf": [{"$ref": "#/$defs/own_key"}, {"$ref": "#/$defs/own_app"}, {"$ref": "#/$defs/not_as_described"}]}}},
+     {"$ref": "#/$defs/own_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "own_key": {
+   "type": "object", "additionalProperties": false,
+   "required": ["status", "kind", "id", "title", "host", "address", "warning", "why", "key_hint", "key_in", "headers", "calls", "checked", "replaces", "hash"],
+   "properties": {
+    "status": {"const": "ok"}, "kind": {"const": "key"}, "id": {"$ref": "#/$defs/uuid"},
+    "title": {"$ref": "#/$defs/text", "description": "a name only for an address the Broker knows, else the address itself"},
+    "host": {"type": "string"}, "address": {"type": "string", "pattern": "^https?://", "description": "where the calls really go"},
+    "warning": {"type": "string", "description": "empty for none"}, "why": {"type": "string"}, "key_hint": {"type": "string"},
+    "key_in": {"type": "string", "description": "where in a call the key goes, in words"},
+    "headers": {"type": "object", "additionalProperties": {"type": "string"}}, "calls": {"$ref": "#/$defs/calls"},
+    "checked": {"type": "boolean", "description": "what else the key can do is looked at when it is given"},
+    "replaces": {"$ref": "#/$defs/replaces"}, "hash": {"$ref": "#/$defs/sum"},
+    "kept": {"$ref": "#/$defs/kept"},
+    "consent": {
+     "type": "object", "additionalProperties": false, "required": ["label", "web", "chat", "chat_tools", "for_all", "detail", "web_most"],
+     "description": "only of a key to a model: the words of each use, which the person says yes to. `label` is that of live notes",
+     "properties": {
+      "label": {"type": "string"}, "web": {"type": "string"}, "chat": {"type": "string"}, "chat_tools": {"type": "string"}, "for_all": {"type": "string"}, "detail": {"type": "string"},
+      "web_most": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}, "description": "by the name of each model of `models`, the US cents a web update with it reserves"}}},
+    "saved": {
+     "type": "object", "additionalProperties": false, "required": ["version", "purpose", "limits", "stands_still", "for_all"],
+     "description": "only of a key to a model that is kept: what its owner said yes to",
+     "properties": {
+      "version": {"type": "string"}, "purpose": {"oneOf": [{"$ref": "#/$defs/purpose"}, {"type": "null"}]},
+      "limits": {"oneOf": [{"$ref": "#/$defs/limits"}, {"type": "object", "maxProperties": 0}]},
+      "stands_still": {"type": "boolean", "description": "its terms let it do more, or cost more, than was said yes to: nothing is asked until one more press"},
+      "for_all": {"type": "boolean"},
+      "consent_revision": {"type": "integer", "description": "the number of the yes to chat_tools"},
+      "listener": {"type": "string", "description": "how live notes went in the last hour, in words"}}}
+   }
+  },
+  "own_app": {
+   "type": "object", "additionalProperties": false,
+   "required": ["status", "kind", "id", "title", "why", "provider", "authorize_base", "redirect_uri", "scopes", "host", "warning", "calls", "hash", "replaces", "client"],
+   "properties": {
+    "status": {"const": "ok"}, "kind": {"const": "oauth"}, "id": {"$ref": "#/$defs/uuid"}, "title": {"$ref": "#/$defs/text"}, "why": {"type": "string"},
+    "provider": {"type": "string"}, "authorize_base": {"type": "string", "pattern": "^https://", "description": "`authorize_url` begins with it"},
+    "redirect_uri": {"type": ["string", "null"], "description": "what the person sets in their app"}, "scopes": {"type": "array", "items": {"type": "string"}},
+    "host": {"type": "string"}, "warning": {"type": "string"}, "calls": {"$ref": "#/$defs/calls"}, "hash": {"$ref": "#/$defs/sum"}, "replaces": {"$ref": "#/$defs/replaces"},
+    "client": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["client_id", "at"], "properties": {"client_id": {"type": "string"}, "at": {"type": "integer"}}}],
+     "description": "the app that is kept. Its secret is never said"},
+    "kept": {"$ref": "#/$defs/kept"}
+   }
+  },
+  "replaces": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["group_name"], "properties": {"group_name": {"type": ["string", "null"]}}}],
+   "description": "another Connection of theirs to the same address, whose key goes when this one is given"},
+  "kept": {"type": "object", "additionalProperties": false, "required": ["group"], "properties": {"group": {"$ref": "#/$defs/group"}}, "description": "its key or app is kept: it need not be given again"},
+  "not_as_described": {
+   "description": "it cannot be connected as it is described. With `no` the words are for whoever described it",
+   "oneOf": [
+    {"type": "object", "additionalProperties": false, "required": ["status", "why"], "properties": {"status": {"const": "no"}, "why": {"$ref": "#/$defs/text"}}},
+    {"type": "object", "additionalProperties": false, "required": ["status", "reason", "why"], "properties": {"status": {"const": "refused"}, "reason": {"const": "unknown_provider"}, "why": {"$ref": "#/$defs/text"}}}]
+  },
+
+  "connect": {
+   "description": "The yes of its owner, with what the service needs. It is tried at the service, and kept only when it works.",
+   "properties": {
+    "asks": {"properties": {"path": {"pattern": "^/api/own/[0-9a-f-]{36}/connect$"}, "body": {"oneOf": [
+     {"additionalProperties": false, "required": ["key", "group", "group_name", "hash"], "dependentRequired": {"purpose": ["limits"]}, "properties": {
+      "key": {"type": "string", "maxLength": 4096, "description": "empty: the one that is kept stays, and only what stands beside it is new"},
+      "group": {"$ref": "#/$defs/group"}, "group_name": {"$ref": "#/$defs/group_name"}, "hash": {"$ref": "#/$defs/sum"},
+      "purpose": {"$ref": "#/$defs/purpose"}, "limits": {"$ref": "#/$defs/limits"},
+      "for_all": {"const": true, "description": "it pays for everybody here who has none. That only a Keeper of the Brain says so, the API sees to"}}},
+     {"additionalProperties": false, "required": ["client_id", "client_secret", "group", "group_name", "hash"], "properties": {
+      "client_id": {"type": "string", "minLength": 1, "maxLength": 300},
+      "client_secret": {"type": "string", "maxLength": 500, "description": "empty: the one that is kept with this client_id stays"},
+      "group": {"$ref": "#/$defs/group"}, "group_name": {"$ref": "#/$defs/group_name"}, "hash": {"$ref": "#/$defs/sum"}}}]}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["status", "title"], "properties": {"status": {"const": "connected"}, "title": {"$ref": "#/$defs/text"},
+       "checked": {"type": "boolean", "description": "of a key: the service said what it may do"}, "replaced": {"type": "integer", "minimum": 0, "description": "of a key: how many others to this address went for it"}}},
+      {"type": "object", "additionalProperties": false, "required": ["status", "authorize_url", "title"], "properties": {"status": {"const": "authorize"}, "authorize_url": {"$ref": "#/$defs/way"}, "title": {"$ref": "#/$defs/text"}},
+       "description": "an app: the person goes on to the service, and nothing is connected yet"},
+      {"type": "object", "additionalProperties": false, "required": ["status", "title", "why"], "properties": {"status": {"const": "no"}, "title": {"$ref": "#/$defs/text"}, "why": {"$ref": "#/$defs/text"}},
+       "description": "the key did not work, and nothing was kept. `why` is shown to the person"}]}}},
+     {"$ref": "#/$defs/own_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "came_back": {
+   "description": "The person came back from the service with an app of their own. A `state` is good once, for the one who began it, for the minutes of `connect_minutes`.",
+   "properties": {
+    "asks": {"properties": {"path": {"const": "/api/own/callback"}, "body": {"additionalProperties": false, "required": ["state"], "properties": {
+     "state": {"type": "string", "pattern": "^vxo_"}, "code": {"type": "string"}, "error": {"type": "string", "description": "the service's own word, when they said no there"}}}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"type": "object", "additionalProperties": false, "required": ["status", "title", "rid", "group"], "properties": {
+      "status": {"const": "connected"}, "title": {"$ref": "#/$defs/text"}, "rid": {"$ref": "#/$defs/uuid", "description": "the Connection"}, "group": {"$ref": "#/$defs/group"}}}}},
+     {"$ref": "#/$defs/own_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "disconnect": {
+   "description": "Its owner ends it: the key or the app goes, and the service is told where it takes that.",
+   "properties": {
+    "asks": {"properties": {"path": {"pattern": "^/api/own/[0-9a-f-]{36}/disconnect$"}, "body": {"maxProperties": 0}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"type": "object", "additionalProperties": false, "required": ["status", "rid"], "properties": {"status": {"const": "disconnected"}, "rid": {"$ref": "#/$defs/uuid"}}}}},
+     {"$ref": "#/$defs/own_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "own_no": {
+   "description": "404 for not_found, which also an end is told when nothing is kept; 409 for every other word; 503 when it may succeed later. `why` is a sentence for the person, where there is one",
+   "oneOf": [
+    {"properties": {"status": {"const": 404}, "body": {"type": "object", "additionalProperties": false, "required": ["status", "reason"], "properties": {"status": {"const": "refused"}, "reason": {"const": "not_found"}, "why": {"type": "string"}}}}},
+    {"properties": {"status": {"const": 409}, "body": {"type": "object", "additionalProperties": false, "required": ["status", "reason"], "properties": {"status": {"const": "refused"}, "reason": {"type": "string", "not": {"const": "not_found"}}, "why": {"type": "string"}}}}},
+    {"properties": {"status": {"const": 503}, "body": {"type": "object", "additionalProperties": false, "required": ["status", "reason", "retry_after"], "properties": {"status": {"const": "failed"}, "reason": {"type": "string"}, "retry_after": {"type": "integer", "minimum": 1}}}}}]
+  },
+
+  "sign_in": {
+   "description": "A sign-in at the service begins, for a Grant this person wrote, `{id}` its Node. What came back from it goes to /api/auth/callback.",
+   "properties": {
+    "asks": {"properties": {"path": {"pattern": "^/api/broker-grants/[0-9a-f-]{36}/authorize$"}, "body": {"maxProperties": 0}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"type": "object", "additionalProperties": false, "required": ["authorize_url", "connection_id"], "properties": {"authorize_url": {"$ref": "#/$defs/way"}, "connection_id": {"$ref": "#/$defs/uuid", "description": "the Grant"}}}}},
+     {"$ref": "#/$defs/grant_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "key_for_grant": {
+   "description": "A key this person made at the service, in place of the sign-in there. The service is asked whose it is before it is kept.",
+   "properties": {
+    "asks": {"properties": {"path": {"pattern": "^/api/broker-grants/[0-9a-f-]{36}/key$"}, "body": {"additionalProperties": false, "required": ["key"], "properties": {"key": {"type": "string", "minLength": 8, "maxLength": 4096}}}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"type": "object", "additionalProperties": false, "required": ["status", "connection_id"], "properties": {"status": {"const": "connected"}, "connection_id": {"$ref": "#/$defs/uuid", "description": "the Grant"}}}}},
+     {"$ref": "#/$defs/grant_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "account_for_grant": {
+   "description": "An account at a service that the Broker keeps apart from the Grant, `{id}` what it calls it: from now on this Grant may use it.",
+   "properties": {
+    "asks": {"properties": {"path": {"pattern": "^/api/connections/[0-9a-f]{32}/grant$"}, "body": {"additionalProperties": false, "required": ["grant"], "properties": {"grant": {"$ref": "#/$defs/uuid"}}}}},
+    "answers": {"oneOf": [
+     {"properties": {"status": {"const": 200}, "body": {"type": "object", "additionalProperties": false, "required": ["grant", "state"], "properties": {"grant": {"$ref": "#/$defs/uuid"}, "state": {"const": "active"}}}}},
+     {"$ref": "#/$defs/grant_no"}, {"$ref": "#/$defs/not_heard"}]}
+   }
+  },
+  "grant_no": {
+   "description": "409: refused as it is, 503: later perhaps. `reason` is one fixed word, such as key_refused, key_too_wide or grant_already_active",
+   "properties": {"status": {"enum": [409, 503]}, "body": {"type": "object", "additionalProperties": false, "required": ["detail", "reason"], "properties": {"detail": {"type": "string"}, "reason": {"type": "string"}}}}
+  },
+  "not_heard": {
+   "description": "before anything was looked at: 401 and 403 the statement of who asks, 503 a Broker that is not set up",
+   "properties": {"status": {"enum": [401, 403, 503]}, "body": {"type": "object", "additionalProperties": false, "required": ["detail"], "properties": {"detail": {"type": "string"}}}}
+  }
+ }
+}

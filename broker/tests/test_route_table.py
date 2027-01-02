@@ -9,7 +9,8 @@ route nothing owns). Each test fails the build:
    signs) as every role the broker still holds, with and without a trailing slash (404, the
    framework's own); every other method, and unsigned calls or a role it no longer holds, 401;
 4. no source file names the deleted senders (SMTP, Telegram, custom-service calls, calendar invites
-   to guests, Git and model-key hand-outs), but for the folder and the rows of the deployment `own`;
+   to guests, Git and model-key hand-outs), but for the folder and the rows of the deployment `own`; and no file at all names
+   an address by which Gmail sends;
 5. `brain` and `bots` serve the routes named here and no other, and `own` is never mounted with a brain.
 """
 from __future__ import annotations
@@ -110,6 +111,12 @@ def test_a_head_only_route_is_seen_by_the_check(broker, spec):
         route_table.check_app(app, route_table.served(spec, "brain"))
 
 
+def test_a_route_with_no_method_is_seen_by_the_check():
+    class Mount:
+        path = "/x"
+    assert route_table._pairs(Mount()) == {("*", "/x", "Mount")}
+
+
 def test_a_listed_route_nobody_serves_stops_the_app(spec):
     with pytest.raises(ValueError, match="listed but not served"):
         route_table.check_app(FastAPI(), spec)
@@ -182,6 +189,18 @@ def test_no_source_names_a_deleted_sender():
     assert hits == []
 
 
+#: A word split in two would pass. What holds is `catalog.SENDS`, by which a Connection with such a path is refused; this is the tripwire.
+GMAIL_SENDS = re.compile(r"(?i)(/messages/send|/drafts/send|upload/gmail|messages\.send|drafts\.send|"
+                         r"gmail[^\n\"']{0,80}[/.:]send\b|\bsendAs\b|forwardingAddresses|/settings/)")
+
+
+def test_no_source_names_an_address_by_which_gmail_sends():
+    texts = [p for p in sorted(SRC.rglob("*")) if p.is_file() and p.suffix in (".py", ".json", ".txt", ".toml", ".yaml", ".yml", ".md")]
+    assert [f"{p.name}: {m.group(0)}" for p in texts for m in GMAIL_SENDS.finditer(p.read_text(errors="replace"))] == []
+    for bad in ("/gmail/v1/users/me/messages/send", "/upload/gmail/v1/users/me/messages", "client.drafts.send(", "gmail.users.messages.send"):
+        assert GMAIL_SENDS.search(bad), bad
+
+
 # --- 5 ------------------------------------------------------------------------------------------
 BOTS_KEY = "VEXA_CONNECTIONS_BOTS_KEY_FILE"
 EVERY_KEY = (BOTS_KEY, "VEXA_CONNECTIONS_GIT_KEY_FILE", "VEXA_CONNECTIONS_SENSORS_KEY_FILE")
@@ -194,7 +213,7 @@ BRAIN = {
     ("GET", "/api/connections"),
     ("POST", "/api/setup"),
     ("POST", "/api/connections/{cid}/authorize"),
-    ("GET", "/api/auth/callback/google"),
+    ("GET", "/api/auth/callback"),
     ("POST", "/api/connections/{cid}/disconnect"),
     ("POST", "/api/connections/{cid}/delete"),
     ("POST", "/api/connections/erase"),
@@ -216,13 +235,14 @@ BRAIN = {
     ("POST", "/held/redeem"),
     ("POST", "/held/state"),
     ("POST", "/api/broker-grants/{gid}/authorize"),
+    ("POST", "/api/broker-grants/{gid}/key"),
     ("POST", "/api/broker-grants/{gid}/e2e"),
     ("POST", "/api/connections/{account}/grant"),
     ("POST", "/api/own/{rid}/view"),
     ("POST", "/api/own/{rid}/connect"),
     ("POST", "/api/own/callback"),
     ("POST", "/api/own/{rid}/disconnect"),
-    ("POST", "/own"), ("POST", "/recap"),
+    ("POST", "/own"),
 }
 
 

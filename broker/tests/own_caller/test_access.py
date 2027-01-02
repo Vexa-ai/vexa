@@ -119,7 +119,7 @@ def test_one_key_for_two_roles_refuses_the_boot(tmp_path, keys, mine, theirs):
 
 def test_only_own_has_a_route_of_this_folder(broker):
     mine = {(r["method"], r["path"]) for r in SPEC["routes"] if r.get("deployments") == ["own"]}
-    assert len(mine) == 13 and mine < set(OPENS)
+    assert len(mine) == 14 and mine < set(OPENS)
     for deployment in ("brain", "bots"):
         assert not mine & route_table.table(create_app(broker, routes=deployment))
 
@@ -134,7 +134,7 @@ def test_a_call_of_an_own_route_elsewhere_is_told_the_setting_and_nothing_else(s
     """One answer for everybody, made before a key or a body is looked at; no route opens and nothing is read."""
     client = TestClient(create_app(CommonBroker(settings, store), routes=deployment))
     asked = _asked(deployment)
-    assert len(asked) == (13 if deployment == "brain" else 23)
+    assert len(asked) == (14 if deployment == "brain" else 23)
     store.put("git/pat/2", {"value": "kept"})
     store.calls.clear()
     for method, path in asked:

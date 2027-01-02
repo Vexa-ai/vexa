@@ -1,0 +1,1227 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://example.test/contracts/api.v2/api.schema.json",
+ "title": "What the Brain is asked over HTTP, and what it answers",
+ "$defs": {
+  "id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "id_or_made": {
+   "anyOf": [{"$ref": "#/$defs/id"}, {"type": "string", "pattern": "^\\$[a-z][a-z0-9_]*$"}],
+   "$comment": "in a list of operations: `$name`, what an earlier one called by `as`"
+  },
+  "time": {"type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(Z|[+-]\\d\\d:\\d\\d)$"},
+  "name": {"type": "string", "minLength": 1, "maxLength": 400, "$comment": "what a Node is found by, in a Group or in the whole Brain"},
+  "place": {"type": "string", "minLength": 1, "maxLength": 4000, "$comment": "where to read on from. It is encrypted: it holds for this caller and this question"},
+  "request": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$", "$comment": "the number of a request: sent again with the same words it is done once"},
+  "body": {
+   "type": "object",
+   "required": ["kind"],
+   "properties": {"kind": {"type": "string", "minLength": 1}},
+   "$comment": "the text of a Node: its Kind, and what the Kind says"
+  },
+  "fact": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "by", "at", "source", "body"],
+   "properties": {"id": {"type": "integer"}, "by": {"$ref": "#/$defs/id"}, "at": {"$ref": "#/$defs/time"}, "source": {"type": "string"}, "body": {"type": "object"}}
+  },
+  "tie": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "kind", "way", "by", "at"],
+   "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "kind": {"type": "string"},
+    "way": {"enum": ["out", "in"]},
+    "by": {"$ref": "#/$defs/id"},
+    "at": {"$ref": "#/$defs/time"},
+    "until": {"$ref": "#/$defs/time"},
+    "readable": {"type": "boolean", "$comment": "may the caller open the other end"},
+    "ended": {"const": true, "$comment": "the other end has ended"},
+    "body": {"type": "object", "$comment": "the fields of the other end that were asked for. Left out: they were not, or it may not be read"}
+   },
+   "$comment": "a Link, seen from one of its Nodes. `id` is the other end"
+  },
+  "right": {
+   "type": "object",
+   "additionalProperties": false,
+   "$comment": "one Account that has a Right on a Node, or in a Group, by whatever Group it comes to them; and to who keeps a Group, each Group that was given a Right in it",
+   "required": ["holder", "kind", "readable"],
+   "properties": {
+    "holder": {"$ref": "#/$defs/id"},
+    "kind": {"enum": ["see", "change", "keep"]},
+    "readable": {"type": "boolean"},
+    "name": {"type": "string", "$comment": "of a Group that I do not see: of it I am told no more"}
+   }
+  },
+  "right_given": {
+   "type": "object",
+   "additionalProperties": false,
+   "$comment": "a Right that I or a program of mine gave in a Group",
+   "required": ["holder", "node", "kind", "state", "by", "at", "readable"],
+   "properties": {
+    "holder": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "null: it was sent to an address, and nobody came in by it yet"},
+    "node": {"$ref": "#/$defs/id", "$comment": "the Group"},
+    "kind": {"enum": ["see", "change", "keep"]},
+    "state": {"enum": ["now", "sent"], "$comment": "sent: I asked this address in, and they did not come yet"},
+    "by": {"$ref": "#/$defs/id"},
+    "at": {"$ref": "#/$defs/time"},
+    "readable": {"type": "boolean"},
+    "until": {"$ref": "#/$defs/time"},
+    "address": {"type": "string"},
+    "program": {"type": "string", "$comment": "my program that gave it, by its name"}
+   }
+  },
+  "node": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "kind", "rev", "owner", "by", "at", "may_change", "may_share", "trusted"],
+   "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "kind": {"type": "string"},
+    "rev": {"type": "integer", "minimum": 1},
+    "owner": {"$ref": "#/$defs/id"},
+    "by": {"$ref": "#/$defs/id"},
+    "at": {"$ref": "#/$defs/time"},
+    "may_change": {"type": "boolean"},
+    "may_share": {"type": "boolean", "$comment": "I may let it lie in one more Group, as far as the one it stands in says"},
+    "trusted": {"type": "boolean"},
+    "inside_only": {"const": true, "$comment": "it goes out by no Site, and nothing that lies in it does. Left out: it is not marked so"},
+    "stands_in": {"$ref": "#/$defs/id", "$comment": "the one Group it stands in. Left out: I am not in that one"},
+    "ended": {"$ref": "#/$defs/time"},
+    "body": {"type": "object"},
+    "facts": {"type": "array", "items": {"$ref": "#/$defs/fact"}},
+    "links": {"type": "array", "items": {"$ref": "#/$defs/tie"}},
+    "rights": {"type": "array", "items": {"$ref": "#/$defs/right"}},
+    "next": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [],
+     "properties": {"facts": {"$ref": "#/$defs/place"}, "links": {"$ref": "#/$defs/place"}, "rights": {"$ref": "#/$defs/place"}}
+    },
+    "left_out": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "bytes"],
+      "properties": {"name": {"type": "string"}, "bytes": {"type": "integer", "minimum": 0}, "fields": {"type": "object"}}
+     }
+    },
+    "path": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+    "untaken": {"type": "string", "$comment": "of a job that waits, asked for alone: why nobody takes it: its person has not said yes, nobody asks for it as it stands now, or who is in the way, by name as far as I see them"}
+   }
+  },
+  "nodes": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["nodes", "missing", "unread"],
+   "properties": {
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "missing": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+    "unread": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+   }
+  },
+  "nodes_or_one": {
+   "description": "By ids several, by key the one of that name. With or_none=true, null where nobody has that name or the caller may not see it; without it that is a 404.",
+   "anyOf": [{"$ref": "#/$defs/nodes"}, {"$ref": "#/$defs/node"}, {"type": "null"}]
+  },
+  "found": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["nodes"],
+   "properties": {
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "next": {"$ref": "#/$defs/place"},
+    "total": {"type": "integer", "minimum": 0, "$comment": "how many there are in all, when `count` was asked. Left out: there are more than are counted at once"},
+    "unread": {"type": "array", "items": {"$ref": "#/$defs/id"}, "$comment": "of this page, but too long to stand in it: asked for by their ids. `next` goes on after them"}
+   }
+  },
+  "walked": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["nodes"],
+   "properties": {
+    "nodes": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/node"}, {"required": ["path"]}]}},
+    "next": {"$ref": "#/$defs/place"},
+    "unread": {"type": "array", "items": {"$ref": "#/$defs/id"}, "$comment": "of this page, but too long to stand in it: asked for by their ids. `next` goes on after them"}
+   }
+  },
+  "text_at": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "rev", "by", "at", "body"],
+   "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "rev": {"type": "integer", "minimum": 1},
+    "by": {"$ref": "#/$defs/id"},
+    "at": {"$ref": "#/$defs/time"},
+    "body": {"$ref": "#/$defs/body"}
+   }
+  },
+  "me": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["account", "groups", "keeps_all", "group", "works_in", "fresh", "runs_others"],
+   "properties": {
+    "account": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["id", "body", "rev"],
+     "properties": {"id": {"$ref": "#/$defs/id"}, "body": {"type": "object"}, "rev": {"type": "integer", "minimum": 1},
+                    "address": {"type": "string", "$comment": "the one I proved when I signed in. Left out: none. Of others /v1/people says it. It stands in nobody's text"}}
+    },
+    "groups": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "closed", "body", "keeper", "for_work"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string", "$comment": "left out: it has none"},
+                     "closed": {"type": "boolean", "$comment": "no Right comes into it from the Group around"},
+                     "body": {"type": "object"}, "keeper": {"type": "boolean"},
+                     "for_work": {"type": "boolean", "$comment": "people work in it, or in one that stands in it. false: a Package brought it, or it is the one a person has for themselves. No page shows such a one as a team"}}
+     }
+    },
+    "keeps_all": {"type": "boolean"},
+    "group": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "the one I work in now: the one I said, the one my person chose for this program, or the only one. null: none, or I have to say"},
+    "works_in": {"type": "array", "items": {"$ref": "#/$defs/id"}, "$comment": "those of `groups` I am asked to choose from when I make something. Of several not those made only to share something; for a person none that a Package brought: its Automations stand there, and Rights are given by it"},
+    "fresh": {"type": "boolean"},
+    "runs_others": {"type": "boolean", "$comment": "a page that somebody else made runs its script for me. false, or not known: it does not, and is shown as one sentence that says so"},
+    "acts_for": {"$ref": "#/$defs/id"},
+    "grant": {"$ref": "#/$defs/id"}
+   }
+  },
+  "people": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["people"],
+   "properties": {
+    "people": {"type": "array", "items": {"$ref": "#/$defs/face"}},
+    "next": {"$ref": "#/$defs/place"}
+   }
+  },
+  "face": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id"],
+   "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "name": {"type": "string"},
+    "picture": {"type": "string", "$comment": "an address. Left out: a letter of the name stands there"},
+    "address": {"type": "string", "$comment": "only one that they proved"}
+   }
+  },
+  "waiting": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["waiting"],
+   "properties": {
+    "waiting": {
+     "type": "array",
+     "$comment": "the Groups others ask me into, the newest first. My yes to one is the operation accept, my no is decline",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node", "kind", "gives", "by", "at"],
+      "properties": {
+       "node": {"$ref": "#/$defs/id"},
+       "kind": {"type": "string"},
+       "title": {"type": "string"},
+       "gives": {"enum": ["see", "change", "keep"]},
+       "by": {"$ref": "#/$defs/face"},
+       "until": {"$ref": "#/$defs/time"},
+       "at": {"$ref": "#/$defs/time"}
+      }
+     }
+    }
+   }
+  },
+  "rights": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["rights"],
+   "properties": {"rights": {"type": "array", "items": {"$ref": "#/$defs/right_given"}}, "next": {"$ref": "#/$defs/place"}}
+  },
+  "tallied": {"oneOf": [{"$ref": "#/$defs/by_buckets"}, {"$ref": "#/$defs/by_ladder"}]},
+  "by_ladder": {
+   "$comment": "what hangs on each step of a ladder. Only steps with something in one of the counts, and all above them",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["steps"],
+   "properties": {
+    "steps": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "up", "body", "n", "groups"],
+      "properties": {
+       "id": {"$ref": "#/$defs/id"},
+       "up": {"type": "array", "items": {"$ref": "#/$defs/id"}, "$comment": "the steps right above it"},
+       "body": {"type": "object", "$comment": "the fields that were asked for"},
+       "n": {"type": "array", "items": {"type": "integer", "minimum": 0}, "$comment": "one for each of counts, all below it counted in"},
+       "groups": {
+        "type": "array",
+        "$comment": "one for each of counts: null when neither of nor by was said, and one group without values when only of was",
+        "items": {
+         "oneOf": [
+          {"type": "null"},
+          {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["values", "n"],
+            "properties": {
+             "values": {"type": "array", "items": {"type": ["string", "null"]}},
+             "n": {"type": "integer", "minimum": 0},
+             "value": {"type": "string"}
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "by_buckets": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["buckets", "counted", "partial"],
+   "properties": {
+    "buckets": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "n"],
+      "properties": {
+       "at": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+       "n": {"type": "integer", "minimum": 0},
+       "value": {"type": "string"},
+       "groups": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": ["values", "n"],
+         "properties": {
+          "values": {"type": "array", "items": {}, "maxItems": 2},
+          "n": {"type": "integer", "minimum": 0},
+          "value": {"type": "string"}
+         }
+        }
+       },
+       "other": {"type": "object"}
+      }
+     }
+    },
+    "counted": {"type": "integer", "minimum": 0},
+    "partial": {"type": "boolean"},
+    "skipped": {"type": "integer", "minimum": 0}
+   }
+  },
+  "change": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "node", "body", "source", "by", "at"],
+   "properties": {
+    "id": {"type": "integer"},
+    "node": {"$ref": "#/$defs/id"},
+    "body": {"type": "object"},
+    "source": {"type": "string"},
+    "by": {"$ref": "#/$defs/id"},
+    "at": {"$ref": "#/$defs/time"}
+   }
+  },
+  "changes": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["changes", "place", "more", "all_again"],
+   "properties": {
+    "changes": {"type": "array", "items": {"$ref": "#/$defs/change"}, "maxItems": 1000},
+    "place": {"$ref": "#/$defs/place"},
+    "more": {"type": "boolean", "$comment": "the answer is full: there may be more that it does not name"},
+    "all_again": {"type": "boolean"}
+   }
+  },
+  "settings": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["settings", "limits"],
+   "properties": {
+    "settings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "usual", "type", "says", "own_value", "is_limit", "risks"],
+      "properties": {
+       "key": {"type": "string"},
+       "value": {},
+       "usual": {},
+       "type": {"type": "string"},
+       "least": {"type": "integer", "$comment": "not there: from where its type begins"},
+       "most": {"type": "integer"},
+       "says": {"type": "string"},
+       "own_value": {"type": "boolean"},
+       "is_limit": {"type": "boolean"},
+       "risks": {"enum": ["money", "opens", "wall", "deletes", "none"], "$comment": "as in shared/contracts/package/package.schema.json#risks/enum: what a change may do: cost money, open something to others, make a wall weaker, let what is kept go sooner"},
+       "set_at": {"$ref": "#/$defs/id", "$comment": "with set_by and set_when: where it was set, by whom, when. Not there: the usual value holds"},
+       "set_by": {"$ref": "#/$defs/id"},
+       "set_when": {"$ref": "#/$defs/time"}
+      }
+     }
+    },
+    "limits": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["what", "most", "used"],
+      "properties": {
+       "what": {"type": "string"},
+       "most": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+       "used": {"type": "number"},
+       "until": {"$ref": "#/$defs/time"}
+      }
+     }
+    }
+   }
+  },
+  "setting_set": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["key", "at", "counts_within_seconds"],
+   "properties": {"key": {"type": "string"}, "value": {"$comment": "not there when it was taken back"}, "at": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null", "$comment": "the whole Brain"}]},
+    "counts_within_seconds": {"type": "integer", "minimum": 0, "$comment": "so late, at most, it counts in every process of the API and in the Broker"}}
+  },
+  "file_written": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["id", "rev", "size", "sha256"],
+   "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "rev": {"type": "integer", "minimum": 1},
+    "size": {"type": "integer", "minimum": 0},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "again": {"type": "boolean"},
+    "tried": {"type": "boolean"}
+   }
+  },
+  "health": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["ok", "version"],
+   "properties": {"ok": {"type": "boolean"}, "version": {"type": "string"}}
+  },
+  "ready": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["ok", "error", "form", "step", "oldest_api", "this_step"],
+   "properties": {
+    "ok": {"type": "boolean"},
+    "error": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "form": {"type": "string"},
+    "step": {"type": "integer"},
+    "oldest_api": {"type": "integer"},
+    "this_step": {"type": "integer"}
+   }
+  },
+  "signins": {
+   "type": "array",
+   "$comment": "the ways somebody signs in, their own; a Keeper of «all» may ask for those of another by `account`",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["way", "service", "address", "since"],
+    "properties": {
+     "way": {"type": "string"},
+     "service": {"type": "string"},
+     "address": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+     "since": {"type": "integer", "$comment": "seconds since 1970"}
+    }
+   }
+  },
+  "programs": {
+   "type": "array",
+   "$comment": "the programs somebody let in, that did not end",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "home", "since", "last_worked", "given", "group"],
+    "properties": {
+     "id": {"$ref": "#/$defs/id"},
+     "name": {"type": "string", "$comment": "as it calls itself: nobody checked it"},
+     "home": {"anyOf": [{"type": "string"}, {"type": "null"}], "$comment": "the host its key goes to"},
+     "since": {"type": "integer", "$comment": "seconds since 1970"},
+     "last_worked": {"anyOf": [{"type": "integer"}, {"type": "null"}], "$comment": "seconds since 1970: when a session of it was last used. null: it did not come yet, or not for long"},
+     "given": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["right", "groups", "connections"],
+      "properties": {
+       "right": {"enum": ["see", "change", "keep"]},
+       "groups": {"anyOf": [{"const": "all"}, {"type": "array", "items": {"$ref": "#/$defs/id"}}]},
+       "connections": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+      }
+     },
+     "group": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "the Group it writes into when it says none. null: nothing was chosen, or I am in that Group no more"}
+    }
+   }
+  },
+  "end_signin": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["way"],
+   "properties": {"way": {"type": "string"}, "account": {"$ref": "#/$defs/id"}}
+  },
+  "signin_ended": {"type": "object", "additionalProperties": false, "required": ["ended"], "properties": {"ended": {"const": true}}},
+  "erase_state": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["state", "due", "needs_keepers"],
+   "properties": {"state": {"enum": ["none", "waiting", "under_way"]}, "due": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+                  "needs_keepers": {"type": "array", "items": {"$ref": "#/$defs/id"}, "$comment": "my Groups that need another Keeper before I can be erased"}}
+  },
+  "ask_erase": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {"keepers": {"type": "object", "additionalProperties": {"$ref": "#/$defs/id"}, "$comment": "as in end_account"}}
+  },
+  "who_could_keep": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["person", "groups", "names"],
+   "properties": {
+    "person": {"$ref": "#/$defs/id"},
+    "names": {"type": "object", "additionalProperties": {"type": "string"}, "$comment": "by its id what each of these Groups and of these people is called. Only for the person themselves"},
+    "groups": {
+     "type": "array",
+     "$comment": "each Group that needs another Keeper before this Account ends, one that was deleted too",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "could_keep"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "could_keep": {"type": "array", "items": {"$ref": "#/$defs/id"}, "$comment": "who of those in it can be named. Empty, for oneself: nobody is in it, and then it needs none. Empty, for somebody else: nobody can be named there, and the end is refused"}}
+     }
+    }
+   }
+  },
+  "end_account": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {"person": {"$ref": "#/$defs/id", "$comment": "left out: the caller"},
+                  "keepers": {"type": "object", "additionalProperties": {"$ref": "#/$defs/id"}, "$comment": "by the id of the Group: who keeps it from now on"}}
+  },
+  "account_ended": {"type": "object", "additionalProperties": false, "required": ["person", "ended"], "properties": {"person": {"$ref": "#/$defs/id"}, "ended": {"const": true}}},
+  "tool_called": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["tool", "results"],
+     "properties": {
+      "tool": {"$ref": "#/$defs/id"},
+      "results": {"type": "array", "items": {}},
+      "open": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "null: it opened nothing. What it wrote is written all the same"},
+      "job": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "of a Tool that takes or ends one. Not there: it could not be asked after the write"},
+      "until": {"$ref": "#/$defs/time", "$comment": "it took a job: so long without a sign of life"},
+      "reached": {"type": "string", "$comment": "it took a job that somebody began: how far they got"},
+      "again": {"type": "boolean", "$comment": "this very request was done before, and this is the answer of then"},
+      "already": {"type": "boolean", "$comment": "what it would have made is there, so nothing was written"},
+      "told": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 1000}, "$comment": "what the Tool says to it, though it was done"}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["tool", "waits", "confirm"],
+     "properties": {"tool": {"$comment": "`write` is always there and no Node: in a job that asks first it waits too", "anyOf": [{"$ref": "#/$defs/id"}, {"const": "write"}]}, "waits": {"$ref": "#/$defs/id"}, "confirm": {"type": "string"}}
+    }
+   ]
+  },
+  "run": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["run", "state", "why", "step", "queued", "began", "ended", "wrote"],
+   "properties": {
+    "run": {"$ref": "#/$defs/id"},
+    "state": {"enum": ["waiting", "going", "done", "nothing to do", "refused", "failed", "aside"]},
+    "why": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "step": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+    "queued": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+    "began": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+    "ended": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+    "wrote": {"type": "integer", "minimum": 0}
+   }
+  },
+  "runs": {"oneOf": [{"type": "array", "items": {"$ref": "#/$defs/run"}, "maxItems": 100}, {"$ref": "#/$defs/stopped"}]},
+  "stopped": {
+   "$comment": "asked without `automation`: what does nothing until I say so, in the Groups I keep. trouble: what went wrong in the Worker itself, for who keeps the Brain",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["waiting", "off", "trouble"],
+   "properties": {
+    "waiting": {"type": "array", "items": {"$ref": "#/$defs/one_stopped"}, "maxItems": 100},
+    "off": {"type": "array", "items": {"$ref": "#/$defs/one_stopped"}, "maxItems": 100},
+    "trouble": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["what", "since"],
+      "properties": {
+       "what": {"type": "string"},
+       "since": {"$ref": "#/$defs/time"},
+       "count": {"type": "integer"},
+       "names": {"type": "array", "items": {"type": "string"}}
+      }
+     }
+    }
+   }
+  },
+  "one_stopped": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["automation", "name", "package", "group", "state", "run", "ended"],
+   "properties": {
+    "automation": {"$ref": "#/$defs/id"},
+    "name": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "package": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "group": {"$ref": "#/$defs/id", "$comment": "where I may switch it on or off"},
+    "state": {"enum": ["failed", "refused", "off"]},
+    "run": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "the one to run again; none when it is off"},
+    "ended": {"$ref": "#/$defs/time"}
+   }
+  },
+  "run_answer": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["run", "state"],
+     "properties": {"run": {"$ref": "#/$defs/id"}, "state": {"enum": ["waiting", "aside"]}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["automation", "group", "on"],
+     "properties": {"automation": {"$ref": "#/$defs/id"}, "group": {"$ref": "#/$defs/id"}, "on": {"type": "boolean"}}
+    }
+   ]
+  },
+  "enter_site": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["key"],
+   "properties": {"key": {"type": "string", "minLength": 1, "$comment": "what stands behind # in the address of a link"}}
+  },
+  "site_entered": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["in"],
+   "properties": {"in": {"const": true}},
+   "$comment": "the browser has the cookie from now on"
+  },
+  "site_page": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["site", "name", "html", "asks", "to", "by"],
+   "properties": {
+    "site": {"type": "string", "$comment": "what the whole Site is called"},
+    "name": {"type": "string"},
+    "html": {"type": "string"},
+    "asks": {"type": "array", "items": {"type": "string"}, "$comment": "the names of the questions on this page"},
+    "to": {"type": "array", "items": {"type": "string"}, "$comment": "the addresses of the other pages; the empty one is the first page"},
+    "by": {"type": "string", "$comment": "who shares it, as they wrote it"},
+    "told": {"const": true, "$comment": "that this guest was here is noted, and the maker of the Site is told; the page says so to them. Never for the maker"}
+   }
+  },
+  "site_row": {
+   "type": "object",
+   "required": ["id", "at"],
+   "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "at": {"$ref": "#/$defs/time"},
+    "facts": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object", "required": ["written"]}}},
+    "cut": {"const": true}
+   },
+   "not": {"anyOf": [{"required": ["owner"]}, {"required": ["rights"]}, {"required": ["body"]}]},
+   "$comment": "beside these the fields that the question names, and under the name of each link the rows tied to this one. Never a Node as others get it"
+  },
+  "site_rows": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["rows"],
+   "properties": {
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/site_row"}},
+    "cut": {"const": true, "$comment": "there are more than the question asks for"}
+   }
+  },
+  "site_lines": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["items", "after", "total", "next"],
+   "properties": {
+    "items": {"type": "array", "items": {"type": "object"}, "$comment": "of each line the fields that the Site names"},
+    "after": {"type": "integer", "minimum": 0},
+    "total": {"type": "integer", "minimum": 0},
+    "next": {"type": ["integer", "null"]}
+   }
+  },
+  "site_news": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["n"],
+   "properties": {"n": {"type": ["string", "null"], "$comment": "another than the one sent as `since`: look again"}}
+  },
+  "site_brings": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["brings", "missing"],
+   "properties": {
+    "brings": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["out", "inside"],
+      "properties": {"out": {"type": "integer", "minimum": 0}, "inside": {"type": "integer", "minimum": 0}}
+     },
+     "$comment": "by what was put in: how many Nodes come with it and go out, and how many stay inside"
+    },
+    "missing": {
+     "type": "object",
+     "additionalProperties": {"type": ["string", "null"]},
+     "$comment": "of the `ids` asked for, those a guest does not get. null: not put in; a name: what keeps it inside; an empty one: the caller does not see what does"
+    },
+    "opened": {
+     "type": "array",
+     "maxItems": 100,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at"],
+      "properties": {
+       "at": {"$ref": "#/$defs/time"},
+       "who": {"$ref": "#/$defs/id", "$comment": "an Account, or the Node of a link. Left out: somebody the maker does not see"}
+      }
+     },
+     "$comment": "for its maker alone: when each guest was there last, the newest first"
+    },
+    "opened_cut": {"const": true, "$comment": "there were more"}
+   }
+  },
+  "site_key": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["key"],
+   "properties": {"key": {"type": "string", "minLength": 1}}
+  },
+  "event_written": {"type": "object", "additionalProperties": false, "required": ["id"], "properties": {"id": {"type": "integer"}}},
+  "model_answered": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["content", "usage", "stop_reason"],
+   "properties": {
+    "content": {"type": "array", "items": {"type": "object"}},
+    "usage": {
+     "anyOf": [
+      {"$ref": "urn:brain:contract:inference.v1#/$defs/text_answer/properties/usage"},
+      {"$ref": "urn:brain:contract:inference.v1#/$defs/search_answer/properties/usage"}
+     ]
+    },
+    "stop_reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+   }
+  },
+  "site_read": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["pages", "elsewhere", "pictures"],
+   "properties": {
+    "pages": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "lines"],
+      "properties": {"address": {"type": "string"}, "lines": {"type": "array", "items": {"type": "string"}}}
+     },
+     "$comment": "the first is the one the address leads to. None: it did not open, or lets no program in"
+    },
+    "elsewhere": {"type": "array", "items": {"type": "string"}, "$comment": "where every one of these pages leads to outside"},
+    "pictures": {"type": "array", "items": {"type": "string"}, "$comment": "by which the first page lets itself be known, the best first: an icon, a logo"}
+   }
+  },
+  "connections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "name", "title", "opens", "state", "until", "used_by", "last_worked", "why"],
+    "properties": {
+     "id": {"$ref": "#/$defs/id"},
+     "name": {"type": "string"},
+     "title": {"type": "string"},
+     "opens": {"enum": ["sign_in", "key", "app"]},
+     "state": {"enum": ["off", "waiting", "on", "ending"]},
+     "until": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+     "used_by": {"type": "array", "items": {}},
+     "last_worked": {"anyOf": [{"$ref": "#/$defs/time"}, {"type": "null"}]},
+     "why": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+     "unread": {"const": true, "$comment": "in the place of agreed, while the Broker is silent: it is on, and what it may be used for nobody can say now. Ask again in a minute"},
+     "agreed": {
+      "$comment": "only for a key to a model that is on, while the Broker answers. consent: the number that a job names. stands_still: the terms are new, and the person has to press once at /connect/{id}. models: the only ones that may be chosen",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["what_for", "how_much", "consent", "stands_still", "models"],
+      "properties": {
+       "what_for": {"type": "array", "items": {"enum": ["live_notes", "web", "chat", "chat_tools"]}},
+       "how_much": {
+        "anyOf": [
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["unit", "month"],
+          "properties": {"unit": {"type": "integer", "minimum": 1}, "month": {"type": "integer", "minimum": 1}}
+         },
+         {"type": "null"}
+        ]
+       },
+       "consent": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+       "stands_still": {"type": "boolean"},
+       "models": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": ["id", "name", "says"],
+         "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string", "minLength": 1}, "says": {"type": "string"}}
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "disconnected": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["state"],
+   "properties": {"state": {"enum": ["ended", "ending", "not_confirmed"]}}
+  },
+  "refusal": {
+   "type": "object",
+   "additionalProperties": true,
+   "required": ["reason", "error"],
+   "properties": {"reason": {"$ref": "#/$defs/why"}, "error": {"type": "string"}},
+   "$comment": "every answer that is a no. What helps to go on stands beside it: rev, groups, needs, what, until, wrong, inputs"
+  },
+  "why": {
+   "enum": [
+    "invalid",
+    "too_many",
+    "other_place",
+    "bad_address",
+    "not_public",
+    "sign_in",
+    "not_allowed",
+    "not_yours",
+    "sign_in_again",
+    "begun_by_code",
+    "not_here",
+    "not_from_here",
+    "not_pressed",
+    "not_ours",
+    "start_again",
+    "said_no",
+    "not_let_in",
+    "not_by_link",
+    "not_by_this_service",
+    "address_not_confirmed",
+    "not_signed",
+    "not_found",
+    "no_session",
+    "no_such_service",
+    "no_such_code",
+    "not_this_way",
+    "changed",
+    "taken",
+    "ended",
+    "over",
+    "refused",
+    "ambiguous",
+    "which_group",
+    "last_keeper",
+    "last_way",
+    "another_kind",
+    "under_way",
+    "not_there",
+    "does_not_fit",
+    "request_reused",
+    "already_done",
+    "already_approved",
+    "no_limit_set",
+    "changed_since",
+    "alike",
+    "in_the_way",
+    "not_only_these",
+    "connect_first",
+    "personal",
+    "inference_disabled",
+    "old_job",
+    "duplicate_request",
+    "bad_model",
+    "budget_exceeded",
+    "usage_limit",
+    "full_today",
+    "no_payer",
+    "not_kept",
+    "erased",
+    "used_or_late",
+    "too_late",
+    "too_big",
+    "could_not_work",
+    "not_safe",
+    "limit",
+    "too_often",
+    "fault",
+    "busy",
+    "away",
+    "full",
+    "no_answer",
+    "another_runs",
+    "provider_refused",
+    "bad_model_response"
+   ],
+   "$comment": "the one list of them, with the status of each, stands in core/api/request/refusal.py, as WORDS"
+  },
+  "payer": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["by", "provider"],
+   "properties": {
+    "by": {"enum": ["own", "brain", "none"]},
+    "provider": {"type": ["string", "null"], "$comment": "whom the words of a job go to, as people know it"},
+    "why": {"enum": ["agree", "choose", "full", "not_set", "off", "unread"], "$comment": "of none alone. unread: they have a key, and what they let it pay for nobody can say now. Ask again in a minute. agree: the Brain pays once they say yes to the text number `terms`. choose: they have a key and chose no model. full: what the Brain spends in a day is spent. not_set: the Brain would pay, but its Settings name no model that is offered, or no limit: a Keeper of the Brain sets them. off: there is no key to pay"},
+    "until": {"type": "integer", "$comment": "of full: when it goes on, in seconds since 1970"},
+    "terms": {"type": "integer", "minimum": 1},
+    "spent": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["today", "month"],
+     "properties": {"today": {"type": "integer", "minimum": 0}, "month": {"type": "integer", "minimum": 0}},
+     "$comment": "for a Keeper of the Brain alone: what its key cost, in millionths of a dollar, by UTC"
+    }
+   },
+   "$comment": "who pays for what Vexa's own agent does for the person who looks: a job they press for, and one that comes by itself"
+  },
+  "make": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["body"],
+   "properties": {
+    "body": {"$ref": "#/$defs/body"},
+    "key": {"$ref": "#/$defs/name"},
+    "in": {"$ref": "#/$defs/id_or_made"},
+    "back": {"type": "boolean"},
+    "request": {"$ref": "#/$defs/request"}
+   }
+  },
+  "edit_one": {
+   "oneOf": [
+    {"type": "object", "additionalProperties": false, "required": ["body"], "properties": {"body": {"$ref": "#/$defs/body"}}},
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "minProperties": 1,
+     "properties": {"fields": {"type": "object"}, "without": {"type": "array", "items": {"type": "string"}}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["places"],
+     "properties": {
+      "places": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "old", "new"],
+        "properties": {"path": {"type": "array", "minItems": 1, "items": {"type": ["string", "integer"]}}, "old": {"type": "string", "minLength": 1}, "new": {"type": "string"}}
+       }
+      }
+     }
+    }
+   ]
+  },
+  "edit": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["rev"],
+   "anyOf": [{"required": ["change"]}, {"required": ["inside_only"]}],
+   "properties": {"rev": {"type": "integer", "minimum": 1}, "change": {"$ref": "#/$defs/edit_one"}, "inside_only": {"type": "boolean"}, "request": {"$ref": "#/$defs/request"}}
+  },
+  "link": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["src", "dst", "kind"],
+   "properties": {
+    "src": {"$ref": "#/$defs/id_or_made"},
+    "dst": {"$ref": "#/$defs/id_or_made"},
+    "kind": {"type": "string"},
+    "until": {"$ref": "#/$defs/time"},
+    "request": {"$ref": "#/$defs/request"}
+   }
+  },
+  "add_fact": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["node", "body", "source"],
+   "properties": {
+    "node": {"$ref": "#/$defs/id_or_made"},
+    "body": {"type": "object"},
+    "source": {"type": "string", "minLength": 1},
+    "request": {"$ref": "#/$defs/request"}
+   }
+  },
+  "batch": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["ops"],
+   "properties": {
+    "ops": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/operation"}},
+    "request": {"$ref": "#/$defs/request"},
+    "try_only": {"type": "boolean"}
+   }
+  },
+  "operation": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "body"],
+     "properties": {
+      "op": {"const": "make"},
+      "body": {"$ref": "#/$defs/body"},
+      "key": {"$ref": "#/$defs/name"},
+      "in": {"$ref": "#/$defs/id_or_made"},
+      "back": {"type": "boolean"},
+      "as": {"type": "string"}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "id", "rev"],
+     "anyOf": [{"required": ["change"]}, {"required": ["inside_only"]}],
+     "properties": {"op": {"const": "edit"}, "id": {"$ref": "#/$defs/id_or_made"}, "rev": {"type": "integer", "minimum": 1}, "change": {"$ref": "#/$defs/edit_one"}, "inside_only": {"type": "boolean"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "src", "dst", "kind"],
+     "properties": {
+      "op": {"const": "link"},
+      "src": {"$ref": "#/$defs/id_or_made"},
+      "dst": {"$ref": "#/$defs/id_or_made"},
+      "kind": {"type": "string"},
+      "until": {"$ref": "#/$defs/time"}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "src", "dst", "kind"],
+     "properties": {"op": {"const": "unlink"}, "src": {"$ref": "#/$defs/id_or_made"}, "dst": {"$ref": "#/$defs/id_or_made"}, "kind": {"type": "string"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "node", "body", "source"],
+     "properties": {"op": {"const": "add_fact"}, "node": {"$ref": "#/$defs/id_or_made"}, "body": {"type": "object"}, "source": {"type": "string", "minLength": 1}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "node", "key"],
+     "properties": {"op": {"const": "add_name"}, "node": {"$ref": "#/$defs/id_or_made"}, "key": {"$ref": "#/$defs/name"}, "in": {"$ref": "#/$defs/id_or_made"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "id"],
+     "properties": {"op": {"const": "end"}, "id": {"$ref": "#/$defs/id_or_made"}, "why": {"type": "string"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "id"],
+     "properties": {"op": {"const": "bring_back"}, "id": {"$ref": "#/$defs/id_or_made"}, "why": {"type": "string"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "group", "who"],
+     "properties": {
+      "op": {"const": "invite"},
+      "group": {"$ref": "#/$defs/id_or_made"},
+      "who": {"type": "string"},
+      "until": {"$ref": "#/$defs/time"},
+      "gives": {"enum": ["see", "change", "keep"], "$comment": "left out: see"}
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "group"],
+     "properties": {"op": {"const": "leave"}, "group": {"$ref": "#/$defs/id_or_made"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "group"],
+     "properties": {"op": {"const": "close"}, "group": {"$ref": "#/$defs/id_or_made"}, "closed": {"type": "boolean", "$comment": "false: it is opened"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["op", "node"],
+     "properties": {
+      "op": {"enum": ["accept", "decline"]},
+      "node": {"$ref": "#/$defs/id_or_made"}
+     }
+    }
+   ]
+  },
+  "written": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["results"],
+   "properties": {"results": {"type": "array", "items": {"type": "object"}},
+                  "again": {"type": "boolean", "$comment": "this very request was answered before"}, "already": {"type": "boolean", "$comment": "a Node of this name was there, and it is the one meant"},
+                  "tried": {"type": "boolean", "$comment": "nothing was kept: it was only tried"}}
+  },
+  "set_setting": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["key"],
+   "properties": {"key": {"type": "string"}, "value": {"$comment": "null: no limit"}, "at": {"$ref": "#/$defs/id"},
+                  "for": {"$ref": "#/$defs/id", "$comment": "of a limit: for this Account or Group alone, which is in the Group `at`"},
+                  "take_back": {"const": true, "$comment": "it has none of its own there any more"}},
+   "oneOf": [{"required": ["value"]}, {"required": ["take_back"]}]
+  },
+  "program_writes_in": {
+   "type": "object",
+   "$comment": "asked and answered in the same form",
+   "additionalProperties": false,
+   "required": ["program", "group"],
+   "properties": {
+    "program": {"$ref": "#/$defs/id"},
+    "group": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}], "$comment": "one of `works_in` of whoami. null: the program has to say its Group each time"}
+   }
+  },
+  "call_tool": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["name", "inputs"],
+   "properties": {"name": {"type": "string"}, "inputs": {"type": "object"}, "request": {"$ref": "#/$defs/request"},
+                  "open": {"$ref": "#/$defs/id", "$comment": "the Node that is open on the page. A Tool that says `on` works on it, and is refused without it"},
+                  "open_rev": {"type": "integer", "minimum": 1, "maximum": 2147483647, "$comment": "the `rev` that came with the open Node when it was read. A Tool whose `needs_open_rev` is true is refused without it"}}
+  },
+  "run_asks": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["run"],
+     "properties": {"run": {"$ref": "#/$defs/id"}, "aside": {"type": "boolean"}}
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["automation", "on", "group"],
+     "properties": {"automation": {"$ref": "#/$defs/id"}, "on": {"type": "boolean"}, "group": {"$ref": "#/$defs/id"}}
+    }
+   ]
+  },
+  "event": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["node", "source", "body"],
+   "properties": {
+    "node": {"$ref": "#/$defs/id"},
+    "source": {"type": "string", "pattern": "^broker:.+$"},
+    "body": {"$ref": "urn:brain:contract:broker.v1#/$defs/event"}
+   }
+  },
+  "ask_model": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["messages", "tools", "number"],
+   "properties": {
+    "messages": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 64,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {"role": {"enum": ["user", "assistant"]}, "content": {}}
+     }
+    },
+    "tools": {"type": "array", "items": {"enum": ["brain_mcp", "public_web_search"]}},
+    "number": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "choose": {"type": "boolean", "$comment": "the model only chooses among given answers: the Brain says how much it thinks for that"}
+   }
+  },
+  "exchange": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["asks", "answers"],
+   "properties": {
+    "asks": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["who", "method", "path"],
+     "properties": {
+      "who": {"enum": ["nobody", "browser", "browser again", "browser by code", "machine", "program", "job", "agent", "installer", "broker"]},
+      "method": {"enum": ["GET", "POST", "PUT", "DELETE"]},
+      "path": {"type": "string", "pattern": "^/"},
+      "as": {"type": "string"},
+      "body": {"type": "object"}
+     },
+     "$comment": "`as`: the name of somebody of shared/stand/people.py. `browser again`: a browser whose person signed in once more a moment ago, as some addresses ask for. A browser asks from a page of ours, nobody from none"
+    },
+    "answers": {"type": "object", "additionalProperties": false, "required": ["status", "body"], "properties": {"status": {"type": "integer"}, "body": {}}}
+   }
+  },
+  "handed_on": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["asks", "answers"],
+   "properties": {
+    "asks": {"type": "object", "additionalProperties": false, "required": ["from", "headers"], "properties": {"from": {"$ref": "#/$defs/address"}, "headers": {"$ref": "#/$defs/headers"}}},
+    "answers": {"type": "object", "additionalProperties": false, "required": ["CF-Connecting-IP"], "properties": {"CF-Connecting-IP": {"$ref": "#/$defs/address"}}}
+   },
+   "$comment": "What edge makes of a request from outside before it hands it on: from which address it came, and what it says of itself; and what edge writes then"
+  },
+  "came": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["asks", "answers"],
+   "properties": {
+    "asks": {"type": "object", "additionalProperties": false, "required": ["from", "headers"], "properties": {"from": {"$ref": "#/$defs/address"}, "headers": {"$ref": "#/$defs/headers"}}},
+    "answers": {"type": "object", "additionalProperties": false, "required": ["from", "inside"], "properties": {"from": {"$ref": "#/$defs/address"}, "inside": {"type": "boolean"}}}
+   },
+   "$comment": "What the Brain makes of a request that reaches it: who is at the other end of the connection, and the headers; and then from which address it counts it, and whether it came from inside"
+  },
+  "address": {"type": "string", "pattern": "^[0-9a-f.:]{2,45}$"},
+  "headers": {"type": "object", "additionalProperties": {"type": "string"}}
+ }
+}

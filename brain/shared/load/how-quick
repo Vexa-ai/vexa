@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""How long does each kind of request take when many people are there at once, and each kind of write?   how-quick <tree>
+
+<tree> is the folder `brain` of a checkout. Everybody keeps a page open while 100 reads and 10 writes begin each second, for a minute; then each kind of
+write is done alone, again and again, by one person. A Brain of its own is made for it, filled with made-up data, and taken away. `--people 10000` makes
+one as big as the live one, and that takes long. Exit 0: within the bounds. 1: something is slower or went wrong. 2: it could not start."""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from measured import command  # noqa: E402
+
+parser = argparse.ArgumentParser(description=__doc__.split("   ")[0])
+parser.add_argument("tree")
+parser.add_argument("--people", type=int, default=1000, help="1000; made in Groups of 20")
+parser.add_argument("--only", choices=("many-people", "one-write"))
+parser.add_argument("--out", help="a file for the figures, as JSON")
+said = parser.parse_args()
+if said.people < 40 or said.people % 20:
+    parser.error("--people is 40 or more, in Groups of 20")
+sys.exit(command.measure(said.tree, [said.only] if said.only else ["many-people", "one-write"], said.people, said.out))

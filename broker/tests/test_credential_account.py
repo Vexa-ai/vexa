@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -18,13 +19,14 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from conftest import OWNER, SENDERS, STRIPE, STRIPE_SPEC, VEXA_SPEC
-from vexa_broker.google import brain_gmail as g, providers
+from vexa_broker.google import providers
 from vexa_broker.connections import catalog as cx, grants as gr, hook_specs
 from vexa_broker.calls import declared_call
-from vexa_broker.hooks import receive as routes_hooks
-from vexa_broker.calls import request as rr
+from vexa_broker.hooks import facts as hf, receive as routes_hooks
+from vexa_broker.calls import mail_form, request as rr
 from vexa_broker.hooks.connection_hooks import ConnectionHooks
 from vexa_broker.outside.faults import UpstreamFault
+from vexa_broker.connections import limits
 from test_declared_connection import AUTO, BROKER_ID, FakeCore, GRANT, OTHER, PERSON, Upstream
 from test_hooks import STRIPE_SECRET, events, stripe_event, stripe_header, vexa_event, vexa_headers
 
@@ -191,6 +193,9 @@ class Conns:
     def refresh(self):
         return self.names()
 
+    def current(self):
+        return True
+
 
 class Writer:
     def __init__(self):
@@ -224,17 +229,17 @@ def world(broker, store, signed, connection, ready, monkeypatch):
     key = Ed25519PrivateKey.generate()
     core = FakeCore()
     core.add(GRANT, connection="acme-cal", state=None)
-    kept = rr.KeptAnswers(broker)
-    door = rr.Door(broker, core_public_key=key.public_key(), boxes={}, broker_id=BROKER_ID, grants=core, kept=kept, cap=g.DraftCap())
+    kept = broker.kept_answers = rr.KeptAnswers(broker)
+    door = rr.Door(broker, core_public_key=key.public_key(), broker_id=BROKER_ID, grants=core, kept=kept, cap=mail_form.DraftCap())
     door.connections = Conns(copy.deepcopy(CAL))
     monkeypatch.setitem(cx.PINS, "acme-cal", {**cx.PINS["acme-cal"], "calls": {c: cx.digest(d) for c, d in CAL["calls"].items()},
                                                  "provider": CAL["credential"]["provider"]})   # its calls and token store pinned
     door.keys = gr.KeptKeys(broker, grants=core, kept=kept)
-    door.connect = SimpleNamespace(writer=Writer())
+    door.writer = Writer()
     door.hooks = Hooks()
 
-    def account(person=PERSON, provider="acme_cal", status="ready", token=None):
-        cid = connection(provider, "Cal", actor=person)
+    def account(person=PERSON, provider="acme_cal", status="ready", token=None, label="Cal"):
+        cid = connection(provider, label, actor=person)
         ready(cid)
         broker.put(cid, {"value": token or a_token()}, owner=person)
         if status != "ready":
@@ -245,7 +250,7 @@ def world(broker, store, signed, connection, ready, monkeypatch):
 
 
 def refused(fn, reason, *a, **kw):
-    with pytest.raises(g.Refused) as e:
+    with pytest.raises(gr.Refused) as e:
         fn(*a, **kw)
     assert e.value.reason == reason, e.value.reason
 
@@ -301,10 +306,10 @@ def test_account_key_does_not_refresh_a_live_token(world):
 
 def test_account_key_says_reconnect_when_the_provider_refuses_and_unavailable_when_it_is_down(world):
     cid = world.account(token=a_token(expires_at=0))
-    with patch.object(providers, "tokens", side_effect=providers.ProviderError("revoked")):
+    with patch.object(providers, "tokens", side_effect=providers.Declined("revoked", "invalid_grant")):
         refused(world.door.account_key, "account_reconnect", PERSON, "acme_cal", cid)
     with patch.object(providers, "tokens", side_effect=UpstreamFault("provider", "unreachable", "down")):
-        with pytest.raises(g.Failed) as e:
+        with pytest.raises(gr.Failed) as e:
             world.door.account_key(PERSON, "acme_cal", cid)
     assert e.value.reason == "provider_unavailable"
     nothing = world.account(token=a_token(expires_at=0, refresh_token=""))
@@ -327,6 +332,19 @@ def test_a_credential_connection_call_uses_the_named_accounts_token(world):
     assert req.headers["authorization"] == "Bearer tok-live" and dict(req.url.params) == {"maxResults": "5"}      # `account` is not sent upstream
 
 
+def test_a_call_that_names_no_account_uses_the_one_signed_in_for_this_connection_and_never_chooses(world):
+    """the brain names none: else no calendar that was connected is ever read"""
+    world.up.answers["/v3/users/me/listIndex"] = (200, {"items": []})
+    world.account(label="another-connection", token=a_token(access_token="tok-another"))
+    world.account(person=OTHER, label="acme-cal", token=a_token(access_token="tok-of-somebody-else"))
+    refused(listed, "account_required", world)
+    world.account(label="acme-cal")
+    assert listed(world) == {"items": []}
+    assert [r.headers["authorization"] for r in world.up.requests] == ["Bearer tok-live"]
+    world.account(label="acme-cal")
+    refused(listed, "account_required", world)
+
+
 def test_a_credential_connection_call_without_a_kept_key_or_with_the_wrong_account_sends_nothing(world):
     refused(listed, "account_required", world)
     refused(listed, "account_unavailable", world, account=world.account(person=OTHER))
@@ -338,15 +356,72 @@ def test_account_is_not_an_argument_of_a_connection_with_no_credential(world, mo
     del plain["credential"]
     assert cx.call_pinned(plain, "items.list") == "call_unpinned"      # its pin names a token store the body no longer does
     monkeypatch.setitem(cx.PINS, "acme-cal", {k: v for k, v in cx.PINS["acme-cal"].items() if k != "provider"})
-    with pytest.raises(g.Refused) as e:
+    with pytest.raises(gr.Refused) as e:
         world.door.run_listed({"connection": "acme-cal", "call": "items.list", "args": {"account": "a" * 32}, "as": PERSON,
                                "grant": GRANT, "run_as": None}, plain)
     assert e.value.reason == "undeclared_argument"
 
 
+@pytest.mark.parametrize("ends", ["the account", "the account it named", "the Grant", "another account came"])
+def test_an_answer_is_given_again_only_while_the_same_might_be_asked_anew(world, ends):
+    world.core.add(GRANT, connection="acme-cal", state="active")
+    world.up.answers["/v3/users/me/listIndex"] = (200, {"items": [{"id": "c1", "summary": "Anna at the doctor"}]})
+    account, rid = world.account(label="acme-cal"), str(uuid.uuid4())
+
+    def asks():
+        req = {"v": 1, "request_id": rid, "connection": "acme-cal", "call": "items.list", "args": {"account": account} if ends == "the account it named" else {}, "as": PERSON, "grant": GRANT}
+        return world.door._answer(req, rid, rr.fingerprint(req))
+    first = asks()
+    assert (first["status"], asks(), len(world.up.requests)) == ("ok", first, 1)
+    if ends == "the Grant":
+        world.core.states[GRANT].insert(0, {"by": PERSON, "body": {"kind": "grant", "state": "revoked", "at": datetime.now(timezone.utc).isoformat()}})
+    else:
+        world.broker.end_account({"actor": PERSON, "session": "", "role": "human"}, account)
+        assert [row for row in world.store.rows if "brain-answer-" in row] == []
+    if ends == "another account came":
+        world.account(label="acme-cal")
+        world.up.answers["/v3/users/me/listIndex"] = (200, {"items": []})
+        assert asks()["answer"] == {"items": []}
+    else:
+        assert (asks()["status"], len(world.up.requests)) == ("refused", 1)
+
+
 def test_a_credential_connection_call_still_refuses_an_argument_it_does_not_list(world):
     cid = world.account()
     refused(listed, "undeclared_argument", world, account=cid, foo=1)
+
+
+def test_a_sign_in_that_the_service_ended_ends_the_grant_and_connecting_again_works(world):
+    """Google does so after seven days with an app under trial: the brain has to hear of it, else its page says «connected» and nothing is read"""
+    world.up.answers["/v3/users/me/listIndex"] = (200, {"items": []})
+    world.account(label="acme-cal", token=a_token(expires_at=0))
+    with patch.object(providers, "tokens", side_effect=providers.Declined("no", "invalid_grant")):
+        refused(listed, "account_reconnect", world)
+    (node, body, source), = world.door.writer.facts
+    assert (node, body["kind"], body["state"], source) == (GRANT, "grant", "expired", "broker:acme-cal") and world.up.requests == []
+    second = world.account(label="acme-cal", token=a_token(access_token="tok-again"))
+    world.core.add(GRANT, connection="acme-cal", state=None)
+    activate(world, account=second)
+    assert listed(world) == {"items": []} and world.up.requests[-1].headers["authorization"] == "Bearer tok-again"
+
+
+def test_a_renewal_that_fails_for_another_reason_ends_no_grant(world):
+    """an app the service does not know now, or Connections not read yet: nothing the person could mend by signing in anew"""
+    world.account(label="acme-cal", token=a_token(expires_at=0))
+    for no in (providers.Declined("no", "invalid_client"), providers.Declined("no", ""), providers.ProviderError("not offered")):
+        with patch.object(providers, "tokens", side_effect=no), pytest.raises(gr.Failed) as e:
+            listed(world)
+        assert e.value.reason == "provider_unavailable"
+    assert world.door.writer.facts == []
+
+
+def test_a_token_that_was_taken_back_before_its_time_is_renewed_once(world):
+    """whoever takes the permission back at the service itself: the token is over at once, though it says an hour"""
+    world.account(label="acme-cal")
+    world.up.answers["/v3/users/me/listIndex"] = (401, {})
+    with patch.object(providers, "tokens", side_effect=providers.Declined("no", "invalid_grant")):
+        refused(listed, "account_reconnect", world)
+    assert [body["state"] for _, body, _ in world.door.writer.facts] == ["expired"]
 
 
 # ── activate_account_grant ────────────────────────────────────────────────────────────────────
@@ -358,9 +433,11 @@ def activate(world, gid=GRANT, account=None, who=HUMAN):
 
 
 def test_activation_makes_the_grant_active_once_and_emits_the_connected_event(world):
-    cid = world.account()
+    cid, said = world.account(), []
+    world.door.sign_in = SimpleNamespace(connect_event=lambda *event: said.append(event))
     assert activate(world, account=cid) == {"grant": GRANT, "state": "active"}
-    (node, body, source), = world.door.connect.writer.facts
+    assert said == [(GRANT, "acme-cal", {"event_type": "grant.connected", "person": PERSON, "grant": GRANT, "account": cid})]     # the first reading begins by it
+    (node, body, source), = world.door.writer.facts
     assert node == GRANT and body["kind"] == "grant" and body["state"] == "active" and source == "broker:acme-cal"
     assert world.door.hooks.events == [(PERSON, "acme_cal", cid, "connected")]
 
@@ -368,13 +445,13 @@ def test_activation_makes_the_grant_active_once_and_emits_the_connected_event(wo
 def test_activation_of_a_grant_already_active_writes_no_second_fact(world):
     world.core.add(GRANT, connection="acme-cal", state="active")
     assert activate(world)["state"] == "active"
-    assert world.door.connect.writer.facts == []
+    assert world.door.writer.facts == []
 
 
 @pytest.mark.parametrize("role", ["agent", "sensors", ""])
 def test_only_the_person_makes_a_grant_active(world, role):
     refused(activate, "person_only", world, who={**HUMAN, "role": role})
-    assert world.door.connect.writer.facts == []
+    assert world.door.writer.facts == []
 
 
 @pytest.mark.parametrize("gid", [None, "", "not-a-uuid", 5])
@@ -400,7 +477,7 @@ def test_a_grant_written_by_or_naming_someone_else_is_void(world):
     refused(activate, "grant_void", world, gid=other)
     world.core.add(other, person=OTHER, connection="acme-cal", state=None)
     refused(activate, "grant_void", world, gid=other)        # written by OTHER for OTHER: the caller is PERSON
-    assert world.door.connect.writer.facts == []
+    assert world.door.writer.facts == []
 
 
 def test_a_grant_on_a_connection_that_has_no_credential_or_does_not_exist_is_refused(world):
@@ -426,7 +503,7 @@ def test_an_expired_or_unreadable_expiry_grant_is_refused(world):
 def test_an_ended_grant_is_not_made_active_again(world, state):
     world.core.add(GRANT, connection="acme-cal", state=state)
     refused(activate, "grant_inactive", world)
-    assert world.door.connect.writer.facts == []
+    assert world.door.writer.facts == []
 
 
 def test_the_account_must_be_the_persons_ready_account_of_the_connections_provider(world, broker):
@@ -436,7 +513,7 @@ def test_the_account_must_be_the_persons_ready_account_of_the_connections_provid
     broker.sql("UPDATE connections SET provider='gmail' WHERE id=?", (wrong,))
     refused(activate, "account_unavailable", world, account=wrong)
     refused(activate, "account_unavailable", world, account="e" * 32)
-    assert world.door.connect.writer.facts == [] and world.door.hooks.events == []
+    assert world.door.writer.facts == [] and world.door.hooks.events == []
 
 
 def test_the_grant_route_answers_the_state_and_the_fixed_reason(world, broker, keys, tmp_path):
@@ -512,7 +589,7 @@ def test_account_events_of_another_provider_or_an_unknown_state_write_nothing(ho
 
 
 def test_an_account_event_is_dropped_not_raised_when_the_hook_cannot_be_made(hooks, broker, monkeypatch):
-    monkeypatch.setattr(routes_hooks, "MAX_HOOKS", 0)
+    monkeypatch.setitem(limits._said, "connections_most", 0)
     assert hooks.account(PERSON, "acme_cal", "a" * 32, "connected") == 0
 
 
@@ -528,13 +605,61 @@ def test_disconnect_and_delete_send_an_account_event(world, hooks, broker, signe
     assert [(b["account"], b["state"]) for b in bodies] == [(cid, "disconnected"), (cid2, "disconnected")]
 
 
+def test_the_hook_of_an_account_ends_once_the_brain_was_told_that_the_last_one_is_disconnected(world, hooks, broker, signed, store, monkeypatch):
+    monkeypatch.setitem(cx.PINS, "acme-cal", {**cx.PINS["acme-cal"], "hook": cx.digest(CAL["hook"])})
+    told = []
+    facts = broker.hook_facts = hf.HookFacts(broker, {}, SimpleNamespace(write=lambda node, body, source: told.append(body["body"]["state"]) or "written"))
+    facts.connections = world.door.connections
+    one, two = world.account(), world.account()
+
+    def off(cid):
+        assert signed("human", "POST", f"/api/connections/{cid}/disconnect", actor=PERSON).status_code == 200
+
+    def living():
+        return broker.sql("SELECT id FROM hooks WHERE actor=? AND revoked=0", (PERSON,), rows=True)
+
+    off(one)
+    assert facts.run_once() == 1 and len(living()) == 1            # the other account still needs it
+    off(two)
+    assert len(living()) == 1                                      # not before the brain was told
+    assert facts.run_once() == 1 and told == ["disconnected", "disconnected"]
+    assert living() == [] and not [path for path in store.rows if path.startswith("hooks/")]
+
+
+STOP = {"call": "items.unwatch", "args": {"channel_id": "x_acme_channel_id", "resource_id": "x_acme_resource_id"}}
+
+
+def test_what_a_service_sends_here_is_ended_there_before_the_key_of_the_account_goes(world, hooks, broker, signed, client, monkeypatch):
+    conn = world.door.connections.by["acme-cal"] = {**CAL, "hook": {**CAL["hook"], "stop": STOP}}
+    hooks.key_of, hooks.call, begun = world.door.account_key, declared_call.call, {}
+    monkeypatch.setattr(cx, "call_pinned", lambda *a: "")
+    world.up.answers["/v3/channels/stop"] = (200, {})
+    for who, channels in ((PERSON, ("ch-1", "ch-1", "ch-2")), (OTHER, ("ch-of-another",))):
+        mine = begun[who] = hooks.ensure(who, conn)
+        for n, channel in enumerate(channels):
+            assert ping(client, {"path": mine["url"].removeprefix(BASE)}, mine["token"], **{"x-acme-channel-id": channel, "x-acme-message-number": str(n)}).status_code == 200
+    cid = world.account()
+    assert signed("human", "POST", f"/api/connections/{cid}/disconnect", actor=PERSON).status_code == 200
+    for thread in [t for t in threading.enumerate() if t.name == "hook-stop"]:
+        thread.join(5)
+    asked = [json.loads(q.content) for q in world.up.requests if q.url.path == "/v3/channels/stop"]
+    assert asked == [{"id": "ch-2", "resourceId": "res-1"}, {"id": "ch-1", "resourceId": "res-1"}]       # each once, and nobody else's
+
+
+@pytest.mark.parametrize("stop", [{"call": "items.none", "args": STOP["args"]}, {"call": "items.unwatch", "args": {"channel_id": "x_acme_channel_id"}},
+                                  {"call": "items.unwatch", "args": {**STOP["args"], "resource_id": "x_not_kept"}}, "items.unwatch"])
+def test_a_stop_that_names_no_call_or_no_kept_header_is_refused(stop):
+    assert cx.fits(edit(hook={**CAL["hook"], "stop": STOP})) == ""
+    assert cx.fits(edit(hook={**CAL["hook"], "stop": stop})) == "hook stop"
+
+
 def test_the_callback_answer_names_the_provider(signed, connection, store):
     cid = connection("acme_cal")
     q = signed("human", "POST", f"/api/connections/{cid}/authorize").json()["authorize_url"]
     from urllib.parse import parse_qs, urlencode, urlsplit
     state = parse_qs(urlsplit(q).query)["state"][0]
     with patch.object(providers, "tokens", return_value={"access_token": "t", "expires_at": 0, "scope": ""}):
-        r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": state, "code": "c"}))
+        r = signed("human", "GET", "/api/auth/callback?" + urlencode({"state": state, "code": "c"}))
     assert r.json() == {"connection_id": cid, "status": "connected", "provider": "acme_cal"}
 
 
@@ -574,9 +699,9 @@ def test_a_body_place_keeps_a_numbers_type_and_text_is_filled_in_longer_strings(
 
 @pytest.mark.parametrize("args", [{"n": True}, {"n": ["a"]}, {"n": {"a": 1}}])
 def test_a_body_place_refuses_an_argument_that_is_no_text_or_number(args):
-    with pytest.raises(g.Refused):
+    with pytest.raises(gr.Refused):
         declared_call.template({"n": "{n}"}, args, set(), None)
-    with pytest.raises(g.Refused):
+    with pytest.raises(gr.Refused):
         declared_call.template({"n": "a-{n}"}, args, set(), None)
 
 
@@ -604,7 +729,9 @@ def test_a_token_ping_is_kept_with_the_headers_the_spec_names_and_an_id_from_the
     assert page["scheme"] == "token" and len(page["items"]) == 1
     item = page["items"][0]
     assert item["event_id"] == "ch-1:4"
-    assert item["event"] == {"x_acme_channel_id": "ch-1", "x_acme_resource_id": "res-1", "x_acme_resource_state": "exists", "x_acme_channel_expiration": ""}
+    assert abs(gr.parse_time(item["event"].pop("at")).timestamp() - time.time()) < 60
+    assert item["event"] == {"x_acme_channel_id": "ch-1", "x_acme_resource_id": "res-1", "x_acme_resource_state": "exists", "x_acme_channel_expiration": "",
+                             "person": OWNER}                                # said by the broker: no header names it
     assert h["secret"] not in json.dumps(page)
 
 
@@ -694,12 +821,6 @@ def test_a_request_signed_the_old_way_still_verifies_and_its_row_is_never_rewrit
     for hid, word in ((s, "stripe"), (v, "vexa")):            # the row and its record keep their word: nothing is rewritten
         assert broker.sql("SELECT scheme FROM hooks WHERE id=?", (hid,), one=True)["scheme"] == word
         assert store.rows["hooks/" + hid][-1]["scheme"] == word and "spec" not in store.rows["hooks/" + hid][-1]
-
-
-def test_no_boot_step_rewrites_hook_rows():
-    from vexa_broker import main
-    import inspect
-    assert "UPDATE hooks SET scheme" not in inspect.getsource(main) and not hasattr(main, "migrate_hook_rows")
 
 
 # ── Connection.fits: credential, hook, body and query ─────────────────────────────────────────────

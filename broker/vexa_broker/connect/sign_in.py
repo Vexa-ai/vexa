@@ -1,19 +1,19 @@
-"""sign_in.py · a Grant's sign-in for any Connection with a sign-in block (steps 12 and 13).
+"""sign_in.py · a Grant's sign-in for any Connection with a sign-in block.
 
-Start (POST /api/broker-grants/<gid>/authorize, role human, the person who wrote the Grant): the Grant is checked as gmail_connect.py checks one (written by this person, a Connection the broker read, not ended,
-not active, within the Connection's longest life). The answer is Google's sign-in address (brain_gmail.AUTHORIZE_URL, the one
-production's Gmail Grant connect sends a person to) with the deployment's client, a one-use
-`vxc_` state (so brain-api's one Google return address passes it back), PKCE, and — when no call the Grant covers needs anything
-from the sign-in — identity only (`openid email`) and no forced screen. No sign-in address is taken from the core (the account-record
-design: login_hint dropped).
+Start (POST /api/broker-grants/<gid>/authorize, role human, the person who wrote the Grant): the Grant is checked (written by this
+person, a Connection the broker read, not ended, not active, within the Connection's longest life). The answer is the sign-in
+address the Connection names (`sign_in.authorize`, one of the contract's list: catalog.SIGN_IN_AT) with the deployment's client, a
+one-use `vxc_` state (so brain-api's return address passes it back), PKCE, and, when no call the Grant covers needs anything from
+the sign-in, identity only (`openid email`) and no forced screen. No sign-in address is taken from a question of the core, and no
+login_hint is sent.
 
-Finish (the shared return address, connect/accounts.py, through `Either`): the state is one use, 600 s, the same person and
-session; the code is traded at Google's token address with the deployment's client, over brain_gmail.token_client (the guarded
-client production's Gmail Grant connect trades its code with: POST oauth2.googleapis.com/token, nothing else); there is no sign-in
-Connection (Google sign-in as a Connection was struck from cut 1 by). The identity it gives is read from the ID
-token that answer carries (got from the sign-in service itself, over TLS, by this broker: OIDC Core 3.1.3.7); its audience must
-be the deployment's client. A sign-in that came back as another account than the block's `signed_in` value keeps nothing. When the block names a `key` call, it is made with the ID token as its argument `id_token` and no key, and the named
-field of its answer is kept as the person's key under the Grant's id (grants.KeptKeys). One sign-in for each Grant at a time.
+Finish (the shared return address, connect/accounts.py): the state is one use, the minutes of the Setting connect_minutes, the same person and session; the code is
+traded at Google's token address with the deployment's client, over google/token_client.py, by which nothing else can leave. The
+identity it gives is read from the ID token that answer carries (got from the sign-in service itself, over TLS, by this broker:
+OIDC Core 3.1.3.7); its audience must be the deployment's client. A sign-in that came back as another account than the block's
+`signed_in` value keeps nothing. When the block names a `key` call, it is made with the ID token as its argument `id_token` and no
+key, and the named field of its answer is kept as the person's key under the Grant's id (grants.KeptKeys). One sign-in for each
+Grant at a time.
 
 Then, as the broker's own identity (the account-record design; broker.v1
 "The broker's own connect event"): `active` on the Grant; then one hook fact on the Connection's node, source
@@ -25,35 +25,37 @@ core does not take now is kept and written again on every follower pass; its rep
 
 The ID token and the key are held in memory for one call; neither is in a log line, an answer, a page or a node. The client's id
 and secret come from the deployment (VEXA_CONNECTIONS_GOOGLE_CLIENT_ID/SECRET, as today).
+
+One file, longer than most: the start leaves a state that only the finish may use, and each check at the end answers to one at the start.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
-import re
 import secrets
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 from urllib.parse import urlencode
 
 import httpx
 
-from ..google import brain_gmail as g
+from ..door.signed import UUID as _UUID
+from ..google.token_client import TOKEN_URL, token_client
 from ..connections import catalog as cx, grants as gr
 from ..calls import declared_call
 from ..connections.grants import Failed, Refused
+from ..connections.limits import connect_seconds
 from ..obs import log_event
 
-STATE_SECONDS = 600
-STATES = "signin-states"                 # {state hash: [at, actor]}: swept past 600 s, at most 5 per person
+STATE_PREFIX = "vxc_"                   # by it the Brain knows an answer as ours; that of one's own app begins otherwise (own_app.py)
+STATES = "signin-states"                 # {state hash: [at, actor]}: swept when it is over, at most 5 per person
 PENDING = "connect-events-pending"       # {grant id: [node, connection, body]}: connect events the core has not taken yet
-MAX_STATES_PER_PERSON = 5
+MAX_STATES_PER_PERSON = 5               # sign-ins one person has begun and not finished. One more ends the oldest
 IDENTITY = ("openid", "email")
 KEY_ARG = "id_token"
-_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 def _state_path(state: str) -> str:
@@ -82,7 +84,7 @@ def field(value, dotted: str):
 
 
 def _check_state(data: dict, asker: dict, error: str, code: str) -> None:
-    if not data or time.time() - float(data.get("at", 0)) > STATE_SECONDS \
+    if not data or time.time() - float(data.get("at", 0)) > connect_seconds() \
             or data.get("actor") != asker.get("actor") or data.get("session") != str(asker.get("session", "")) \
             or asker.get("role") != "human":
         raise Refused("consent_state")
@@ -105,7 +107,7 @@ class SignIn:
                  redirect: Callable[[], str], writer=None, broker_id: str = "", token_transport=None,
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
         self.b, self.connections, self.grants, self.keys = broker, connections, grants, keys
-        self.token_transport = token_transport          # tests only: under brain_gmail's token guard, as gmail_connect.py
+        self.token_transport = token_transport          # tests only: under the guard of token_client
         self.writer, self.broker_id = writer, broker_id
         self.client, self.redirect, self.now = client, redirect, now
         self._lock = threading.Lock()
@@ -114,10 +116,6 @@ class SignIn:
     def _grant_lock(self, gid: str) -> threading.Lock:
         with self._lock:
             return self._grant_locks.setdefault(gid, threading.Lock())
-
-    def handles(self, connection_name) -> bool:
-        conn = self.connections.get(connection_name) if self.connections is not None else None
-        return isinstance(conn, dict) and "sign_in" in conn
 
     def _checked(self, gid: str, actor: str):
         if not isinstance(gid, str) or not _UUID.fullmatch(gid):
@@ -154,7 +152,7 @@ class SignIn:
             raise Refused("person_only")
         body, conn = self._checked(gid, who["actor"])
         needs = self.needs(body, conn)
-        state = "vxc_" + secrets.token_urlsafe(32)
+        state = STATE_PREFIX + secrets.token_urlsafe(32)
         self._remember_state(state, who["actor"])
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -165,7 +163,7 @@ class SignIn:
                 "code_challenge_method": "S256"}
         if needs:                                          # more than identity: the consent screen, and a credential to keep
             args.update({"access_type": "offline", "prompt": "consent"})
-        return {"authorize_url": g.AUTHORIZE_URL + "?" + urlencode(args), "connection_id": gid}
+        return {"authorize_url": conn["sign_in"]["authorize"] + "?" + urlencode(args), "connection_id": gid}
 
     def _remember_state(self, state: str, actor: str) -> None:
         with self._lock:
@@ -173,7 +171,7 @@ class SignIn:
             idx = rec.data.get("states") if rec else None
             idx = idx if isinstance(idx, dict) else {}
             now = time.time()
-            for h in [h for h, v in idx.items() if now - v[0] > STATE_SECONDS]:
+            for h in [h for h, v in idx.items() if now - v[0] > connect_seconds()]:
                 self.b.store.delete("signin-state-" + h)
                 idx.pop(h)
             mine = sorted((v[0], h) for h, v in idx.items() if v[1] == actor)
@@ -186,20 +184,19 @@ class SignIn:
 
     # -- finish ---------------------------------------------------------------------------------
     def owns(self, state) -> bool:
-        return isinstance(state, str) and state.startswith("vxc_") and len(state) <= 100 \
+        return isinstance(state, str) and state.startswith(STATE_PREFIX) and len(state) <= 100 \
             and self.b.store.get(_state_path(state)) is not None
 
     def _trade(self, code: str, verifier: str):
-        """The code -> Google's ID token, at Google's token address with the deployment's client, over brain_gmail's guarded
-        token client (as gmail_connect.py and brain_gmail.exchange_consent trade a Gmail Grant's code). Only the ID token is
-        taken from the answer; an access or refresh token in it is dropped and never kept."""
+        """The code -> Google's ID token, at Google's token address with the deployment's client, over the guarded
+        token client. Only the ID token is taken from the answer; an access or refresh token in it is dropped and never kept."""
         client = self.client()
         form = {"client_id": client["client_id"], "client_secret": client["client_secret"], "grant_type": "authorization_code",
                 "code": code, "code_verifier": verifier, "redirect_uri": self.redirect()}
         del client
-        with g.token_client(self.token_transport) as t:
+        with token_client(self.token_transport) as t:
             try:
-                r = t.post("https://" + g.TOKEN_HOST + "/token", data=form)
+                r = t.post(TOKEN_URL, data=form)
             except (httpx.ConnectError, httpx.ConnectTimeout):
                 raise Failed("provider_unreachable", 30) from None
             except httpx.HTTPError:
@@ -241,18 +238,50 @@ class SignIn:
             if check is not None and "call" in check:
                 seen = declared_call.call(conn, check["call"], {}, key, person=who["actor"])
                 self._same(field(seen, check["field"]), check["value"])
-            _, states = self.grants.fetch(gid)
-            if gr.ended(states):
-                raise Refused("grant_inactive")
-            if body.get("person") != data["actor"]:            # the person of the signed call is the Grant's own
-                raise Refused("grant_void")
-            self.keys.keep(gid, conn["name"], key)
+            self._keep(gid, body, conn, key, data["actor"])
             del key
-            self._write_active(gid, "broker:" + conn["name"])
-        log_event("grant_key_kept", fields={"connection": conn["name"]})
-        if self.writer is not None and "account" in block["key"]:
-            self.connect_event(gid, conn["name"], {"event_type": "grant.connected", "person": data["actor"], "grant": gid,
-                                                   "account": acct})
+        return self._connected(gid, conn["name"], data["actor"], acct)
+
+    def with_key(self, gid: str, who: dict, key) -> dict:
+        """The same end without a sign-in, where the Connection takes a key the person made at the service (`sign_in.own_key`). The service itself
+        says whose it is, and each field of `refused` must be false in its answer: an administrator's key opens more than one's own account."""
+        if who.get("role") != "human":
+            raise Refused("person_only")
+        if not isinstance(key, str) or not 8 <= len(key) <= 4096 or not (key.isascii() and key.isprintable()):
+            raise Refused("key_refused")
+        with self._grant_lock(gid):
+            body, conn = self._checked(gid, who["actor"])
+            own = conn["sign_in"].get("own_key")
+            if own is None:
+                raise Refused("no_own_key")
+            if self.keys.has(gid):
+                raise Refused("grant_already_active")
+            try:
+                whose = declared_call.call(conn, own["call"], {}, key, person=who["actor"])
+            except Refused as e:
+                raise Refused("key_refused" if e.reason in ("provider_refused", "provider_not_allowed") else e.reason) from None
+            if any(field(whose, f) is not False for f in own.get("refused", ())):
+                raise Refused("key_too_wide")
+            acct = field(whose, own["account"])
+            if isinstance(acct, bool) or not isinstance(acct, (str, int)) or acct == "":
+                raise Failed("provider_bad_answer", 30)
+            self._keep(gid, body, conn, key, who["actor"])
+        return self._connected(gid, conn["name"], who["actor"], acct)
+
+    def _keep(self, gid: str, body: dict, conn: dict, key: str, actor: str) -> None:
+        _, states = self.grants.fetch(gid)
+        if gr.ended(states):
+            raise Refused("grant_inactive")
+        if body.get("person") != actor:                    # the person of the signed call is the Grant's own
+            raise Refused("grant_void")
+        self.keys.keep(gid, conn["name"], key, actor)
+        self._write_active(gid, "broker:" + conn["name"])
+
+    def _connected(self, gid: str, name: str, actor: str, account) -> dict:
+        """account: None where the Connection does not say which field of the answer it is; then nothing is told of it."""
+        log_event("grant_key_kept", fields={"connection": name})
+        if self.writer is not None and account is not None:
+            self.connect_event(gid, name, {"event_type": "grant.connected", "person": actor, "grant": gid, "account": account})
         return {"status": "connected", "connection_id": gid}
 
     def _check_claims(self, claims: dict) -> None:
@@ -304,19 +333,3 @@ class SignIn:
         if not isinstance(got, (str, int)) or not isinstance(want, (str, int)) or str(want) == "" \
                 or str(got).strip().lower() != str(want).strip().lower():
             raise Refused("account_mismatch")
-
-
-class Either:
-    """The shared return address's dispatch (connect/accounts.py reads `broker.gmail_connect`): a state this sign-in started,
-    else Gmail's own connect (gmail_connect.py, unchanged)."""
-
-    def __init__(self, sign_in: Optional[SignIn], gmail):
-        self.sign_in, self.gmail = sign_in, gmail
-
-    def owns(self, state) -> bool:
-        return bool((self.sign_in is not None and self.sign_in.owns(state)) or (self.gmail is not None and self.gmail.owns(state)))
-
-    def complete(self, who, state, code, error):
-        if self.sign_in is not None and self.sign_in.owns(state):
-            return self.sign_in.complete(who, state, code, error)
-        return self.gmail.complete(who, state, code, error)

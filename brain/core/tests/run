@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Runs every test of the Brain, each file by itself and many side by side. README.md says what lies where.
+
+    core/tests/run                             all of them; a PostgreSQL is made in Docker for it and taken away
+    core/tests/run --without-database          those that need none: no Docker either
+    core/tests/run --with-database             the others
+    core/tests/run --only core/api/signin      what lies there, or this one file; may be said more than once
+    core/tests/run --pg 127.0.0.1:5432         on this server instead: PGUSER, a superuser, and PGPASSWORD say how to come in. Never one with anything of worth
+
+A test is a program that ends with 0 when all held. What prints `skipped: <why>` last did not prove anything, and is told as such.
+Exit: 0 all held; 1 one did not; 2 it could not start; 3 none failed, but some were skipped."""
+
+import argparse
+import contextlib
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BRAIN = HERE.parents[1]
+TOP = ("core", "installer", "shared")          # edge has a program of its own for its tests: it needs caddy
+OTHER_SERVERS = ("core/move/tests/",)                   # each makes the servers it needs itself: started by hand, as its page says
+IS_A_TEST = re.compile(r"^if __name__ == .__main__.|^ *(?:async )?def test_", re.M)
+TAKES = r"^ *(?:from (?:[\w.]+\.)?%s import|from [\w.]+ import .*\b%s\b|import (?:.*\W)?%s\b)"      # how a test takes the help that lies beside it
+NEEDS_A_DATABASE = re.compile(r"shared\.stand\.database(?:\.real)? import .*\b(?:fresh|play)\b|core\.tests import brain")
+POSTGRES = re.search(r"^POSTGRES_IMAGE=(\S+)", (BRAIN / "shared/deploy/compose/images.env").read_text(), re.M)[1]       # the same as work has
+SECONDS, SECONDS_WITH_DATABASE = 120, 600               # for one file. The longest are the one that runs every check, and the one that makes three whole Brains one after another
+BOXES = str(BRAIN / "shared/deploy/proofs/boxes")          # what the server is called, and how it goes
+MINUTES = 20                                            # the server of the tests goes then, whatever became of this program
+
+
+def main():
+    asked = argparse.ArgumentParser(usage=__doc__)
+    asked.add_argument("--only", action="append", default=[])
+    which = asked.add_mutually_exclusive_group()
+    which.add_argument("--with-database", action="store_true")
+    which.add_argument("--without-database", action="store_true")
+    asked.add_argument("--pg")
+    asked.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
+    asked.add_argument("--json", help="also write what came of each into this file")
+    said = asked.parse_args()
+
+    tests = {path: bool(NEEDS_A_DATABASE.search(path.read_text())) for path in found(said.only)}
+    if said.with_database or said.without_database: tests = {path: needs for path, needs in tests.items() if needs == said.with_database}
+    if not tests: return stop("no test lies there: " + (", ".join(said.only) or str(BRAIN)))
+
+    began = time.monotonic()
+    with a_server(said.pg) if any(tests.values()) else contextlib.nullcontext({}) as server, ThreadPoolExecutor(said.jobs) as side_by_side:
+        came = list(side_by_side.map(lambda one: tried(*one, server), tests.items()))
+    failed, skipped = [one for one in came if one["came"] == "failed"], [one for one in came if one["came"] == "skipped"]
+    for one in failed: print("\n---- %s\n%s" % (one["test"], one["said"]))
+    print("\n%d held, %d failed, %d skipped, in %d seconds" % (len(came) - len(failed) - len(skipped), len(failed), len(skipped), time.monotonic() - began))
+    if said.json: Path(said.json).write_text(json.dumps(came, indent=1))
+    return 1 if failed else 3 if skipped else 0
+
+
+def found(only):
+    """The tests: what lies in a folder `tests` beside the code, and in the folders beside this program. What tests nothing itself must be help that a
+    test beside it takes: else it is given too, and fails. So no file lies there that looks like a test and is never run."""
+    for place in only:
+        if not (BRAIN / place).exists(): raise SystemExit(stop("there is no %s in %s" % (place, BRAIN)))
+    paths = [path for top in TOP for path in sorted((BRAIN / top).rglob("*.py")) if HERE not in path.parents and "tests" in path.relative_to(BRAIN).parts[:-1]]
+    paths += sorted(HERE.glob("*/*.py"))
+    text = {path: path.read_text() for path in paths}
+    for path in paths:
+        name = path.relative_to(BRAIN).as_posix()
+        if name.startswith(OTHER_SERVERS) or (only and not any((BRAIN / place).resolve() in (path, *path.parents) for place in only)): continue
+        taken = re.compile(TAKES % ((path.stem,) * 3), re.M)
+        if IS_A_TEST.search(text[path]) or not any(taken.search(text[other]) for other in paths if other != path): yield path
+
+
+def tried(path, needs, server):
+    """Starts one test in a process of its own. Each has its own names for its databases, by RUN_TAG."""
+    name = path.relative_to(BRAIN).as_posix()
+    text = path.read_text()
+    if not IS_A_TEST.search(text):
+        print("failed           %s" % name, flush=True)
+        return {"test": name, "came": "failed", "seconds": 0, "said": "it is no test (no `if __name__ == \"__main__\"`, no test_...), and no test takes it"}
+    command = [sys.executable, "-B", str(path)] if "__main__" in text else [sys.executable, "-B", "-m", "unittest", name.removesuffix(".py").replace("/", ".")]
+    environment = {**{key: value for key, value in os.environ.items() if key in ("BRAIN_PACKAGES", "BRAIN_PACKAGES_BEFORE") or not key.startswith(("PG", "BRAIN_"))},
+                   "PYTHONPATH": str(BRAIN), "RUN_TAG": "_" + secrets.token_hex(3),
+                   **(server if needs else {})}
+    began, limit = time.monotonic(), SECONDS_WITH_DATABASE if needs else SECONDS
+    process = subprocess.Popen(command, cwd=BRAIN, env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    try: said, _ = process.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)                  # and whatever it started
+        said = process.communicate()[0] + "\nstopped: it was still at it after %d seconds" % limit
+    last = said.strip().rpartition("\n")[2]
+    came = "failed" if process.returncode else "skipped" if last.startswith("skipped:") or last.startswith("OK (skipped=") else "held"
+    print("%-8s %5.1f s  %s%s" % (came, time.monotonic() - began, name, "  " + last if came == "skipped" else ""), flush=True)
+    return {"test": name, "came": came, "seconds": round(time.monotonic() - began, 1), "said": said[-6000:]}
+
+
+@contextlib.contextmanager
+def a_server(given):
+    """Where the tests find a PostgreSQL, as its own programs are told. One made here lies in memory and is gone afterwards: it keeps nothing, so it need not be safe."""
+    if given:
+        host, _, port = given.partition(":")
+        yield {**{key: value for key, value in os.environ.items() if key in ("PGUSER", "PGPASSWORD", "PSQL")}, "PGHOST": host, "PGPORT": port or "5432"}
+        return
+    box, password = ask([BOXES, "new", "tests"]).strip(), secrets.token_hex(16)
+    guard = int(ask([BOXES, "clear-in", str(MINUTES * 60), box]))              # it goes by itself too, should this program be killed
+    try:
+        ask(["docker", "run", "-d", "--rm", "--name", box, "--tmpfs", "/var/lib/postgresql/data", "--shm-size", "1g", "-p", "127.0.0.1::5432",
+             "-e", "POSTGRES_PASSWORD", "--stop-timeout", "1", POSTGRES, "-c", "fsync=off", "-c", "full_page_writes=off", "-c", "max_connections=600"], POSTGRES_PASSWORD=password)
+        until = time.monotonic() + 60
+        # over the network: while it is being set up it answers only inside
+        while subprocess.run(["docker", "exec", box, "pg_isready", "-q", "-h", "127.0.0.1"], capture_output=True, timeout=30).returncode:
+            if time.monotonic() > until: raise SystemExit(stop("PostgreSQL did not start"))
+            time.sleep(0.3)
+        port = ask(["docker", "port", box, "5432"]).splitlines()[0].rpartition(":")[2]
+        yield {"PGHOST": "127.0.0.1", "PGPORT": port, "PGUSER": "postgres", "PGPASSWORD": password, "PSQL": "docker exec -i %s psql -U postgres -X -q" % box}
+    finally:
+        if subprocess.run([BOXES, "clear", box], capture_output=True, timeout=60).returncode == 0:
+            with contextlib.suppress(ProcessLookupError): os.killpg(guard, signal.SIGTERM)
+
+
+def ask(command, **more):
+    done = subprocess.run(command, env={**os.environ, **more}, capture_output=True, text=True, timeout=300)
+    if done.returncode: raise SystemExit(stop("%s: %s" % (" ".join(command[:2]), done.stderr.strip())))
+    return done.stdout
+
+
+def stop(why):
+    print(why, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__": sys.exit(main())

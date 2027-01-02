@@ -1,8 +1,8 @@
-# A README in templates/ must stay out of the template renderer.
-templates/README.md
 # Of brain/edge the chart lays down the rules alone.
 edge/tests/
-edge/Dockerfile
-edge/README.md
+edge/image
 edge/main.go
+edge/README.md
 edge/hosts/README.md
+# What is in templates/ helm reads as a thing to lay down, but for this page.
+templates/README.md

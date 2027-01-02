@@ -28,7 +28,7 @@ def _saved_calendar(signed, connection):
     state = parse_qs(urlsplit(url).query)["state"][0]
     token = {"access_token": "fixture-secret", "refresh_token": "r", "expires_at": 99999999999, "scope": ""}
     with patch.object(providers, "tokens", return_value=token):
-        r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": state, "code": "c"}))
+        r = signed("human", "GET", "/api/auth/callback?" + urlencode({"state": state, "code": "c"}))
     assert r.json()["status"] == "connected", r.text
     return cid
 

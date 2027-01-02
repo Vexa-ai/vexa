@@ -11,7 +11,7 @@ earlier routes; `broker/vexa_broker/broker-routes.v1.json` names the ones a brok
 | File | What it is |
 |---|---|
 | `credential-broker.schema.json` | `$defs` for the signed assertion and every request and response body, plus `x-routes`: each route's method, path, the roles allowed to call it, and its body shapes |
-| `assertion.py` | the canonical Python signer and verifier, stdlib only. Vendored verbatim into the broker (`vexa_broker/door/assertion.py`) and meeting-api (`bots/bot_accounts/broker_assertion.py`); `gate:fact-parity` fails on a differing byte. The core's copy (`brain/core/api/broker_assertion.py`) adds one role and is compared by a check of its own |
+| `assertion.py` | the canonical Python signer and verifier, stdlib only. Vendored verbatim into the broker (`vexa_broker/door/assertion.py`) and meeting-api (`bots/bot_accounts/broker_assertion.py`); `gate:fact-parity` fails on a differing byte. The core has no copy: `ask_as` in `brain/core/api/connections/broker.py` writes the same statement by itself, for the role `human` alone, and no check compares the two |
 | `golden/` | one vector per shape and case; `SignedAssertionVector.*` are deterministic signing vectors every signer must reproduce |
 | `validate.mjs` | `gate:schema`: goldens ≡ schema, routes resolve, and the signing vectors re-derive with `node:crypto` |
 
@@ -52,12 +52,15 @@ it is what the broker writes to `audit.session` and logs as `session` (Vexa-ai/v
 credential use joins to every log line that session caused. A person's own identity carries no unit
 and the assertion's session is recorded as sent.
 
+Of the services named here only brain-api and meeting-api are in this repository. agent-api, the terminal and flows are services of a
+deployment of its own (`VEXA_CONNECTIONS_ROUTES=own`).
+
 | Role | Held by | May |
 |---|---|---|
 | `agent` | agent-api, for the person in the forwarded `X-Vexa-Identity` | list, request, prepare, read mail and calendar, create and update Gmail drafts, create, update and cancel calendar events, read and narrow the person's connection-policy setting (`/api/preferences`), call a saved custom service, issue, list and revoke the person's sensor grants (`/api/sensor-grants`) |
-| `human` | the terminal's server routes, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
+| `human` | brain-api, or the terminal's server routes, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
 | `git` | agent-api's Git credential store, for the person in the forwarded `X-Vexa-Identity` | read and write that person's Git credentials (`pat/<person>`, `deploy/user-<person>.*`) and the deploy keys of the shared workspaces among the memberships signed with them (`deploy/ws-<id>.*`), nothing else |
-| `sensors` | flows' sensor pool, for the person whose sensor it is (no `X-Vexa-Identity`; actor `<uid>`) | `POST /api/internal/sensor/calendar-changes` under a live sensor grant that person issued; `POST /api/internal/mail/smtp-credential` (actor `flows-mail`); read the events of the person's incoming webhooks (`/api/internal/sensor/hook-events`); it cannot create or revoke one. It cannot issue a grant |
+| `sensors` | the brain-api that runs in production until this core takes its place (the core of this repository never), or flows' sensor pool, for the person whose sensor it is (no `X-Vexa-Identity`; actor `<uid>`) | `POST /api/internal/sensor/calendar-changes` under a live sensor grant that person issued; `POST /api/internal/mail/smtp-credential` (actor `flows-mail`); read the events of the person's incoming webhooks (`/api/internal/sensor/hook-events`); it cannot create or revoke one. It cannot issue a grant |
 | `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential`: which of them an owner uses by default; `POST /api/internal/livekit-server` where the broker switches it on (below). Its key opens no other route |
 
 ## A person's own LiveKit server (role `bots`)
@@ -134,7 +137,11 @@ a sender posts to (`/hooks/<hook_id>` on the brain's public host), and its signi
 credential store at `hooks/<hook_id>` sealed with the person. `stripe` needs the endpoint's `whsec_…`;
 `vexa` takes one or gets a generated one, answered in that create only; a given secret is stored stripped. At most 20 live hooks per
 person (409 above). The sensors role cannot create or revoke a hook. `POST /api/hooks/{hook_id}/revoke` (the hook's person only, else 404) destroys the
-secret and every kept event.
+secret and every kept event. The broker ends hooks the same way itself: `POST /api/connections/erase` every hook of that person, and the hook it made for a
+Connection once the brain was told that the person's last account of that Connection's provider is disconnected, or, where the key is kept under a
+Grant, with the person's last such key for it.
+
+An erase leaves no row of the person but the audit's: ids, words and times, each line for a year. A connection deleted, a hook revoked and a sensor grant that expired are remembered for a year too.
 
 `POST /hooks/{hook_id}` is the one route besides the probes with **no assertion**: the sender's
 signature over the exact body is its credential (`HookScheme`: Stripe's `Stripe-Signature`, or
@@ -154,7 +161,7 @@ The same sensor lists the owner's live hooks with `POST /api/internal/sensor/hoo
 secret and never another actor's hook; a hook id is its URL, not its credential.
 Like `hook-events`, the broker binds the call to a person only through the assertion's actor = `owner`; the person
 binding is the brain core's, which forwards a sensor door only when the operator declared it, and always with `owner` :=
-the authenticated caller (core/api/connections/, role sensors). A holder of the raw sensors key could list any person's
+the authenticated caller (so does the one in production; the core of this repository forwards none). A holder of the raw sensors key could list any person's
 hook ids (and so page their events), as it could already page the events of any hook id it knew.
 
 ## The connection policy on the wire

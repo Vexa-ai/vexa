@@ -1,6 +1,6 @@
-"""declared_call.py · one call a Connection lists, made with a person's key (steps 5 and 6).
+"""declared_call.py · one call a Connection lists, made with a person's key.
 
-Nothing here is written for one Connection. The rules (item 29's design, point 5):
+Nothing here is written for one Connection. The rules:
 
 * Arguments fill the path's `{name}` places first (URL-encoded; a value may not hold `/` or `..`); the rest, with the call's
   `fixed` values, are query values on GET and DELETE and a JSON body otherwise, a dotted name making a nested field.
@@ -15,9 +15,11 @@ Nothing here is written for one Connection. The rules (item 29's design, point 5
   https on the Connection's one host, no redirect, no proxy; a loopback, private, link-local or metadata address is refused.
 * A status becomes ok, refused or failed. An answer over 1 MiB is refused. Only the fields the call names (`keep`) are kept.
 * Caps: a call's `cap` (at most n per second, minute or hour) for each person, and all declared calls together at most
-  GLOBAL_PER_SECOND a second (today's numbers: routes_vexa.py READS_PER_MIN … GLOBAL_PER_SECOND).
+  `service_calls_a_second`, which a Keeper sets (connections/limits.py).
 
 The key is in no answer, log line or error. Logs carry the connection, the call and the outcome only.
+
+One file, longer than most: how a call is filled, sent and read back is one way, and the key is kept out of the answer by what was put into the question.
 """
 from __future__ import annotations
 
@@ -32,12 +34,14 @@ from urllib.parse import quote, unquote
 import httpx
 
 from ..outside import address as ssrf
+from ..connections import catalog as cx, own_address
 from ..connections.grants import Failed, Refused
+from ..connections.limits import limit
 from . import mail_form
 
-MAX_ANSWER = 1024 * 1024           # broker.v1: an answer is at most 1 MiB
+MAX_ANSWER = 1024 * 1024           # of an answer, with the few words around it, as in shared/contracts/broker/broker.schema.json#answer_bytes
+MAX_READ = 4 * MAX_ANSWER          # what is read of a service before it is cut to the kept fields: the words of three hours are more than 1 MiB there
 TIMEOUT = 15.0                     # inside broker.v1's 20 s
-GLOBAL_PER_SECOND = 20
 PER = {"second": 1.0, "minute": 60.0, "hour": 3600.0}
 _PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.-]{0,63})\}")
 
@@ -68,11 +72,6 @@ class Caps:
 CAPS = Caps()
 
 
-#: a path that sends or batches (connections.SENDS, broker.v1 call `path`), checked again once the path is filled
-from ..connections import catalog as _cx
-from ..connections.catalog import SENDS as _SENDS
-
-
 def _decoded(path: str) -> str:
     """the path with its %-escapes undone until nothing changes (at most 4 rounds), so an escaped `$batch` or `send` is seen"""
     for _ in range(4):
@@ -87,7 +86,7 @@ def fill(template: str, args: dict, used: set) -> str:
     """`{name}` places filled from args, URL-encoded; a missing argument, a value holding / or .., or a value that makes the path
     send or batch (connections.SENDS, on the filled path decoded) is refused: mail and messages are drafts only."""
     path = _fill(template, args, used)
-    if _SENDS.search(path) or _SENDS.search(_decoded(path)):
+    if cx.SENDS.search(path) or cx.SENDS.search(_decoded(path)):
         raise Refused("bad_argument")
     return path
 
@@ -113,6 +112,8 @@ def _fill(template: str, args: dict, used: set) -> str:
 
 def sent_url(host: str, path: str) -> str:
     """the URL a call goes to; Refused when the client would send another path than the one checked (a dot segment it resolves)"""
+    if host == own_address.PLACE:                # nobody has said yet where this person's data is
+        raise Refused("account_reconnect")
     url = "https://" + host + path
     if httpx.URL(url).raw_path.decode("ascii") != path:
         raise Refused("bad_argument")
@@ -146,26 +147,13 @@ def fill_first(first: list, args: dict) -> list:
     return [(pointer, _PLACE.sub(one, value) if isinstance(value, str) else value) for pointer, value in first]
 
 
-HOOK_PLACES = ("hook.url", "hook.token")
-
-
-def _needs_hook(node) -> bool:
-    if isinstance(node, str):
-        return any("{%s}" % p in node for p in HOOK_PLACES)
-    if isinstance(node, dict):
-        return any(_needs_hook(v) for v in node.values())
-    if isinstance(node, list):
-        return any(_needs_hook(v) for v in node)
-    return False
-
-
 def template(node, args: dict, used: set, hook: Optional[dict]):
     """A `body` or `query` template with its `{name}` places filled: from the hook for `hook.*`, else from args. A string that is only one
     place keeps the value's type; a place in longer text is filled as text; a missing argument drops the key (the value is `_GONE`)."""
     if isinstance(node, str):
         whole = _PLACE.fullmatch(node)
         def val(name):
-            if name in HOOK_PLACES:
+            if name in cx.HOOK_PLACES:
                 return hook[name.split(".")[1]]
             if name not in args or args[name] is None:
                 return _GONE
@@ -225,7 +213,7 @@ def keep(value: Any, paths) -> Any:
             return True, v
         if isinstance(v, list):
             got = [take(x, parts) for x in v]
-            return True, [x if ok else {} for ok, x in got]   # one place per item (29 Nov 2026): an item lacking the path keeps its
+            return True, [x if ok else {} for ok, x in got]   # one place per item: an item lacking the path keeps its
             # position as {}, so every kept path's list lines up with the answer's items and merge() joins each item only with itself
         if not isinstance(v, dict) or parts[0] not in v:
             return False, None
@@ -258,6 +246,32 @@ def _deleted(raw: bytes) -> bool:
         return False
 
 
+#: how a service says «too many questions» under 403, beside 429: Google's Calendar and Gmail, and Salesforce the last one. An hour's or a
+#: day's quota is among them; asked again too early, it says the same and nothing is lost
+TOO_MANY = frozenset({"rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "dailyLimitExceeded", "REQUEST_LIMIT_EXCEEDED"})
+
+
+def _too_many(raw: bytes) -> bool:
+    """whether a 403 says that too much was asked, and not that this person may not"""
+    try:
+        said = json.loads(raw)
+        errors = said if isinstance(said, list) else said["error"]["errors"]
+        return any((e.get("reason") or e.get("errorCode")) in TOO_MANY for e in errors)
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return False
+
+
+class KeyRefused(Refused):
+    """401: the service does not take this key, and so did nothing. Whoever can renew the key does, and asks once more (calls/request.py)."""
+
+
+def _after(headers, usual: int) -> int:
+    try:
+        return max(1, min(int(headers.get("retry-after", usual)), 3600))
+    except ValueError:
+        return usual
+
+
 def _status(code: int, headers, raw: bytes = b"") -> None:
     if 200 <= code < 300:
         return
@@ -266,16 +280,16 @@ def _status(code: int, headers, raw: bytes = b"") -> None:
     if code == 404:
         raise Refused("not_found")
     if code == 429:
-        try:
-            after = max(1, min(int(headers.get("retry-after", "5")), 3600))
-        except ValueError:
-            after = 5
-        raise Failed("rate_limited", after)
-    if code in (401, 403):
-        raise Refused("provider_refused")
+        raise Failed("rate_limited", _after(headers, 5))
+    if code == 401:
+        raise KeyRefused("provider_refused")
+    if code == 403 and _too_many(raw):
+        raise Failed("rate_limited", _after(headers, 60))
+    if code == 403:                              # who they are is known, and this they may not
+        raise Refused("provider_not_allowed")
     if 400 <= code < 500:
         raise Refused("provider_refused")
-    raise Failed("provider_unavailable", 30)
+    raise Failed("provider_unavailable", _after(headers, 30))
 
 
 def egress():
@@ -284,14 +298,14 @@ def egress():
 
 
 def _admit(connection: dict, name: str, c: dict, args, person: str) -> None:
-    why = _cx.call_pinned(connection, name)          # a person's key goes only to a call the image pins by its sha256
+    why = cx.call_pinned(connection, name)          # a person's key goes only to a call the image pins by its sha256
     if why:
         raise Refused(why)
     if not isinstance(args, dict) or set(args) - set(c.get("args") or []):
         raise Refused("undeclared_argument")
     if "cap" in c:
         CAPS.take(("call", person, connection["name"], name), c["cap"]["n"], PER[c["cap"]["per"]])
-    CAPS.take(("all",), GLOBAL_PER_SECOND, 1.0)
+    CAPS.take(("all",), limit("service_calls_a_second"), 1.0)
 
 
 def _add_key(headers: dict, connection: dict, key: Optional[str]) -> None:
@@ -316,9 +330,22 @@ def _send_kw(method: str, query_t, rest: dict, body_t) -> dict:
     return kw
 
 
+def _why_not(r) -> bytes:
+    """the beginning of what a service says to its no: enough for its reason, and never a whole file"""
+    raw = bytearray()
+    try:
+        for chunk in r.iter_bytes():
+            raw += chunk
+            if len(raw) > 64 * 1024:
+                break
+    except httpx.HTTPError:
+        pass
+    return bytes(raw)
+
+
 def _check_reply(r, c: dict) -> str:
     """the content type of a bytes answer, once its status, type and length are as the call declares"""
-    _status(r.status_code, r.headers)
+    _status(r.status_code, r.headers, _why_not(r) if r.status_code == 403 else b"")
     if r.status_code not in (200, 206):
         raise Failed("provider_bad_answer", 30)
     ct = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
@@ -349,7 +376,7 @@ def _written(connection: dict, c: dict, args: dict, person: str, hooks, once: st
     used: set = set()
     path = fill(c["path"], args, used)
     hook = None
-    if _needs_hook(c.get("body")):
+    if cx.uses_hook(c.get("body")):
         if hooks is None or not person:
             raise Refused("hook_unavailable")
         hook = hooks.ensure(person, connection)
@@ -363,14 +390,14 @@ def _written(connection: dict, c: dict, args: dict, person: str, hooks, once: st
 
 
 def _answered(method: str, url: str, headers: dict, kw: dict, drafts: bool) -> tuple:
-    """-> (status, headers, the bytes, never more than MAX_ANSWER). A draft whose fate is not known is refused `check_drafts`."""
+    """-> (status, headers, the bytes, never more than MAX_READ). A draft whose fate is not known is refused `check_drafts`."""
     try:
         with httpx.Client(transport=egress(), timeout=TIMEOUT, follow_redirects=False, trust_env=False) as http:
             with http.stream(method, url, headers=headers, **kw) as r:
                 raw = bytearray()
                 for chunk in r.iter_bytes():
                     raw += chunk
-                    if len(raw) > MAX_ANSWER:
+                    if len(raw) > MAX_READ:
                         raise Refused(mail_form.UNCONFIRMED if drafts else "answer_too_large")
                 return r.status_code, r.headers, bytes(raw)
     except ssrf.SSRFError:
@@ -388,7 +415,7 @@ def _answered(method: str, url: str, headers: dict, kw: dict, drafts: bool) -> t
 def _made(code: int, headers, raw: bytes) -> Any:
     """The answer to a draft that was sent: made, surely not made (the service's own fault word), or not known."""
     if 200 <= code < 300 or code in mail_form.NOT_MADE:
-        _status(code, headers)
+        _status(code, headers, raw)
         try:
             answer = json.loads(raw)
         except ValueError:
@@ -401,7 +428,25 @@ def _made(code: int, headers, raw: bytes) -> Any:
 def call(connection: dict, name: str, args: dict, key: Optional[str], *, person: str = "", hooks=None, once: str = "") -> Any:
     """The service's JSON answer, cut to the kept fields; Refused or Failed with a fixed word otherwise. hooks: connection_hooks.ConnectionHooks,
     asked only when the call's body holds a `{hook.*}` place. once: the request's id, given by the one caller that marks the request
-    before it calls (calls/request.py); a call that composes mail is refused without it."""
+    before it calls (calls/request.py); a call that composes mail is refused without it. Where the service says the key back, the answer has IN_ITS_PLACE."""
+    return without_key(_cut(connection, name, args, key, person, hooks, once), key)
+
+
+IN_ITS_PLACE = "[the key]"
+
+
+def without_key(said: Any, key: Optional[str]) -> Any:
+    """an answer with the key's own value in no text and no name of it"""
+    if not key:
+        return said
+    if isinstance(said, str):
+        return said.replace(key, IN_ITS_PLACE)
+    if isinstance(said, list):
+        return [without_key(one, key) for one in said]
+    return {without_key(name, key): without_key(one, key) for name, one in said.items()} if isinstance(said, dict) else said
+
+
+def _cut(connection: dict, name: str, args: dict, key: Optional[str], person: str, hooks, once: str) -> Any:
     c = _whole(connection, name, once)
     _admit(connection, name, c, args, person)
     drafts = c.get("form") == "compose"
@@ -421,17 +466,21 @@ def call(connection: dict, name: str, args: dict, key: Optional[str], *, person:
         answer = json.loads(raw)
     except ValueError:
         raise Failed("provider_bad_answer", 30) from None
-    return keep(mail_form.read(answer) if c.get("form") == "read" else answer, c.get("keep"))
+    kept = keep(mail_form.read(answer) if c.get("form") == "read" else answer, c.get("keep"))
+    if len(raw) > MAX_ANSWER // 2 and len(json.dumps(kept, separators=(",", ":"), ensure_ascii=False).encode("utf-8", "surrogatepass")) > MAX_ANSWER - 4096:
+        raise Refused("answer_too_large")
+    return kept
 
 
-CHUNK = 64 * 1024
+CHUNK = 64 * 1024                       # bytes passed on at once: no more of a file is held here
 PASSED = ("content-type", "content-length", "content-range", "accept-ranges")
 
 
 def open_bytes(connection: dict, name: str, args: dict, key: Optional[str], rng: Optional[str], *, person: str = ""):
     """A call declared `answer: bytes`, opened -> (status, the headers passed on, an iterator of the bytes as they arrive). The
     status must be 200 or 206 and the content type (without parameters) one of the call's `types`; a Content-Length over
-    `max_bytes` is refused before a byte, and the bytes are counted while they pass: past `max_bytes` the stream ends. The client
+    `max_bytes` is refused before a byte, and the bytes are counted while they pass. The iterator ends only when the
+    service has sent all: one that breaks off, or is past `max_bytes`, raises, so the answer is cut and never ends like a whole one. The client
     and its connection close when the iterator ends or is dropped. Refused or Failed, with nothing passed on, otherwise."""
     c = (connection.get("calls") or {}).get(name)
     if not isinstance(c, dict) or c.get("answer") != "bytes":
@@ -474,10 +523,10 @@ def open_bytes(connection: dict, name: str, args: dict, key: Optional[str], rng:
             for chunk in r.iter_bytes(CHUNK):
                 sent += len(chunk)
                 if sent > limit:
-                    return
+                    raise Refused("answer_too_large")
                 yield chunk
         except httpx.HTTPError:
-            return
+            raise Failed("provider_unavailable", 30) from None
         finally:
             r.close(); http.close()
     return r.status_code, out, body()

@@ -421,13 +421,10 @@ def test_from_env_on_a_request_door(tmp_path, broker):
     p = tmp_path / "callers.json"
     p.write_text(json.dumps({"contract": "held_callers.v1", "callers": {"host-a": {"key": _pem(k), "automation": AUTO}}}))
 
-    class Connect:
-        writer = Writer()
-
     class Door:
-        b, grants, connect = broker, Grants(), Connect()
+        b, grants, writer = broker, Grants(), Writer()
     h = rh.from_env(Door(), {"VEXA_HELD_CALLERS_FILE": str(p)})
-    assert isinstance(h, rh.HeldDoor) and h.grants is Door.grants and h.writer is Connect.writer and set(h.callers) == {"host-a"}
+    assert isinstance(h, rh.HeldDoor) and h.grants is Door.grants and h.writer is Door.writer and set(h.callers) == {"host-a"}
 
 
 def test_a_pass_racing_a_create_keeps_the_item_listed(held):
@@ -582,11 +579,8 @@ def test_from_env_require_needs_a_pq_key_for_every_caller(tmp_path, broker):
         "host-a": {"key": _pem(Ed25519PrivateKey.generate()), "automation": AUTO, "pq_key": pq_pem(PQ_KEY)},
         "host-b": {"key": _pem(Ed25519PrivateKey.generate()), "automation": AUTO2}}}))
 
-    class Connect:
-        writer = Writer()
-
     class Door:
-        b, grants, connect, pq_mode = broker, Grants(), Connect(), "off"
+        b, grants, writer, pq_mode = broker, Grants(), Writer(), "off"
     env = {"VEXA_HELD_CALLERS_FILE": str(p)}
     d = Door(); d.pq_mode = "accept"                               # the request door's mode, read once by settings.load
     assert rh.from_env(d, env).pq_mode == "accept"

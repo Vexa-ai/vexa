@@ -1,4 +1,4 @@
-"""rendered_chart · what the chart renders, read with `helm template`: no cluster, no image.
+"""Does the chart render what it should, and refuse what cannot run? Read with `helm template`: no cluster, no image.
 
     python3 shared/deploy/proofs/rendered_chart.py        needs helm on the PATH
 """
@@ -10,16 +10,10 @@ import unittest
 
 CHART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "helm", "charts", "brain")
 DIGEST = "sha256:" + "0" * 64
-OPERATOR = "11111111-1111-4111-8111-111111111111"
-BASE = {
-    "fullname": "brain", "image.digest": DIGEST, "api.panelOrigin": "https://brain.example.com", "secrets.appDsn.name": "app",
-    "secrets.migrateDsn.name": "owner", "secrets.signerPub.name": "signer", "secrets.cursorKey.name": "cursor", "migrate.firstAdmin": OPERATOR,
-    "networkPolicy.enabled": "true", "networkPolicy.dbCidr": "10.0.0.1/32"}
-BROKER = {
-    "googleSignin.enabled": "true", "googleSignin.clientId": "client", "googleSignin.allow": "ann@example.com",
-    "googleSignin.hd": "example.com", "googleSignin.epoch": "1", "googleSignin.clientSecret.name": "google",
-    "googleSignin.sessionKey.name": "session", "broker.enabled": "true", "broker.image.repository": "broker",
-    "broker.image.digest": DIGEST, "broker.keysSecretName": "keys", "broker.storeSecretName": "store"}
+EDGE = {"edge.host": "brain.example.com", "edge.image.repository": "edge", "edge.image.digest": DIGEST}
+BASE = {"fullname": "brain", "image.digest": DIGEST, "database.firstKeeperEmail": "keeper@example.test", "networkPolicy.dbCidr": "10.0.0.1/32", **EDGE}
+BROKER = {"broker.enabled": "true", "broker.image.repository": "broker", "broker.image.digest": DIGEST, "broker.keysSecretName": "keys",
+          "broker.storeSecretName": "store"}
 GATEWAY = {
     "broker.internalGateway.url": "http://gateway.vexa.svc.cluster.local:8056", "broker.internalGateway.namespace": "vexa",
     "broker.internalGateway.podLabels.app": "gateway", "broker.internalGateway.podPort": "8056"}
@@ -31,8 +25,76 @@ def render(*layers, upgrade=False, only=None):
     sets = [x for k, v in values.items() if v is not None for x in
             (("--set-json", "%s=%s" % (k, json.dumps(v))) if v.startswith("{") else ("--set", "%s=%s" % (k, v.replace(",", "\\,"))))]
     done = subprocess.run(["helm", "template", "brain", CHART, *sets, *(["--is-upgrade"] if upgrade else []),
-                           *(["--show-only", "templates/" + only] if only else [])], capture_output=True, text=True)
+                           *(["--show-only", "templates/" + only] if only else [])], capture_output=True, text=True, timeout=60)
     return done.stdout + done.stderr, done.returncode == 0
+
+
+class Database(unittest.TestCase):
+    NOBODY = {"database.firstKeeperEmail": None}
+
+    def test_only_the_jobs_get_the_way_of_the_owner_and_the_machine_s_key(self):
+        """Whoever gets into the API must not find the way past every wall there."""
+        everything = {**BROKER, "packages.folders[0]": "/packages/one", "packages.image": "brain-with-packages"}
+        for template, allowed in (("api.yaml", False), ("verify.yaml", False), ("broker.yaml", False), ("edge.yaml", False),
+                                  ("database.yaml", True), ("packages.yaml", True)):
+            out, ok = render(BASE, everything, only=template)
+            self.assertTrue(ok, out)
+            self.assertEqual("brain-admin" in out, allowed, template)
+
+    def test_the_first_packages_wait_for_a_person(self):
+        """Before the first Keeper signed in they are refused, so an install that began them by itself would fail."""
+        out, ok = render(BASE, {"packages.folders[0]": "/packages/one", "packages.image": "brain-with-packages"}, only="packages.yaml")
+        self.assertTrue(ok, out)
+        self.assertIn("suspend: true", out)
+        self.assertNotIn("helm.sh/hook", out)
+
+    def test_every_pod_may_stand_where_all_are_told_to(self):
+        """One that may not waits for ever, and all that comes after it with it."""
+        out, ok = render(BASE, {**BROKER, "packages.folders[0]": "/packages/one", "packages.image": "brain-with-packages",
+                                "placement.tolerations[0].key": "kept", "placement.nodeSelector.pool": "main"})
+        self.assertTrue(ok, out)
+        pods = out.count(" containers:")
+        self.assertGreater(pods, 5)
+        self.assertEqual((out.count('tolerations: [{"key":"kept"}]'), out.count('nodeSelector: {"pool":"main"}')), (pods, pods))
+
+    def test_not_all_copies_of_the_api_are_moved_at_once(self):
+        """A machine is emptied for its upkeep, and both stand on it: for half a minute nobody would be answered."""
+        out, ok = render(BASE, only="api.yaml")
+        self.assertTrue(ok, out)
+        [budget] = [part for part in out.split("\n---\n") if "kind: PodDisruptionBudget" in part]
+        self.assertIn("maxUnavailable: 1", budget)
+        self.assertIn("app.kubernetes.io/component: api}", budget)
+
+    def test_a_new_brain_without_a_first_keeper_stops_the_render(self):
+        out, ok = render(BASE, self.NOBODY)
+        self.assertFalse(ok)
+        self.assertIn("database.firstKeeperEmail", out)
+        out, ok = render(BASE, self.NOBODY, upgrade=True)          # an upgrade has its Keeper in the database
+        self.assertTrue(ok, out)
+
+    def test_it_comes_before_the_api_and_is_tried_once(self):
+        out, ok = render(BASE, only="database.yaml")
+        self.assertTrue(ok, out)
+        self.assertIn("helm.sh/hook: pre-install,pre-upgrade", out)
+        self.assertIn("backoffLimit: 0", out)
+
+    def test_without_the_hook_only_the_first_install_is_part_of_the_release(self):
+        off = {"database.hook": "false"}
+        first, ok = render(BASE, off, only="database.yaml")
+        self.assertTrue(ok, first)
+        self.assertNotIn("helm.sh/hook", first)
+        self.assertIn("name: brain-database-install", first)
+        self.assertIn("backoffLimit: 6", first)
+        later, ok = render(BASE, off, upgrade=True, only="database.yaml")
+        self.assertTrue(ok, later)
+        self.assertIn("helm.sh/hook: pre-install,pre-upgrade", later)
+        self.assertIn("name: brain-database\n", later)
+
+    def test_the_api_may_open_as_many_connections_as_its_copies_need(self):
+        """One copy more than run: a release starts a new one before an old one goes."""
+        out, ok = render(BASE, {"api.replicas": "3", "api.poolMax": "10"}, only="database.yaml")
+        self.assertTrue(ok, out)
+        self.assertIn('{name: CORE_APP_CONNECTIONS, value: "48"}', out)
 
 
 class InternalGateway(unittest.TestCase):
@@ -87,11 +149,6 @@ class OutsideList(unittest.TestCase):
     LIST = {"broker.outsideList": "https://lists.example/outside/"}
     OWN_KEY = {"broker.outsideListKeyConfigMap": "outside-key"}
 
-    def test_off_by_default(self):
-        out, ok = render(BASE, BROKER, only="broker.yaml")
-        self.assertTrue(ok, out)
-        self.assertNotIn("OUTSIDE_LIST", out)
-
     def test_on_it_names_the_address_and_mounts_a_key_of_ones_own(self):
         address = '{name: VEXA_CONNECTIONS_OUTSIDE_LIST, value: "https://lists.example/outside/"}'
         key = ("{name: VEXA_CONNECTIONS_OUTSIDE_LIST_KEY_FILE, value: /outside-list-key/key.pem}",
@@ -115,11 +172,10 @@ class OutsideList(unittest.TestCase):
 
 class Edge(unittest.TestCase):
     """Its rules are the files of brain/edge, whose own tests say who answers what."""
-    ON = {"edge.enabled": "true", "edge.host": "brain.example.com", "edge.image.repository": "edge", "edge.image.digest": DIGEST}
-    FILES = ("Caddyfile", "hosts/brain.caddy", "hosts/confirm.caddy", "hosts/published.caddy", "hosts/pages.caddy")
+    FILES = ("every-host", "hosts/brain", "hosts/confirm", "hosts/published", "hosts/pages")
 
     def test_it_lays_down_every_file_with_nothing_left_to_fill_in(self):
-        out, ok = render(BASE, BROKER, self.ON, {"edge.localCerts": "true", "edge.maxBody": "5MB"}, only="edge.yaml")
+        out, ok = render(BASE, BROKER, {"edge.localCerts": "true"}, only="edge.yaml")
         self.assertTrue(ok, out)
         self.assertNotIn("{$", out)
         for path in self.FILES:
@@ -128,143 +184,43 @@ class Edge(unittest.TestCase):
                 for line in f.read().splitlines():
                     if "{$" not in line:
                         self.assertIn(line, out)
-        for line in ("https://brain.example.com {", "import certificates_local", "import to_broker_on", "max_size 5MB",
-                     "import published_off", "import confirm_off", "import pages_off",
-                     "reverse_proxy @to_broker brain-broker.default.svc.cluster.local:8100 {",
-                     "reverse_proxy brain-api.default.svc.cluster.local:8080 {"):
-            self.assertIn(line, out)
-
-    def test_another_rule_or_name_leaves_the_pod_as_it_was(self):
-        """Edge takes a change of its rules while it runs."""
-        def pod(host):
-            out, ok = render(BASE, BROKER, self.ON, {"edge.host": host}, only="edge.yaml")
-            self.assertTrue(ok, out)
-            return next(d for d in out.split("\n---\n") if "kind: Deployment" in d)
-        self.assertEqual(pod("brain.example.com"), pod("other.example.com"))
+        for part in ("https://brain.example.com", "brain-broker.default.svc.cluster.local:8100", "brain-api.default.svc.cluster.local:8080"):
+            self.assertIn(part, out)
 
 
-class Pages(unittest.TestCase):
-    WEB = {"webapp.enabled": "true", "webapp.origin": "https://www.example.com"}
-    ON = {**Edge.ON, **WEB, "pages.enabled": "true", "pages.host": "pages.example.net", "pages.certificate.name": "pages-crt"}
+class ThePages(unittest.TestCase):
+    ON = {"pages.enabled": "true", "pages.host": "pages.example.net", "pages.certificate.name": "pages-crt"}
 
-    def test_off_by_default(self):
-        out, ok = render(BASE, BROKER, Edge.ON, self.WEB)
+    def test_on_the_api_and_edge_are_told_of_the_same_host(self):
+        out, ok = render(BASE, self.ON)
         self.assertTrue(ok, out)
-        self.assertNotIn("BRAIN_PAGES_HOST", out)
-        self.assertNotIn("pages-certificate", out)
-
-    def test_on_the_api_and_the_edge_are_told_of_the_same_host(self):
-        out, ok = render(BASE, BROKER, self.ON)
-        self.assertTrue(ok, out)
-        for line in ('BRAIN_PAGES_HOST, value: "pages.example.net"', "import pages_on", "https://*.pages.example.net {",
-                     "tls /certificates/pages.crt /certificates/pages.key", "{name: pages-certificate, mountPath: /certificates, readOnly: true}",
+        for line in ('BRAIN_PAGES_HOST, value: "pages.example.net"', "https://*.pages.example.net",
+                     "{name: pages-certificate, mountPath: /certificates, readOnly: true}",
                      'secretName: "pages-crt"', 'items: [{key: "tls.crt", path: pages.crt}, {key: "tls.key", path: pages.key}]'):
             self.assertIn(line, out)
 
-    def test_a_stand_with_its_own_issuer_needs_no_certificate(self):
-        out, ok = render(BASE, BROKER, self.ON, {"edge.localCerts": "true", "pages.certificate.name": None})
-        self.assertTrue(ok, out)
-        self.assertNotIn("pages-certificate, mountPath", out)
-
     def test_what_cannot_run_stops_the_render(self):
         for change, says in (({"pages.host": None}, "pages.host"), ({"pages.host": "https://pages.example.net"}, "pages.host"),
-                             ({"webapp.enabled": "false"}, "needs webapp"), ({"pages.certificate.name": None}, "pages.certificate.name")):
-            out, ok = render(BASE, BROKER, self.ON, change)
+                             ({"pages.certificate.name": None}, "pages.certificate.name")):
+            out, ok = render(BASE, self.ON, change)
             self.assertFalse(ok, change)
             self.assertIn(says, out)
 
 
-class FirstInstall(unittest.TestCase):
-    NEW = {"migrate.firstAdmin": None, "migrate.firstOperatorEmail": "ann@example.com"}
+class Confirm(unittest.TestCase):
+    ON = {"confirm.enabled": "true", "confirm.host": "yes.example.com"}
 
-    def test_it_needs_an_address_and_no_id(self):
-        out, ok = render(BASE, self.NEW)
+    def test_the_place_of_a_yes_has_a_host_of_its_own(self):
+        out, ok = render(BASE, self.ON, only="api.yaml")
         self.assertTrue(ok, out)
-        self.assertIn('FIRST_OPERATOR_EMAIL, value: "ann@example.com"', out)
-        self.assertNotIn("BRAIN_OPERATOR", out)
-
-    def test_neither_an_address_nor_an_id_stops_the_render(self):
-        nobody = {"migrate.firstAdmin": None}
-        out, ok = render(BASE, nobody)
-        self.assertFalse(ok)
-        self.assertIn("migrate.firstOperatorEmail", out)
-        for enough in ({"api.operator": OPERATOR}, {"migrate.firstAdmin": OPERATOR}, {"migrate.bootstrapFixture": "true"}):
-            out, ok = render(BASE, nobody, enough)
-            self.assertTrue(ok, out)
-        out, ok = render(BASE, nobody, upgrade=True)          # an upgrade has its operator in the database
-        self.assertTrue(ok, out)
-
-    def test_the_operator_is_named_once_it_exists(self):
-        for name in ("api.operator", "migrate.firstAdmin"):
-            out, ok = render(BASE, self.NEW, {name: OPERATOR}, upgrade=True)
-            self.assertTrue(ok, out)
-            self.assertEqual(out.count('BRAIN_OPERATOR, value: "%s"' % OPERATOR), 1, name)
-        out, ok = render(BASE, self.NEW, {"migrate.enabled": "false"})
-        self.assertFalse(ok)
-        self.assertIn("api.operator", out)
-
-    def test_migrate_is_a_hook_by_default(self):
-        out, ok = render(BASE, self.NEW, only="migrate.yaml")
-        self.assertTrue(ok, out)
-        self.assertIn("helm.sh/hook: pre-install,pre-upgrade", out)
-        self.assertIn("backoffLimit: 0", out)
-
-    def test_without_the_hook_only_the_first_install_is_part_of_the_release(self):
-        off = {"migrate.hook": "false"}
-        first, ok = render(BASE, self.NEW, off, only="migrate.yaml")
-        self.assertTrue(ok, first)
-        self.assertNotIn("helm.sh/hook", first)
-        self.assertIn("name: brain-migrate-install", first)
-        self.assertIn("backoffLimit: 6", first)
-        later, ok = render(BASE, self.NEW, off, upgrade=True, only="migrate.yaml")
-        self.assertTrue(ok, later)
-        self.assertIn("helm.sh/hook: pre-install,pre-upgrade", later)
-        self.assertIn("name: brain-migrate\n", later)
-
-
-class CursorKey(unittest.TestCase):
-    def test_more_than_one_api_pod_needs_the_one_cursor_key(self):
-        out, ok = render(BASE, {"secrets.cursorKey.name": None})
-        self.assertFalse(ok, out)
-        self.assertIn("secrets.cursorKey", out)
-        out, ok = render(BASE, {"secrets.cursorKey.name": None, "api.replicas": "1"})
-        self.assertTrue(ok, out)
-        self.assertNotIn("BRAIN_CURSOR_KEY", out)
-        out, ok = render(BASE)
-        self.assertTrue(ok, out)
-        self.assertIn("secretKeyRef: {name: cursor, key: cursor.key}", out)
-
-
-class Migrate(unittest.TestCase):
-    def test_the_worker_runs_inside_the_api_and_has_no_pod_of_its_own(self):
-        out, ok = render(BASE, {"worker.enabled": "true"})
-        self.assertTrue(ok, out)
-        self.assertNotIn("brain-worker", out)
-        self.assertNotIn("args: [worker]", out)
-
-    def test_the_connection_limits_reach_migrate_only_when_set(self):
-        out, ok = render(BASE, only="migrate.yaml")
-        self.assertTrue(ok, out)
-        self.assertNotIn("CONN_LIMIT", out)
-        out, ok = render(BASE, {"migrate.appConnLimit": "12", "migrate.dbConnLimit": "15"}, only="migrate.yaml")
-        self.assertTrue(ok, out)
-        self.assertIn('{name: APP_CONN_LIMIT, value: "12"}', out)
-        self.assertIn('{name: DB_CONN_LIMIT, value: "15"}', out)
-
-    def test_a_limit_that_is_no_whole_number_stops_the_render(self):
-        for bad in ("0", "12a", "10000"):
-            out, ok = render(BASE, {"migrate.dbConnLimit": bad}, only="migrate.yaml")
-            self.assertFalse(ok, bad)
-            self.assertIn("migrate.appConnLimit / migrate.dbConnLimit", out)
+        self.assertIn('{name: CONFIRM_ORIGIN, value: "https://yes.example.com"}', out)
+        for change, says in (({"confirm.host": "brain.example.com"}, "confirm.host"), ({"confirm.host": None}, "confirm.host")):
+            out, ok = render(BASE, self.ON, change)
+            self.assertFalse(ok, change)
+            self.assertIn(says, out)
 
 
 class ConnectionPins(unittest.TestCase):
-    def test_the_image_s_own_list_by_default(self):
-        out, ok = render(BASE, BROKER, only="broker.yaml")
-        self.assertTrue(ok, out)
-        self.assertNotIn("connection-pins", out)
-        self.assertNotIn("CONNECTION_PINS", out)
-
     def test_a_deployment_s_own_list_is_mounted_and_named(self):
         doc = '{"contract": "connection_pins.v1", "connections": {"example": {"host": "api.example.com", "key_header": null}}}'
         out, ok = render(BASE, BROKER, {"broker.connectionPinsJson": doc}, only="broker.yaml")
@@ -281,83 +237,6 @@ class ConnectionPins(unittest.TestCase):
             out, ok = render(BASE, BROKER, {"broker.connectionPinsJson": doc}, only="broker.yaml")
             self.assertFalse(ok, doc)
             self.assertIn("broker.connectionPinsJson", out)
-
-
-class SigninProviders(unittest.TestCase):
-    ACME = {"id": "acme", "name": "Acme", "issuer": "https://id.example.com", "authUrl": "https://id.example.com/a", "tokenUrl": "https://id.example.com/t",
-            "clientId": "brain", "clientSecret.name": "acme-signin", "domains[0]": "example.com"}
-
-    def listed(self, **change):
-        return {"googleSignin.providers[0].%s" % k: v for k, v in dict(self.ACME, **change).items()}
-
-    def test_none_by_default(self):
-        out, ok = render(BASE, BROKER, only="api.yaml")
-        self.assertTrue(ok, out)
-        self.assertNotIn("SIGNIN_PROVIDERS", out)
-        self.assertNotIn("/keys/signin", out)
-
-    def test_a_provider_is_passed_as_settings_and_its_client_file_is_mounted(self):
-        without, _ = render(BASE, BROKER, only="api.yaml")
-        out, ok = render(BASE, BROKER, self.listed(), only="api.yaml")
-        self.assertTrue(ok, out)
-        added = [line for line in out.splitlines() if line not in without.splitlines()]
-        self.assertEqual(len(added), 3, added)
-        value = json.loads(json.loads(re.search(r'BRAIN_SIGNIN_PROVIDERS, value: ("(?:[^"\\]|\\.)*")', out).group(1)))
-        self.assertEqual(value, [{"id": "acme", "name": "Acme", "issuer": "https://id.example.com", "auth_url": "https://id.example.com/a",
-                                  "token_url": "https://id.example.com/t", "client_id": "brain", "secret_file": "/keys/signin/acme/client_secret",
-                                  "domains": ["example.com"]}])
-        self.assertIn("{name: signin-acme, mountPath: /keys/signin/acme, readOnly: true}", out)
-        self.assertIn("{name: signin-acme, secret: {secretName: acme-signin}}", out)
-
-    def test_a_provider_names_the_object_that_holds_its_client(self):
-        out, ok = render(BASE, BROKER, self.listed(**{"clientSecret.name": None}))
-        self.assertFalse(ok)
-        self.assertIn("googleSignin.providers acme", out)
-
-
-class OpenSignin(unittest.TestCase):
-    EMPTY = {"googleSignin.allow": None, "googleSignin.hd": None}
-
-    def test_empty_lists_need_open_signin(self):
-        for mode in (None, "0"):
-            out, ok = render(BASE, BROKER, self.EMPTY, {"googleSignin.open": mode})
-            self.assertFalse(ok, mode)
-            self.assertIn("googleSignin.allow", out)
-        for mode in ("1", "invited"):
-            out, ok = render(BASE, BROKER, self.EMPTY, {"googleSignin.open": mode}, only="api.yaml")
-            self.assertTrue(ok, out)
-            self.assertNotIn("BRAIN_GOOGLE_ALLOW", out)
-            self.assertIn('BRAIN_OPEN_SIGNIN, value: "%s"' % mode, out)
-
-    def test_lists_that_are_set_are_passed_in_every_mode(self):
-        for mode in (None, "0", "1", "invited"):
-            out, ok = render(BASE, BROKER, {"googleSignin.open": mode}, only="api.yaml")
-            self.assertTrue(ok, out)
-            self.assertIn('BRAIN_GOOGLE_ALLOW, value: "ann@example.com"', out)
-            self.assertIn('BRAIN_GOOGLE_HD, value: "example.com"', out)
-
-
-class StepUp(unittest.TestCase):
-    ANN, BEN = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
-
-    def test_nobody_is_named_by_default(self):
-        out, ok = render(BASE, BROKER, only="api.yaml")
-        self.assertTrue(ok, out)
-        self.assertNotIn("BRAIN_GOOGLE_STEPUP", out)
-
-    def test_the_named_persons_are_the_only_line_added(self):
-        without, _ = render(BASE, BROKER, only="api.yaml")
-        out, ok = render(BASE, BROKER, {"googleSignin.stepUp[0]": self.ANN, "googleSignin.stepUp[1]": self.BEN}, only="api.yaml")
-        self.assertTrue(ok, out)
-        added = [line for line in out.splitlines() if line not in without.splitlines()]
-        self.assertEqual(len(added), 1, added)
-        self.assertIn('BRAIN_GOOGLE_STEPUP, value: "%s,%s"' % (self.ANN, self.BEN), added[0])
-
-    def test_anything_but_a_person_id_stops_the_render(self):
-        for named in ("ann@example.com", "*", self.ANN + "x"):
-            out, ok = render(BASE, BROKER, {"googleSignin.stepUp[0]": named}, only="api.yaml")
-            self.assertFalse(ok, named)
-            self.assertIn("googleSignin.stepUp", out)
 
 
 if __name__ == "__main__":

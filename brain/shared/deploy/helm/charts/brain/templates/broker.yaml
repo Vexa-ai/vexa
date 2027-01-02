@@ -1,64 +1,31 @@
 {{- if .Values.broker.enabled }}
-{{- /* brain-broker (chart 0.2.8): Vexa's credential broker (credential-broker.v1) as the brain's own, beside brain-api. It keeps every
-       third-party credential a person connects (a calendar, say); brain-api stands in for the signed-in person (core/api/
-       connections/) and is its only caller. Port 8100 as the image's CMD; no command, no args.
-       Its state (connection metadata, the encrypted credential store) is a volume of its own, so a restart keeps a person's consent. Keys
-       come from two Secrets: broker.keysSecretName (agent.key, human.key, sensors.key, gateway.pub) and broker.storeSecretName (store.key alone, so a
-       later change to a role key never touches the key the stored consents are encrypted with). The broker requires an agent
-       key and a gateway public key to boot; no process here holds that agent key, and no gateway signs for this broker, so no
-       agent-role call can pass. brain-api mounts only human.key and sensors.key. */ -}}
-{{- if not (or .Values.googleSignin.enabled .Values.signinLink.enabled) }}{{ fail "broker: needs sign-in, googleSignin or signinLink (the human role is the signed-in person)" }}{{ end }}
+{{- /* The Broker, beside the API. It is one long file, because each thing one may switch on here is checked, mounted and let through under one name. The Broker keeps every key of an outside service that a person connects. The API speaks to it for the person, and only the API
+       and Edge, with what services post, reach it. Its state is a volume of its own, so a restart keeps what people connected. Its keys come from two
+       Secrets: broker.keysSecretName, and broker.storeSecretName with the one key everything it keeps is encrypted with, so that a change of the others
+       never touches that one. It does not start without agent.key and gateway.pub; nobody here holds the first or signs for the second, so nobody comes in by them.
+       What it would refuse at its start is refused here already, with the name of the value. */ -}}
 {{- $repo := required "broker.image.repository" .Values.broker.image.repository }}
 {{- $dig := toString .Values.broker.image.digest }}
 {{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $dig) }}{{ fail "broker.image.digest: sha256:<64 hex> of the pushed image, by digest only" }}{{ end }}
-{{- $keys := required "broker.keysSecretName: the Secret with agent.key, human.key, sensors.key, gateway.pub" .Values.broker.keysSecretName }}
+{{- $keys := required "broker.keysSecretName: the Secret with agent.key, human.key, gateway.pub" .Values.broker.keysSecretName }}
 {{- $store := required "broker.storeSecretName: the Secret with store.key" .Values.broker.storeSecretName }}
-{{- $origin := required "api.panelOrigin" .Values.api.panelOrigin }}
-{{- /* the internal gateway: its address, and the pods the broker may open a socket to for it. The namespace and labels are asked for
-       whether or not this chart's network policy is on, so turning the policy on later never cuts the gateway off */ -}}
+{{- $origin := include "brain.origin" . }}
+{{- /* the internal gateway: the pods are asked for whether or not networkPolicy is on, so that turning it on later cuts nobody off */ -}}
 {{- $inside := .Values.broker.internalGateway | default dict }}
 {{- if $inside.url }}
 {{- if not (regexMatch "^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$" (toString $inside.url)) }}{{ fail "broker.internalGateway.url: http(s)://<name>[:<port>], nothing after it (the broker refuses anything else at boot)" }}{{ end }}
 {{- if not (and $inside.namespace $inside.podLabels $inside.podPort) }}{{ fail "broker.internalGateway: url needs namespace, podLabels and podPort, the pods the broker may reach" }}{{ end }}
 {{- end }}
-{{- /* chart 0.2.14 · hook facts: the declaration is checked here as the broker checks it at boot (hook_facts.parse), so a bad
-       value stops the render instead of a pod that refuses to boot */ -}}
 {{- $hf := .Values.broker.hookFacts | default dict }}
 {{- $hfc := dict }}
-{{- if and $hf (not .Values.broker.connectionsCollection) }}{{ fail "broker.hookFacts needs broker.connectionsCollection: the broker reads each hook's kept fields from its Connection there, and refuses to boot without it" }}{{ end }}
 {{- range $hid, $s := $hf }}
 {{- if not (regexMatch "^hk_[0-9a-f]{32}$" (toString $hid)) }}{{ fail "broker.hookFacts: a key is not a hook id (hk_ + 32 hex)" }}{{ end }}
 {{- if not (kindIs "map" $s) }}{{ fail (printf "broker.hookFacts.%s: {connection, node}" $hid) }}{{ end }}
-{{- /* chart 0.2.28 · keep is no longer the deployment's: the fields a hook fact keeps are its Connection's hook.keep in the
-       brain, pinned by hash in the image; the broker refuses to boot on a keep here (hook_facts.parse), so the render refuses it too */ -}}
-{{- /* chart 0.2.29 · keep: null is absent (a later values layer can only null a key, never remove it): refused only when it has a
-       value, and the broker's JSON is built from connection and node alone, so a null keep never reaches it */ -}}
-{{- if and (hasKey $s "keep") (not (kindIs "invalid" $s.keep)) }}{{ fail (printf "broker.hookFacts.%s.keep: retired in chart 0.2.28: the fields are the Connection's hook.keep in the brain" $hid) }}{{ end }}
-{{- if ne (without (keys $s) "keep" | sortAlpha | join ",") "connection,node" }}{{ fail (printf "broker.hookFacts.%s: exactly connection and node" $hid) }}{{ end }}
+{{- if ne (keys $s | sortAlpha | join ",") "connection,node" }}{{ fail (printf "broker.hookFacts.%s: exactly connection and node; which fields are kept, the Connection says" $hid) }}{{ end }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9_.-]{0,63}$" (toString $s.connection)) }}{{ fail (printf "broker.hookFacts.%s.connection: a name" $hid) }}{{ end }}
-{{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" (toString $s.node)) }}{{ fail (printf "broker.hookFacts.%s.node: the Connection node's id (a uuid)" $hid) }}{{ end }}
+{{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" (toString $s.node)) }}{{ fail (printf "broker.hookFacts.%s.node: the id of the Connection" $hid) }}{{ end }}
 {{- $_ := set $hfc $hid (dict "connection" $s.connection "node" $s.node) }}
 {{- end }}
-{{- /* chart 0.2.17 · the request door (broker.v1 POST /request, routes_request.door_from_env): on when broker.identity
-       is set. It needs the broker's own node id (VEXA_BROKER_IDENTITY), the core's Ed25519 public key as a FILE from an existing
-       ConfigMap (a public key, not a Secret: VEXA_BROKER_CORE_PUBLIC_KEY_FILE), and the core's address and token, the same two lines
-       and the same token Secret hook facts use. A key without an identity is a partial door and stops the render, as the broker
-       would stop its boot. VEXA_BROKER_GMAIL_MAILBOXES is not rendered: unset = no Gmail mailboxes. */ -}}
-{{- $door := toString (.Values.broker.identity | default "") }}
-{{- $ck := .Values.broker.corePublicKey | default dict }}
-{{- $ckMap := toString ($ck.configMap | default "") }}
-{{- if $door }}
-{{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" $door) }}{{ fail "broker.identity: the broker's own node id (a lower-case uuid)" }}{{ end }}
-{{- if not $ckMap }}{{ fail "broker.corePublicKey.configMap: the ConfigMap with the core's Ed25519 public key (needed by broker.identity)" }}{{ end }}
-{{- else if $ckMap }}{{ fail "broker.corePublicKey without broker.identity: the request door needs both" }}
-{{- end }}
-{{- $ckKey := toString ($ck.key | default "core.pub") }}
-{{- if not (regexMatch "^[A-Za-z0-9._-]{1,253}$" $ckKey) }}{{ fail "broker.corePublicKey.key: a ConfigMap key" }}{{ end }}
-{{- /* chart 0.2.20 · the OAuth engine: the pins document and the client pairs, checked here as the broker checks them
-       at boot (a bad pin file or half a pair refuses the boot), so a bad value stops the render instead */ -}}
-{{- /* chart 0.2.23 · oauth_pins.v1 is retired. The broker reads oauth_clients.v1 (per client its endpoints, scope ceiling, params,
-       and per Connection name its scopes and paths); an image from then on refuses to boot with the pins env and no clients file */ -}}
-{{- if or .Values.broker.oauthPins .Values.broker.oauthPinsJson }}{{ fail "broker.oauthPins / broker.oauthPinsJson: retired in chart 0.2.23; set broker.oauthClientsJson, the oauth_clients.v1 document" }}{{ end }}
 {{- $pins := dict }}
 {{- with .Values.broker.connectionPinsJson }}{{ $pins = fromJson . }}
 {{- if or (hasKey $pins "Error") (ne (toString $pins.contract) "connection_pins.v1") (not (kindIs "map" $pins.connections)) }}{{ fail "broker.connectionPinsJson: the connection_pins.v1 document (contract: connection_pins.v1, connections: {...})" }}{{ end }}{{ end }}
@@ -83,10 +50,8 @@
 {{- if not (and (kindIs "map" $c) $c.secretName) }}{{ fail (printf "broker.oauthClients.%s.secretName: the Secret with the client's id and secret" $n) }}{{ end }}
 {{- end }}
 {{- if and $oc (not $op) }}{{ fail "broker.oauthClients without broker.oauthClientsJson: the broker refuses to boot with a client pair and no oauth_clients.v1 file" }}{{ end }}
-{{- $core := or $hf $door }}
-{{- $coreTok := "" }}
-{{- if $core }}{{ $coreTok = required "secrets.brokerToken.name: the Secret with the broker's own core token (needed by broker.hookFacts and broker.identity)" .Values.secrets.brokerToken.name }}{{ end }}
-{{- /* chart 0.2.33 · the end-to-end account's runner (values broker.e2e): checked here as the broker checks it at boot */ -}}
+{{- $token := .Values.broker.tokenSecretName }}
+{{- if and $hf (not $token) }}{{ fail "broker.hookFacts needs broker.tokenSecretName: the Broker writes each event to the API by its own key" }}{{ end }}
 {{- $e2e := .Values.broker.e2e | default dict }}
 {{- $e2eNs := toString ($e2e.namespace | default "") }}
 {{- $e2eApi := $e2e.apiServer | default list }}
@@ -104,12 +69,12 @@
 {{- if not (and $e2eOwner $e2eConn) }}{{ fail "broker.e2e.owner and broker.e2e.connection go together" }}{{ end }}
 {{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" $e2eOwner) }}{{ fail "broker.e2e.owner: a lower-case uuid" }}{{ end }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9_.-]{0,63}$" $e2eConn) }}{{ fail "broker.e2e.connection: a Connection's name" }}{{ end }}
-{{- if not .Values.broker.connectionsCollection }}{{ fail "broker.e2e.owner needs broker.connectionsCollection (the broker refuses to boot without it)" }}{{ end }}
+{{- if not $token }}{{ fail "broker.e2e.owner needs broker.tokenSecretName: the Broker asks the API by its own key which Connections there are" }}{{ end }}
 {{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ include "brain.fullname" . }}-broker   # chart 0.2.33: the broker's own; this chart binds it to nothing
+  name: {{ include "brain.fullname" . }}-broker   # its own, and bound to nothing
   labels:
     {{- include "brain.labels" . | nindent 4 }}
     app.kubernetes.io/component: {{ .Values.componentPrefix }}broker
@@ -120,7 +85,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ include "brain.fullname" . }}-broker-state
   annotations:
-    helm.sh/resource-policy: keep   # a prune or an uninstall never deletes his stored consents
+    helm.sh/resource-policy: keep   # an uninstall leaves what people connected
   labels:
     {{- include "brain.labels" . | nindent 4 }}
     app.kubernetes.io/component: {{ .Values.componentPrefix }}broker
@@ -147,69 +112,51 @@ spec:
       terminationGracePeriodSeconds: 20
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       serviceAccountName: {{ include "brain.fullname" . }}-broker
-      automountServiceAccountToken: false
-      {{- with .Values.image.pullSecrets }}
-      imagePullSecrets:
-      {{- range . }}
-      - {name: {{ . | quote }}}
-      {{- end }}
-      {{- end }}
+      {{- include "brain.podRest" . | nindent 6 }}
       containers:
       - name: broker
         image: {{ printf "%s@%s" $repo $dig }}
         imagePullPolicy: IfNotPresent
         {{- include "brain.secCtx" . | nindent 8 }}
-        ports: [{containerPort: 8100, name: http}]
+        ports: [{containerPort: {{ include "brain.portBroker" . }}, name: http}]
         env:
-        - {name: VEXA_CONNECTIONS_ROUTES, value: brain}   # required by a broker/ image of this tree (unset or all refuses to boot; broker-routes.v1.json owners); an older image ignores it, so this line may land before the image
+        - {name: VEXA_CONNECTIONS_ROUTES, value: brain}
         - {name: VEXA_CONNECTIONS_STATE_DIR, value: /state}
         - {name: VEXA_CONNECTIONS_STORE, value: local}
         - {name: VEXA_CONNECTIONS_STORE_KEY_FILE, value: /store-key/store.key}
         - {name: VEXA_CONNECTIONS_AGENT_KEY_FILE, value: /keys/agent.key}
         - {name: VEXA_CONNECTIONS_HUMAN_KEY_FILE, value: /keys/human.key}
-        - {name: VEXA_CONNECTIONS_SENSORS_KEY_FILE, value: /keys/sensors.key}
         - {name: VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE, value: /keys/gateway.pub}
         {{- if .Values.broker.botAccounts.keySecret.name }}
         # bot accounts, called by meeting-api: a door of its own, with a key of its own
         - {name: VEXA_CONNECTIONS_BOTS_KEY_FILE, value: /bots-key/bots.key}
         {{- end }}
-        {{- if .Values.googleSignin.enabled }}
-        - {name: VEXA_CONNECTIONS_GOOGLE_CLIENT_ID, value: {{ required "googleSignin.clientId" .Values.googleSignin.clientId | quote }}}
-        - name: VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET
-          valueFrom: {secretKeyRef: {name: {{ required "googleSignin.clientSecret.name" .Values.googleSignin.clientSecret.name }}, key: {{ .Values.googleSignin.clientSecret.key }}}}
+        {{- range $client, $c := dict "GOOGLE" .Values.broker.googleClient "GOOGLE_CALENDAR" .Values.broker.calendarClient }}
+        {{- if $c.secretName }}
+        {{- include "brain.fromSecret" (list (printf "VEXA_CONNECTIONS_%s_CLIENT_ID" $client) $c.secretName $c.idField) | nindent 8 }}
+        {{- include "brain.fromSecret" (list (printf "VEXA_CONNECTIONS_%s_CLIENT_SECRET" $client) $c.secretName $c.secretField) | nindent 8 }}
         {{- end }}
-        {{- with .Values.broker.calendarClient }}{{- if .secretName }}
-        # Calendar's own Google client (chart 0.2.19): from one Secret holding both, never values
-        - name: VEXA_CONNECTIONS_GOOGLE_CALENDAR_CLIENT_ID
-          valueFrom: {secretKeyRef: {name: {{ .secretName | quote }}, key: {{ .idField | default "client_id" | quote }}}}
-        - name: VEXA_CONNECTIONS_GOOGLE_CALENDAR_CLIENT_SECRET
-          valueFrom: {secretKeyRef: {name: {{ .secretName | quote }}, key: {{ .secretField | default "client_secret" | quote }}}}
-        {{- end }}{{- end }}
+        {{- end }}
         {{- with .Values.broker.hookBase }}
         {{- if not (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$" (toString .)) }}{{ fail "broker.hookBase: https://host[:port], nothing after it (the broker refuses anything else at boot)" }}{{ end }}
-        {{- /* chart 0.2.21: the public origin a Connection hook sender (Google Calendar push) posts to; with it the broker makes Connection
-             hooks and tells the brain an account was connected (connection_hooks.py); empty: no env line, no Connection hooks */}}
+        # where services post their events: with it the Broker sets up the hooks of a Connection
         - {name: VEXA_BROKER_HOOK_BASE, value: {{ . | quote }}}
         {{- end }}
         {{- if $inside.url }}
         # the one gateway inside this deployment a person's own key may be sent to (internal_gateway.py)
         - {name: VEXA_CONNECTIONS_INTERNAL_GATEWAY, value: {{ $inside.url | quote }}}
         {{- end }}
-        # the ONE Google callback: brain-api receives it and forwards a connection consent here, signed
+        # Google sends people back to the API, and what belongs to a Connection the API hands on to here, signed
         - {name: VEXA_CONNECTIONS_PRODUCT_REDIRECT, value: {{ printf "%s/api/auth/callback/google" $origin | quote }}}
-        {{- with .Values.broker.connectionsCollection }}
-        {{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" (toString .)) }}{{ fail "broker.connectionsCollection: the Collection's node id (a lower-case uuid)" }}{{ end }}
-        - {name: VEXA_CONNECTIONS_COLLECTION, value: {{ . | toString | quote }}}   # broker settings.connections_collection (core/api/connections/calls.py)
-        {{- end }}
         {{- if $hf }}
-        # hook facts (chart 0.2.14): the declaration
         - {name: VEXA_BROKER_HOOK_FACTS, value: {{ toJson $hfc | quote }}}
         {{- end }}
-        {{- if $core }}
-        # the broker's own identity at the core, for hook facts and the request door (address + token file; the token is read per
-        # write, so a renewed Secret is picked up without a restart)
-        - {name: VEXA_BROKER_CORE_URL, value: "http://{{ include "brain.fullname" . }}-api:{{ .Values.api.port }}"}
-        - {name: VEXA_BROKER_CORE_TOKEN_FILE, value: /core-token/{{ .Values.secrets.brokerToken.key | default "token" }}}
+        {{- if $token }}
+        # its own Account at the API, whose key is read at each write, so a renewed one needs no restart; and the public half of the key the API signs with
+        - {name: VEXA_BROKER_IDENTITY, value: "00000000-0000-0000-0000-000000000003"}   # as in core/sql/nodes/caller.sql#core_broker_account
+        - {name: VEXA_BROKER_CORE_URL, value: "http://{{ include "brain.fullname" . }}-api:{{ include "brain.port" . }}"}
+        - {name: VEXA_BROKER_CORE_TOKEN_FILE, value: /core-token/token}
+        - {name: VEXA_BROKER_CORE_PUBLIC_KEY_FILE, value: /core-key/signing.pub}
         {{- end }}
         {{- if $outside }}
         # the signed list of the outside, read again while the broker runs
@@ -223,7 +170,7 @@ spec:
         - {name: VEXA_CONNECTIONS_PINS_FILE, value: /connection-pins/connection_pins.v1.json}
         {{- end }}
         {{- if $op }}
-        # the OAuth engine (chart 0.2.23): the per-client allow-list a Connection's credential.oauth2 is held to
+        # what each client may ask for, whatever a Connection says
         - {name: VEXA_OAUTH_CLIENTS_FILE, value: /oauth-allow/oauth-clients.v1.json}
         {{- end }}
         {{- range $n, $c := $oc }}
@@ -231,18 +178,12 @@ spec:
           valueFrom: {secretKeyRef: {name: {{ $c.secretName | quote }}, key: {{ $c.idField | default "client_id" | quote }}}}
         - {name: VEXA_OAUTH_CLIENT_{{ upper $n }}_SECRET_FILE, value: /oauth-clients/{{ $n }}/secret}
         {{- end }}
-        {{- if $door }}
-        # the request door (chart 0.2.17): the broker's own node id, and the core's public key the request signatures are checked with
-        - {name: VEXA_BROKER_IDENTITY, value: {{ $door | quote }}}
-        - {name: VEXA_BROKER_CORE_PUBLIC_KEY_FILE, value: /core-key/{{ $ckKey }}}
-        {{- end }}
         {{- with .Values.broker.serviceKeysSecretName }}
-        # chart 0.2.27 · Connections that run on their own key (broker calls/service.py): one file per Connection, named by it, read on every call
+        # Connections that run on their own key: a file for each, by its name, read at every call
         - {name: VEXA_BROKER_SERVICE_KEYS_DIR, value: /service-keys}
         {{- end }}
         {{- if $e2eNs }}
-        # chart 0.2.33 · the end-to-end account's runner, through this pod's own Kubernetes API (KUBERNETES_SERVICE_HOST), with the
-        # projected token and CA at /e2e-runner (the token is read per call, so its renewal needs no restart)
+        # the Broker's own trial account runs through the Kubernetes API, with a short-lived key of this pod
         - {name: VEXA_BROKER_E2E_NAMESPACE, value: {{ $e2eNs | quote }}}
         - {name: VEXA_BROKER_E2E_TOKEN_FILE, value: /e2e-runner/token}
         - {name: VEXA_BROKER_E2E_CA_FILE, value: /e2e-runner/ca.crt}
@@ -261,10 +202,8 @@ spec:
         {{- if .Values.broker.botAccounts.keySecret.name }}
         - {name: bots-key, mountPath: /bots-key, readOnly: true}
         {{- end }}
-        {{- if $core }}
+        {{- if $token }}
         - {name: core-token, mountPath: /core-token, readOnly: true}
-        {{- end }}
-        {{- if $door }}
         - {name: core-key, mountPath: /core-key, readOnly: true}
         {{- end }}
         {{- if $outsideKey }}
@@ -293,11 +232,9 @@ spec:
       {{- with .Values.broker.botAccounts.keySecret }}{{- if .name }}
       - {name: bots-key, secret: {secretName: {{ .name | quote }}, items: [{key: {{ .key | default "bots.key" | quote }}, path: bots.key}]}}
       {{- end }}{{- end }}
-      {{- if $core }}
-      - {name: core-token, secret: {secretName: {{ $coreTok | quote }}}}
-      {{- end }}
-      {{- if $door }}
-      - {name: core-key, configMap: {name: {{ $ckMap | quote }}, items: [{key: {{ $ckKey | quote }}, path: {{ $ckKey | quote }}}]}}
+      {{- with $token }}
+      - {name: core-token, secret: {secretName: {{ . | quote }}}}
+      - {name: core-key, secret: {secretName: {{ $.Values.secrets.name | quote }}, items: [{key: signing.pub, path: signing.pub}]}}
       {{- end }}
       {{- with $outsideKey }}
       - {name: outside-list-key, configMap: {name: {{ . | quote }}}}
@@ -312,11 +249,10 @@ spec:
       - {name: oauth-client-{{ $n | replace "_" "-" }}, secret: {secretName: {{ $c.secretName | quote }}, items: [{key: {{ $c.secretField | default "client_secret" | quote }}, path: secret}]}}
       {{- end }}
       {{- with .Values.broker.serviceKeysSecretName }}
-      # the files come by name when the Secret is made, or not at all: the broker runs without it and refuses those calls
+      # without this Secret the Broker runs, and refuses those calls
       - {name: service-keys, secret: {secretName: {{ . | quote }}, optional: true, defaultMode: 0440}}
       {{- end }}
       {{- if $e2eNs }}
-      # chart 0.2.33 · the broker's own ServiceAccount token, short-lived and for the Kubernetes API only, and the cluster's CA
       - name: e2e-runner
         projected:
           defaultMode: 0440
@@ -359,11 +295,10 @@ metadata:
 spec:
   selector: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}
   ports:
-  - {name: http, port: 8100, targetPort: http}
+  - {name: http, port: {{ include "brain.portBroker" . }}, targetPort: http}
 {{- if .Values.networkPolicy.enabled }}
 ---
-# brain-broker: ingress only from this release's brain-api on 8100, and from broker.botAccounts.from when it keeps bot accounts; egress only to Google (TCP 443, public addresses only: the
-# broker calls Google's token and Calendar doors, fixed in its providers.py) and DNS
+# The Broker: in from the API, from Edge with what services post, and from broker.botAccounts.from; out to port 443 of public addresses, and to the API
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -371,32 +306,28 @@ metadata:
   labels:
     {{- include "brain.labels" . | nindent 4 }}
 spec:
-  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}}
+  podSelector: {{ include "brain.pods" (list . "broker") }}
   policyTypes: [Ingress, Egress]
   ingress:
   - from:
-    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}
+    - podSelector: {{ include "brain.pods" (list . "api") }}
     {{- if .Values.edge.enabled }}
-    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}   # /hooks/*
+    - podSelector: {{ include "brain.pods" (list . "edge") }}
     {{- end }}
     {{- if .Values.broker.botAccounts.keySecret.name }}
     {{- if not .Values.broker.botAccounts.from }}{{ fail "broker.botAccounts.from: name meeting-api's Pods, or nothing can call the bot accounts kept here" }}{{ end }}
     {{- toYaml .Values.broker.botAccounts.from | nindent 4 }}
     {{- end }}
-    ports: [{port: 8100, protocol: TCP}]
+    ports: [{port: {{ include "brain.portBroker" . }}, protocol: TCP}]
   egress:
-  - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, 0.0.0.0/8]}}]
+  - to: {{ include "brain.public" . }}
     ports: [{port: 443, protocol: TCP}]
-  - to: [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
-    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
-  {{- if $core }}
-  # hook facts (chart 0.2.14) and the request door (chart 0.2.17): this release's brain-api on its port (POST /v1/fact; Grants,
-  # Connections)
-  - to: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}}]
-    ports: [{port: {{ .Values.api.port }}, protocol: TCP}]
+  {{- include "brain.egressDns" . | nindent 2 }}
+  {{- if $token }}
+  - to: [{podSelector: {{ include "brain.pods" (list . "api") }}}]
+    ports: [{port: {{ include "brain.port" . }}, protocol: TCP}]
   {{- end }}
   {{- if $e2eNs }}
-  # chart 0.2.33 · the end-to-end account's runner: the Kubernetes API (its Service address and the control plane's) on 443 and 6443
   - to: [{{- range $i, $c := $e2eApi }}{{ if $i }}, {{ end }}{ipBlock: {cidr: {{ $c | quote }}}}{{ end }}]
     ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]
   {{- end }}

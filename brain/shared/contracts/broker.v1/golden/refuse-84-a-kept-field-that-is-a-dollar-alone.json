@@ -1,8 +1,0 @@
-{
- "title": "a kept field that is a $ alone",
- "schema": "broker.schema.json#/$defs/keep",
- "verdict": "refuse",
- "value": [
-  "$"
- ]
-}
