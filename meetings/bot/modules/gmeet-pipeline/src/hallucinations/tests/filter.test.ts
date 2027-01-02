@@ -67,5 +67,14 @@ for (const reply of ["Yes.", "Yeah.", "Okay.", "OK.", "No."]) {
 // The model writes this one over noise far more often than people say it on its own.
 check('"Thank you." → dropped, with a voice too', isHallucination("Thank you.", { voiced: true }) === true);
 
+// Italian: written over pure noise and over short unclear speech, so dropped with a voice too.
+for (const phrase of ["Grazie.", "Grazie", "Grazie a tutti.", "GRAZIE A TUTTI!", "Grazie a tutti per aver guardato il video",
+  "Sottotitoli e revisione a cura di QTSS"]) {
+  check(`it: "${phrase}" → dropped, with a voice too`, isHallucination(phrase, { voiced: true }) === true);
+}
+for (const speech of ["Grazie Marco, allora procediamo.", "Grazie a tutti per essere venuti.", "Grazie per l'attenzione.", "Perfetto."]) {
+  check(`it: "${speech}" said aloud → kept`, isHallucination(speech, { voiced: true }) === false);
+}
+
 if (failed) { console.error(`\n❌ hallucination-filter: ${failed} checks FAILED.`); process.exit(1); }
 console.log(`\n✅ hallucination-filter: all checks pass — phrase-list + short/repetition junk dropped, real speech kept.`);
