@@ -1221,7 +1221,7 @@
    "unique-id": "credential-broker.v1",
    "node-type": "contract",
    "name": "credential-broker.v1",
-   "description": "credential-broker.v1 \u2014 sealed contract of the one broker: the signed role assertion and every route body, pinned by brain/shared/checks/seals/broker.seal.json",
+   "description": "credential-broker.v1 \u2014 sealed contract of the one broker: the signed role assertion and every route body, pinned by meetings/shared/checks/seals/contracts.json",
    "metadata": [
     {
      "path": "broker/contracts/credential-broker.v1",
@@ -1483,7 +1483,7 @@
    "unique-id": "brain",
    "node-type": "system",
    "name": "brain",
-   "description": "the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (brain/core/sql) and schema steps (brain/shared/deploy)",
+   "description": "the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema and the steps that take a database in use forward (brain/core/sql)",
    "metadata": [
     {
      "path": "brain"
@@ -1494,7 +1494,7 @@
    "unique-id": "brain-api",
    "node-type": "service",
    "name": "brain-api",
-   "description": "the state core's one door: the HTTP API and its MCP face over the schema, sign-in, the worker that runs declared automations, and the panel frame",
+   "description": "the state core's API: HTTP and its MCP face over the schema, sign-in, the confirm page and the worker that runs declared automations",
    "metadata": [
     {
      "path": "brain/core/api"
@@ -1504,6 +1504,17 @@
     {
      "unique-id": "brain-api-http",
      "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-edge",
+   "node-type": "service",
+   "name": "brain-edge",
+   "description": "the Brain's door to the internet (Caddy with the Brain's rules): passes on to brain-api and brain-broker what may come from outside, and answers 404 to the rest",
+   "metadata": [
+    {
+     "path": "brain/edge"
     }
    ]
   },
@@ -1531,7 +1542,7 @@
    "description": "the package installer: compiles a package's declarations into records and writes them through brain-api as one batch",
    "metadata": [
     {
-     "path": "brain/installer/pkg"
+     "path": "brain/installer"
     }
    ]
   },
@@ -1539,160 +1550,100 @@
    "unique-id": "brain-records",
    "node-type": "data-asset",
    "name": "brain records",
-   "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written only through the functions of brain/core/sql, called by brain-api's database role"
+   "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written by brain-api's database role, under the rules and guards of brain/core/sql"
   },
   {
-   "unique-id": "guard.v1",
+   "unique-id": "brain-contract-api",
    "node-type": "contract",
-   "name": "guard.v1",
-   "description": "guard.v1 \u2014 request screening policy as data. Unsealed",
+   "name": "api",
+   "description": "api \u2014 what the Brain is asked over HTTP and through MCP, and what it answers. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/guard.v1",
+     "path": "brain/shared/contracts/api",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-api.v1",
+   "unique-id": "brain-contract-broker",
    "node-type": "contract",
-   "name": "api.v1",
-   "description": "api.v1 \u2014 the state core's HTTP API: routes, bodies and refusals, pinned by brain/shared/checks/seals/core.seal.json",
+   "name": "broker",
+   "description": "broker \u2014 what the Brain and the broker say to each other: an outside service, a model, an event that comes in. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/api.v1",
+     "path": "brain/shared/contracts/broker",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-automation.v1",
+   "unique-id": "brain-contract-database",
    "node-type": "contract",
-   "name": "automation.v1",
-   "description": "automation.v1 \u2014 what an automation is: data only",
+   "name": "database",
+   "description": "database \u2014 what the API may ask of the database, and what it is answered. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/automation.v1",
+     "path": "brain/shared/contracts/database",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-broker.v1",
+   "unique-id": "brain-contract-fact",
    "node-type": "contract",
-   "name": "broker.v1",
-   "description": "broker.v1 \u2014 the wire between the state core and its credential broker",
+   "name": "fact",
+   "description": "fact \u2014 the facts the Brain writes itself, and what each says. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/broker.v1",
+     "path": "brain/shared/contracts/fact",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-kind.v1",
+   "unique-id": "brain-contract-jobs",
    "node-type": "contract",
-   "name": "kind.v1",
-   "description": "kind.v1 \u2014 what a landed Kind declaration does to every write",
+   "name": "jobs",
+   "description": "jobs \u2014 how an agent takes a job, does it and gives it back. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/kind.v1",
+     "path": "brain/shared/contracts/jobs",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-language.v2",
+   "unique-id": "brain-contract-language",
    "node-type": "contract",
-   "name": "language.v2",
-   "description": "language.v2 \u2014 what a package may say to be run: conditions, automations, mappings and tools",
+   "name": "language",
+   "description": "language \u2014 how a package says what shall happen: conditions, automations, tools and mappings. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/language.v2",
+     "path": "brain/shared/contracts/language",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-limits.v1",
+   "unique-id": "brain-contract-package",
    "node-type": "contract",
-   "name": "limits.v1",
-   "description": "limits.v1 \u2014 the operator's Limits record",
+   "name": "package",
+   "description": "package \u2014 what the installer sends when a package is put in, and what the Brain answers. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/limits.v1",
+     "path": "brain/shared/contracts/package",
      "domain": "brain"
     }
    ]
   },
   {
-   "unique-id": "brain-mapping.v1",
+   "unique-id": "brain-contract-page",
    "node-type": "contract",
-   "name": "mapping.v1",
-   "description": "mapping.v1 \u2014 how an outside answer becomes facts",
+   "name": "page",
+   "description": "page \u2014 what a package adds to the panel, and where an address in a page may lead. Sealed in brain/shared/contracts/seals/contracts.seal.json",
    "metadata": [
     {
-     "path": "brain/shared/contracts/mapping.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-predicate.v1",
-   "node-type": "contract",
-   "name": "predicate.v1",
-   "description": "predicate.v1 \u2014 find's condition on node fields",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/predicate.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-record.v1",
-   "node-type": "contract",
-   "name": "record.v1",
-   "description": "record.v1 \u2014 the facts the core writes itself",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/record.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-sql.v1",
-   "node-type": "contract",
-   "name": "sql.v1",
-   "description": "sql.v1 \u2014 what the API's database role may call and read",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/sql.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-toolstep.v1",
-   "node-type": "contract",
-   "name": "toolstep.v1",
-   "description": "toolstep.v1 \u2014 a declared tool's step: its placeholders",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/toolstep.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-worker.v1",
-   "node-type": "contract",
-   "name": "worker.v1",
-   "description": "worker.v1 \u2014 the fact stream as the worker reads it in process",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/worker.v1",
+     "path": "brain/shared/contracts/page",
      "domain": "brain"
     }
    ]
@@ -1717,30 +1668,6 @@
    "metadata": [
     {
      "path": "broker/contracts/held-connections.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-agent-jobs.v1",
-   "node-type": "contract",
-   "name": "agent-jobs.v1",
-   "description": "agent-jobs.v1 \u2014 the jobs the cloud agent claims from the core, and what it reports back",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/agent-jobs.v1",
-     "domain": "brain"
-    }
-   ]
-  },
-  {
-   "unique-id": "brain-inference.v1",
-   "node-type": "contract",
-   "name": "inference.v1",
-   "description": "inference.v1 \u2014 the model calls the cloud agent makes through the broker",
-   "metadata": [
-    {
-     "path": "brain/shared/contracts/inference.v1",
      "domain": "brain"
     }
    ]
@@ -3393,30 +3320,56 @@
      "container": "brain",
      "nodes": [
       "brain-api",
+      "brain-edge",
       "brain-broker",
       "brain-pkg",
       "brain-records",
-      "guard.v1",
-      "brain-api.v1",
-      "brain-automation.v1",
-      "brain-broker.v1",
-      "brain-kind.v1",
-      "brain-language.v2",
-      "brain-limits.v1",
-      "brain-mapping.v1",
-      "brain-predicate.v1",
-      "brain-record.v1",
-      "brain-sql.v1",
-      "brain-toolstep.v1",
-      "brain-worker.v1",
+      "brain-contract-api",
+      "brain-contract-broker",
+      "brain-contract-database",
+      "brain-contract-fact",
+      "brain-contract-jobs",
+      "brain-contract-language",
+      "brain-contract-package",
+      "brain-contract-page",
       "credential-broker.v1",
       "brain-e2e-runner.v1",
-      "brain-held-connections.v1",
-      "brain-agent-jobs.v1",
-      "brain-inference.v1"
+      "brain-held-connections.v1"
      ]
     }
    }
+  },
+  {
+   "unique-id": "brain-edge-api",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "brain-edge"
+     },
+     "destination": {
+      "node": "brain-api",
+      "interface": "brain-api-http"
+     }
+    }
+   },
+   "description": "what may come from outside, on the hosts of the Brain and of its published pages",
+   "protocol": "HTTP"
+  },
+  {
+   "unique-id": "brain-edge-broker",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "brain-edge"
+     },
+     "destination": {
+      "node": "brain-broker",
+      "interface": "brain-broker-rest"
+     }
+    }
+   },
+   "description": "signed webhooks of outside services (/hooks/), and nothing else",
+   "protocol": "HTTP"
   },
   {
    "unique-id": "brain-api-broker",
@@ -3431,7 +3384,7 @@
      }
     }
    },
-   "description": "brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)",
+   "description": "brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (the contract broker, credential-broker.v1)",
    "protocol": "HTTP"
   },
   {

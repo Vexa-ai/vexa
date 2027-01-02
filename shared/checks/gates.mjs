@@ -1137,8 +1137,10 @@ function gateDataflow() {
   }
   for (const m of lsdirs("meetings/bot/modules")) required.add(`meetings/bot/modules/${m}`);
   if (lsdirs("meetings/gateway/tests").includes("conformance")) required.add("meetings/gateway/tests/conformance");
-  for (const base of ["broker/contracts", "meetings/shared/contracts", "brain/shared/contracts"])
+  for (const base of ["broker/contracts", "meetings/shared/contracts"])
     for (const c of lsdirs(base)) if (/\.v\d+$/.test(c)) required.add(`${base}/${c}`);
+  // A contract of the Brain has no version in its name; seals/ beside them holds their marks.
+  for (const c of lsdirs("brain/shared/contracts")) if (c !== "seals") required.add(`brain/shared/contracts/${c}`);
   // a client that is composed-of (a "mapped" client) must register every src/* concern
   // module too, so its internal modularity can't drift either; unmapped clients stay opaque webclients.
   const containers = new Set(rels.filter((r) => r["relationship-type"]?.["composed-of"]).map((r) => r["relationship-type"]["composed-of"].container));
