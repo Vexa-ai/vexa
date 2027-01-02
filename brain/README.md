@@ -1,118 +1,112 @@
-# The brain
+# The Brain
 
-The brain keeps what a group knows as records: a `node` is a record, a `link` ties two of them, a `fact` says what happened to one.
-Who may see or change a record is decided in the database, so no service or package can go around it.
+Keeps what a group of people knows and does, and decides who may see it. People use it in a browser, agents such as Claude over MCP, programs over HTTP. The same rules hold for all
+three, because one place decides: the database.
 
-Meetings, people, deals and every other kind of record are packages. The core names none of them: a package is data that the
-installer writes through the brain's own API.
+For example, Anna writes a note and shares it with her **Group**. Everybody in it finds the note, and so does an agent that one of them let in. To anybody else the note is not there, and an
+**Automation** that runs at night in Anna's name can do no more than Anna.
 
-## What is here
+## Six words
+
+- **Node**: Everything the **Brain** holds. It stands in one **Group** and may lie in others.
+- **Account**: A person, an agent or a service outside. Each stands in a closed **Group** of its own, an agent in one inside that of its person, and is seen where it was given a **Right**, but not in the whole **Brain**.
+- **Group**: **Accounts** and other **Groups** together, open or closed. Whoever makes it keeps it. The outermost is the whole **Brain**.
+- **Right**: See reads. Change writes. Keep decides who may do what. Each holds the one before it.
+- **Package**: Kinds of **Nodes**, with their **Tools**, **Automations** and **Settings**. Where it is put on it works for somebody, and never keeps.
+- **Collection**: A **Node** that gathers other **Nodes**. Everybody finds in it what they see in the **Groups**.
+
+What follows from them for who may do what is in [access](core/sql/access/README.md). What the **Brain** is used for, be it meetings, deals or a wiki, comes with **Packages**, and the core knows none of them by name. All other words are
+said by these six, each once, in [words.md](words.md).
+
+## How it stands together
+
+```
+people, programs, agents ──> edge ──> the API and its Worker ──> PostgreSQL decides who sees and changes what
+                                          │        ▲
+                                          │        └── the installer, an agent beside it: by the same addresses as anybody
+                                          └──> the Broker ──> mail, calendars, models
+```
+
+Each part leans only on those above it in this list:
 
 | Folder | What it is |
 |---|---|
-| [`core/`](core/) | The SQL core (`sql/`) and brain-api over it (`api/`): the HTTP calls under `/v1/`, the MCP tools at `/mcp`, and the worker that runs automations |
-| [`../broker/`](../broker/) | The credential broker: it holds the keys a person or the deployment connects and answers with results, never with a key |
-| [`installer/`](installer/) | `pkg`: reads a package, checks it, plans what it changes and writes that in one batch |
-| [`packages/`](packages/) | The packages that turn an empty brain into one a person can use: Base, Shell and Starter to try, the seven of the full way, and the Sales, Support and Hiring desks on them |
-| [`edge/`](edge/) | The web server in front, as an image; its configuration is in the chart |
-| [`shared/`](shared/) | What the parts share: contracts, the image and chart, the checks, and the stand the tests run on |
+| [shared/contracts](shared/contracts/README.md) | what the parts promised each other, with examples that both sides run |
+| [core/sql](core/sql/README.md) | the truth: the database stores everything, and decides who sees and changes |
+| [core/api](core/api/README.md) | who is asking, and what they may ask for; and the **Worker**, for what is done without a person |
+| [installer](installer/README.md) | puts **Packages** in. A **Package** is data: it is read, and never run. None is here: each lives in a repository of its own |
+
+How access works from the ground up is in [access](core/sql/access/README.md).
+
+Beside them stand two programs of their own. [Edge](edge/README.md) is the one door from the internet. The [Broker](../broker/README.md) holds the keys to people's other services, so that no key is ever
+where **Automations** and agents run.
+
+[shared](shared/README.md) has what is needed to build, install, check and measure all of it. [core](core/README.md) tells how the core works, from the most important part to the least.
 
 ## Install it
 
-**On one machine**, with Docker Compose: from a clone of this repository,
+**On one machine**, with Docker Compose 2.20 or later, from a clone of this repository:
 
-    brain/shared/deploy/compose/brain install you@example.com
+```bash
+brain/shared/deploy/compose/brain install you@example.com
+```
 
-starts PostgreSQL, brain-api and Edge, makes every secret on that machine and names you the first operator.
-It installs three packages: Base, the Shell and Starter, the small way to begin (meetings, people, companies and deals in one
-package). It does not install Meetings, People, Calls, Jobs, Wiki or the desks (Sales, Support, Hiring). For the full way,
-name its packages before the first install (a brain takes Starter or People and Calls, never both):
+It makes every key on this machine, a PostgreSQL, the API and **Edge**, and says where the **Brain** answers. Then:
 
-    BRAIN_PACKAGES="base shell jobs people calls wiki" brain/shared/deploy/compose/brain install you@example.com
+1. Sign in as that address: `./brain signin-link`, in the folder `compose`, prints a link. Whoever proves the address first keeps the **Brain**.
+2. Put in what people will see: `./brain packages <folder>...`. Without any **Package** the **Brain** stands empty and is reached by `/mcp` and the API alone.
 
-Meetings is not part of it: it needs a credential broker beside the brain, and without one its install is refused. Without
-Meetings, Calls' `extract_records`, which sends in a call recorded elsewhere, is refused; the rest of Calls works. People, Calls
-and the desks are used signed in: what a person makes stays in their own account, and a person of another account sees none of it
-until they share it.
-The operator's token is for installing, not for making records. With Meetings and a broker on, signing in with Google sends that
-person's Google sign-in token to the hosted meetings service, so that it knows the same person
-([`packages/meetings/README.md`](packages/meetings/README.md)); without both, the token is not sent there.
-[`shared/deploy/compose/README.md`](shared/deploy/compose/README.md) says what it does, how to install the example packages, and how
-to stop or remove it.
+There is no **Broker** and no confirm page this way, so no outside service. [compose](shared/deploy/compose/README.md) tells the rest: another address, signing in with Google, a copy, a newer version, taking it away.
 
-**On Kubernetes**, the chart is `shared/deploy/helm/charts/brain`. [`shared/deploy/README.md`](shared/deploy/README.md) says what an
-install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the panel's address.
-Then install the example packages as [`packages/README.md`](packages/README.md) shows.
+**In a cluster**, with Helm: [the chart](shared/deploy/helm/charts/brain/README.md). **What every install must see to**, the way back too: [deploy](shared/deploy/README.md).
 
-On Kubernetes, the key pair that callers' tokens are signed and checked with is yours to make, once (the compose install makes its own). Make it in a folder outside this clone: a
-file inside it is a change `pkg install` refuses. From `brain/`, with the packages of `core/api/requirements.txt` installed:
+Which images it takes stands in `shared/deploy/compose/images.env`. A release writes them there. Until one has, build your own, in `brain/`, and name them:
 
-    mkdir -m 700 ~/brain-keys
-    PYTHONPATH="$PWD" python3 -m core.api.request.caller_tokens keygen ~/brain-keys
+```bash
+docker build -f shared/deploy/images/Dockerfile --build-arg BRAIN_BUILD=try -t brain:try .
+docker build -f edge/image -t brain-edge:try edge
+BRAIN_IMAGE_OVERRIDE=brain:try EDGE_IMAGE_OVERRIDE=brain-edge:try shared/deploy/compose/brain install you@example.com
+```
 
-It writes the Ed25519 pair `signer.key` and `signer.pub`, and an ML-DSA-65 pair beside it (`signer.mldsa65.key`, `signer.mldsa65.pub`),
-used only when post-quantum tokens are switched on (`BRAIN_PQ_MODE`). Put `signer.pub` in a Kubernetes Secret and name that Secret
-in `secrets.signerPub.name`; `signer.key` is the private key that signs the installer's token (`SIGNER_KEY` in
-[`packages/README.md`](packages/README.md)). Any Ed25519 key pair in PEM files serves as well. Where the `cryptography` package has no
-ML-DSA-65, the command stops and makes no key; make the Ed25519 pair with OpenSSL instead:
+**A Brain of version 1.6** has other tables, and is not upgraded: [move](core/move/README.md) brings what it holds into a new one, and leaves the old one whole.
 
-    openssl genpkey -algorithm ed25519 -out ~/brain-keys/signer.key
-    openssl pkey -in ~/brain-keys/signer.key -pubout -out ~/brain-keys/signer.pub
+## Let an agent in
 
-The image is published on Docker Hub as `vexaai/vexa-brain:<commit>`, tagged by the commit of branch 1.0 it was made from (not every commit has one); the
-compose install names the one it was tested with in `shared/deploy/compose/images.env`. To make one yourself, in `brain/`:
+A **Package** may ask for work that a model does, such as «Write a summary». That is a **Job**, and it waits until an agent takes it. No agent is in this repository. There are two ways to have one:
 
-    docker build -f core/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .
+- **A person's own**, such as Claude. They add `https://<your Brain>/mcp` there, sign in, and let it change something. Then they give it the link of the job: it takes the job, works as that person, and says what came of it. It thinks
+  with its own model, so this needs no **Broker**. A program of theirs may also ask at `/v1/job` what waits for them.
+- **One beside the Brain, for everybody.** Whoever runs the **Brain** starts it inside, and makes its key: `python -B -m core.api.server.command key --what agent --days 15 --into <file>`. It opens `/v1/job`, and only from inside.
+  It asks the model that each person chose, through the **Broker**: without one no job is given to it.
 
-The broker is made from `../broker` (`docker build -t brain-broker:<label> ../broker`); its published image is
-`vexaai/vexa-credential-broker`, whose tags follow the meetings releases, not the Brain's commits.
+How an agent takes a job, works and reports stands in the contract [jobs](shared/contracts/jobs/README.md). [shared/stand/agent.py](shared/stand/agent.py) does one in a hundred lines, to begin from. Until an agent comes, the job waits and nothing is lost.
 
-Sign-in is off by default. To turn it on (`googleSignin.enabled`), the chart needs an https address (`api.panelOrigin`) and a Google
-OAuth client with the redirect address `<api.panelOrigin>/api/auth/callback/google`, also when you add other
-[providers](shared/deploy/signin/README.md). The broker needs sign-in on. Without sign-in the API and `/mcp` still answer a token
-signed with the key pair the Brain was installed with (`./brain token` in the compose install).
+## How it is written
 
-Who may then sign in with Google is set by `googleSignin.open`:
+This holds for every folder and every file here, always:
 
-- unset or `0`: only the exact addresses of `googleSignin.allow`, each in a Google Workspace domain of `googleSignin.hd`. Google must
-  name that domain for the account, so a personal Gmail address is never admitted this way.
-- `invited`: also the people on the operator's invite list whose address Google has verified, outside the domains of
-  `googleSignin.hd` and their subdomains (a personal Gmail address included). The list is one record that only the operator can write and read: with
-  the operator's token (made as in [`packages/README.md`](packages/README.md)), `POST /v1/node` with
-  `{"key": "signin:invited", "body": {"kind": "Invites", "addresses": ["ann@example.com"], "subjects": []}}`; its answer gives the
-  record's `id` and `rev`. To change the list, `GET /v1/node/<id>` for its current `rev`, then `PUT /v1/node/<id>` with
-  `{"rev": <rev>, "body": {...}}`. Without the record, nobody is invited.
-- `1`: every address Google has verified, but those in the domains of `googleSignin.hd` or a subdomain of one, which sign in only
-  through the allow-list.
+- **One concern.** A folder is for one thing, and so is each file in it. [tables.sql](core/sql/tables/tables.sql) has all the tables, [rules.sql](core/sql/access/rules.sql) every rule about who may do what. A concern that
+  spreads into a second file is a fault, also when everything works.
+- **Each earns its place.** The page of a folder says what it is for, what would be missing without it, and how it works with the others; and the same of each file. What cannot say so is taken out.
+- **It can be taken out and tried alone.** That is what one concern is for: the folder is taken, what it asks of others is played to it, and its tests run with nothing else there. So all
+  of them can be tried at the same time, and none waits for another.
+- **A contract is the only way between two parts.** What they ask of each other and what comes back stands in one [contract](shared/contracts/README.md), the source of truth for both, and there is no other way in.
+  Each contract has its examples, taken and refused. Both sides run them, and from them is made what [stands in](shared/stand/README.md) for a part that is not there.
+- **One source of truth.** Each rule, fact and form stands in one place. Everything else asks there, or is made from it by a tool and compared with it. Nothing is said a second time by hand.
+- **No special cases.** When a rule does not fit, the rule is changed, and never gone round.
+- **As little as possible.** As few words, rules, files and lines as will do. What can be left out is left out, and a new one of the six words above needs a reason.
 
-## Check a change
+`shared/checks/one-concern`, `one-place-for-rights` and `twice` look for what belongs to one file and stands in another. They know only what has a form they can see: the rest is for whoever reads the change.
 
-    shared/checks/check            the seals, the contracts, the code and the unit tests; needs no Docker
-    shared/checks/check release    and every test of `core/tests` on a throwaway Postgres 17, and the image starts
+## Change it
 
-Run it here, in `brain/`. It prints one line for each part, `FAIL` for one that is red, and a change lands on the pass of
-`check release`, on a host with Docker. [`shared/checks/README.md`](shared/checks/README.md) says how to run one part or one test. The installer's tests need no brain: [`installer/pkg/tests/README.md`](installer/pkg/tests/README.md).
+1. Read the page of the folder you change. What others may call stands there under «Doors», and nothing else may be called.
+2. A word that is not in [words.md](words.md) goes there first. What two parts promised each other is changed in its [contract](shared/contracts/README.md) first.
+3. A change of `core/sql` needs an [upgrade step](core/sql/create/upgrades/README.md), once the first **Brain** of this form is released.
+4. `shared/checks/check` says whether it is sound, `shared/checks/check release` whether it may go to people. [checks](shared/checks/README.md) says what each looks at and what it needs.
 
-Three things are sealed: `core/`, `../broker/` and `shared/contracts/`. A change to one of them also changes its seal, so it shows in
-the diff. A change to `core/sql` is a schema step: a file in `core/sql/steps` and a line in its ledger, written by `core/sql/steps/new-step`.
+## What it does not do
 
-## Known limits
-
-- Writes to one record's usage limit go one at a time, and so do membership and filing links, one kind at a time.
-- Putting a whole group inside another costs time that grows with the group.
-- The database must commit durably (`synchronous_commit = on`); the core refuses a write that turns it off.
-- A right to change a record can carry an end time. The right ends then, but what its holder shared or filed under it stays.
-  Taking the right away by hand, before its time, ends that too; after its time, end those shares and filings yourself.
-- Erasing yourself deletes a record only if nobody else can see or change it and it is in no collection that stays. Other records
-  stay, and so do those that the brain or an automation keeps about you: your sign-in record with your email address, meetings and
-  transcripts, calendar accounts.
-- Whoever you let in to a record that stays keeps that access, and nobody else in the brain can end it, the operator included. So
-  before you erase yourself, end the access you gave. Whoever should keep it is then let in again by someone who stays and may
-  change the record: only once yours has ended, for while it stands giving it again changes nothing. After the erase only the
-  owner of the database can end what you left.
-- An erase can be refused, for example when a setup was landed on you or your automation wrote to records that stay. After one,
-  usage counters can be off.
-- Losing your right in a group does not revoke the webhooks you made for it. Revoke them then, or they go when you erase yourself.
-- An upgrade that drops a usage limit leaves the old one. A right withdrawn from the account declaration stays on the accounts that
-  have it: remove it there.
-- `core/tests` has a test for most of these; `shared/checks/settings/red.json` lists the tests expected to fail.
+- **It never deletes what people wrote**, but when a person erases themselves, or a **Kind** says how long its **Nodes** are kept. Everything else ends, and can be brought back.
+- **It has no administrator of another sort.** Whoever keeps the **Group** «all» keeps the **Brain**, by the same rules as in any **Group**.
+- **It runs no code of a Package**, in the core or in the installer. A page of a **Package** is drawn in the browser.

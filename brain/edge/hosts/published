@@ -1,4 +1,4 @@
-# Hosts that people publish pages on. Their names are not known in advance: Edge asks the Core before it orders a
+# Sites people published, each under a name of its own. The names are not known in advance: Edge asks the API before it orders a
 # certificate, so a stranger's name pointed at this address gets none. `EDGE_PUBLISHED` is `on` or `off`.
 
 (ask_before_certificate_off) {
@@ -13,7 +13,6 @@
 	# plain http for a name that is not ours
 	http:// {
 		import access_log
-		header -Server
 		respond 404
 	}
 }
@@ -29,18 +28,19 @@
 		}
 		import every_host
 		request_body {
-			max_size {$EDGE_MAX_BODY:4MB}
+			max_size 1KB
 		}
 		route {
 			import only_paths
-			# a published host serves pages and nothing of the brain itself
-			@refused path /ops /ops/* /dev /dev/* /api /api/* /hooks /hooks/* /panel /panel/* /app /mcp /v1 /v1/*
-			respond @refused 404
-			reverse_proxy {$EDGE_CORE_WEB:core:8081} {
-				transport http {
-					response_header_timeout {$EDGE_HEADER_TIMEOUT:60s}
-				}
+			import nothing_from_inside
+			# A site is only read. Behind this port of the API there are only pages: what the site does not have is answered with 404 there.
+			@read method GET HEAD
+			reverse_proxy @read {$EDGE_CORE_WEB:core:8081} {
+				# a site does not know who looks
+				header_up -Cookie
+				header_up -Authorization
 			}
+			respond 404
 		}
 	}
 }

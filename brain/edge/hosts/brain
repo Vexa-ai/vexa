@@ -1,0 +1,52 @@
+# The main host: people, agents, and services that send events.
+# It refuses what is for the inside only. The rest goes on, and the API answers 404 to what it does not know: so a page a Package
+# brings works at once, and no Package is named here.
+
+# What other services send goes past the API. `EDGE_CONNECTIONS` is `on` or `off`; with no Broker the path does not exist.
+(to_broker_off) {
+	respond @to_broker 404
+}
+(to_broker_on) {
+	reverse_proxy @to_broker {$EDGE_BROKER}
+}
+
+http://{$EDGE_HOST} {
+	import to_https
+}
+
+https://{$EDGE_HOST} {
+	import every_host
+
+	# How large a request may be: as large as the largest the API takes, a file. What each address takes the API says, for it can say in words what to do then.
+	# The two never overlap: of two limits on one request the smaller would win.
+	@to_broker path /hooks/*
+	request_body @to_broker {
+		max_size 256KB
+	}
+	@to_api not path /hooks/*
+	request_body @to_api {
+		max_size 8MiB
+	}
+
+	# First match wins. A path is decoded, cleaned and compared without case before it is matched.
+	route {
+		import only_paths
+		import nothing_from_inside
+		import to_broker_{$EDGE_CONNECTIONS:on}
+
+		reverse_proxy {$EDGE_CORE} {
+			# a copy of the API that just went: the connection is tried again, and comes to another. What was sent already is not sent twice
+			lb_try_duration 5s
+			lb_try_interval 250ms
+			# a changed configuration does not cut an open stream at once
+			stream_close_delay 5m
+		}
+	}
+
+	# Nobody answers behind it: in the words of the API, for a page and a program read those (core/api/request/refusal.py, `away`)
+	handle_errors 502 503 504 {
+		header Retry-After 5
+		header Content-Type application/json
+		respond `{"reason": "away", "error": "The Brain does not answer just now. Ask again in a moment."}` 503
+	}
+}

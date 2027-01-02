@@ -1,8 +1,8 @@
-"""Send every request of cases.json to a running Edge and say which ones were answered wrongly.
+"""Send every request of cases.json to a running Edge, and those of the contract api that are about it, and say which ones were answered wrongly.
 
 A request is written to the socket as it stands: a client library would clean the very targets that matter here.
 
-    send.py <https port> <http port> <Edge's log file> confirm=on|off published=on|off connections=on|off pages=on|off
+    send.py <https port> <http port> <Edge's log file> confirm=on|off published=on|off connections=on|off pages=on|off proxy=on|off
 """
 import json
 import pathlib
@@ -10,6 +10,9 @@ import socket
 import ssl
 import sys
 import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+from shared.contracts import examples  # noqa: E402
 
 CASES = json.loads((pathlib.Path(__file__).parent / "cases.json").read_text())
 
@@ -66,22 +69,24 @@ def wrong(case, status, headers, body):
         return f"answered by {by}, not {case['by']}"
     if "location" in case and headers.get("location") != case["location"]:
         return f"sent to {headers.get('location')}"
-    if case.get("way") != "http" and status != 421 and "strict-transport-security" not in headers and case["target"].startswith("/"):
+    if case.get("way") != "http" and by != "edge" and "strict-transport-security" not in headers and case["target"].startswith("/"):
         return "no Strict-Transport-Security"
-    if status != 421 and ("server" in headers or "via" in headers):   # 421 comes before any host's own rules
-        return "says which program answers"
     if by != "edge":
         if "got" in case and body != case["got"]:
             return f"passed on as {body}"
-        if "client" in case and headers["x-got-client"] != case["client"]:
-            return f"told that the client is {headers['x-got-client']}"
         if "attempts_key" in case and headers.get("x-got-attempts-key") != case["attempts_key"]:
             return f"told to count by {headers.get('x-got-attempts-key')}"
         if case.get("no_key") and headers.get("x-got-key"):
             return f"passed on what the browser holds: {headers['x-got-key']}"
-        if headers.get("x-got-claims"):
-            return f"passed on what the client claims: {headers['x-got-claims']}"
     return None
+
+
+def hands_on(https_port, http_port):
+    """The contract api: what Edge writes into a request, whatever the caller says of themselves. -> how many examples"""
+    def take(asks):
+        _, headers, _ = send({"method": "GET", "target": "/v1/health", "headers": asks["headers"]}, https_port, http_port)
+        return {"CF-Connecting-IP": headers.get("x-got-attempts-key")}
+    return examples.run("api", "edge", take, "handed_on")
 
 
 def main():
@@ -96,6 +101,8 @@ def main():
         if problem:
             failed += 1
             print(f"FAIL  {case['name']}: {problem}")
+    if switches["proxy"] == "off":   # behind a proxy the address is the one the proxy says: a case of its own
+        ran += hands_on(https_port, http_port)
     time.sleep(1)   # the last line of the log
     written = log.read_text()
     for case in CASES["cases"]:
