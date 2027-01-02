@@ -1,8 +1,4 @@
-# What shared/checks/check and its stand need (while one is missing, its checks are not run and it names this file); the pins of shared/deploy/pyproject.toml,
-# and jsonschema (shared/checks/gates/contractgoldens) at the version ../broker/uv.lock resolves.
-psycopg==3.3.9
-psycopg-binary==3.3.9
-psycopg-pool==3.3.3
+# What the Brain is installed with. jsonschema is for the tests of the contracts and for the installer; the API itself does not use it.
+# To the database it goes over libpq 17 or later, which psql brings: apt install postgresql-client.
 cryptography==51.0.1
 jsonschema==4.26.0
-Pillow==13.0.0

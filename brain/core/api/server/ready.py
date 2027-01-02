@@ -1,42 +1,77 @@
-"""Whether this process may take requests, and what it says about itself."""
+"""Is this process ready to take requests, and what does it say about itself.
 
-import os
-import time
+Ready: the listener's own connection stands, the database answers, it is of our form, and at a step this code runs on.
+A process that has much to do is not taken out for it. Nor is one whose writes wait for a slow disk: it still reads for everybody.
+"""
 
-from core.api.records import listener
-from core.api.records import write_rules
-from core.api.request import postgres
-from core.api.request import time_bound
-from core.api.runs import figures
+import re
+import threading
+from pathlib import Path
 
-READY_STALE_S = 3.0   # the listener ticks 4 times a second; no answer for this long and the pod is not ready
+from core.api.changes.listener import listen
+from core.api.request import outside, remembered, time_limit
+from core.api.request.forms import NOBODY
+from core.api.request.refusal import Refusal
+from core.api.request.transaction import as_caller
+from core.api.server.answer import said
+
+FORM = "groups"                                         # the form of the database this code is written for
+LEDGER = Path(__file__).parents[3] / "core/sql/create/upgrades/ledger"
+THIS_STEP = max((int(number) for number in re.findall(r"^\s*(\d+)\s", LEDGER.read_text(), re.M)), default=0)     # the newest step this code knows
+SILENT_SECONDS = 3.0                                    # the listener hears the database several times a second
+FORM_KEPT = remembered.Memory(60)                       # the form changes with a release
+FORM_ASKED = remembered.Memory(10)                      # whether it was asked for lately: a probe comes every few seconds, and waits a second for its answer
 
 
-def readyz():
-    """(status, body): the change listener is connected and its last tick answered within READY_STALE_S (records/listener.py), and,
-    when BRAIN_SCHEMA_SEQ is set (deploy/), the recorded schema step runs this code. Nothing here waits on the request pool: the
-    listener's own connection is the database check, so a busy pool never fails the probe."""
-    want = os.environ.get("BRAIN_SCHEMA_SEQ", "")
-    # the change listener is one more connection of this process, outside the pool (at most BRAIN_POOL_MAX + 1;
-    # shared/deploy/proofs/capacity.py counts it). It starts with the first readiness probe or the first waiting stream, whichever
-    # comes first; the process is not ready until it is connected.
-    L = listener.ensure(listener.dsn())
-    if not L.up: return 503, {"ok": False, "error": "listener: not connected"}
-    if time.monotonic() - L.last_ok > READY_STALE_S: return 503, {"ok": False, "error": "database: no answer for %.0f s" % (time.monotonic() - L.last_ok)}
-    p = postgres.pool.get_stats() if postgres.pool else {}   # the pool is shown, never judged: judging it would take a loaded pod out
-    seen = {"pool": {"size": p.get("pool_size"), "free": p.get("pool_available"), "max": p.get("pool_max")},
-            "busy_s": round(time.monotonic() - time_bound._busy[0], 1) if time_bound._busy[0] else None,
-            "leader": bool(L.leader),   # this process has the worker lock; two "true" at once = a double leader
-            "pooled": L.pooled,   # why the listener's session is pooled (then never leader), else None
-            "worker_phase_errors": figures.phase_errors(),   # failures a tick's phase caught, by phase (never silent)
-            "write_rules": write_rules.seen(),
-            "write_rules_coverage": write_rules.coverage(),   # how often the rules were asked beside the open fence, each side
-            "worker": dict(figures.seen(), leader=bool(L.leader)),   # the worker's own counters and timings, from memory (no query)
-            "search_queue": L.search_queue,   # the leader's last drain: pairs queued (read up to 10000), oldest age in s; from memory
-            "tool_lookup": L.tool_lookup}   # the last look-up of the tools packages declare: its ms, the class of its error or null, when; from memory
-    if not want: return 200, dict({"ok": True}, **seen)
-    r = L.schema
-    # forward-only schema: this code runs on the database's step if that step is at least ours and still runs code of our step
-    ok = bool(r) and r[0] >= int(want) and (r[1] if r[1] is not None else r[0]) <= int(want)
-    body = dict({"ok": ok, "schema": r[0] if r else None, "compat_min": r[1] if r else None, "code_step": int(want)}, **seen)
-    return (200 if ok else 503), body
+def ready() -> dict:
+    """{ok, error, form, step, oldest_api, this_step}. An upgrade reads the numbers."""
+    why, form = _why_not()
+    return {"ok": why is None, "error": why, "form": form and form.name, "step": form and form.step, "oldest_api": form and form.oldest_api, "this_step": THIS_STEP}
+
+
+def _why_not():
+    if time_limit.STOPPING: return "it is stopping", None
+    heard = listen()
+    if not heard["on"]: return "the listener has no connection", None
+    if heard["heard"] is None or heard["heard"] > SILENT_SECONDS: FORM_KEPT.forget("form")      # the listener writes too, and may wait for the disk: so ask anew, by reading
+    try: form = _form()
+    except Refusal: return "the database does not say its form", None
+    if form.name != FORM: return "the database is of another form", form
+    if form.step < THIS_STEP or form.oldest_api > THIS_STEP:
+        return "the database is at step %d and runs with an API of step %d or later; this one is of step %d" % (form.step, form.oldest_api, THIS_STEP), form
+    return None, form
+
+
+def _form():
+    """As it was known last, and behind that it is asked anew: with much to do the question waits in the queue like any other, and that is no reason to take this process out."""
+    form = FORM_KEPT.get("form")
+    if form is None: return _ask_form()
+    if not FORM_ASKED.get("form"):
+        FORM_ASKED.keep("form", True)
+        threading.Thread(target=_ask_form, daemon=True, name="form").start()
+    return form
+
+
+def _ask_form():
+    with as_caller(NOBODY) as base: form, = base.execute("SELECT name, step, oldest_api FROM core_form()")
+    FORM_KEPT.keep("form", form)
+    FORM_ASKED.keep("form", True)
+    return form
+
+
+# ---- the addresses --------------------------------------------------------------------------------------------------------------
+
+def readyz(asked):
+    """* 200 or 503, for the machine that decides whether requests come here."""
+    now = ready()
+    return said(now, 200 if now["ok"] else 503)
+
+
+def healthz(asked):
+    """* The process answers."""
+    return {"ok": True}
+
+
+def health(asked):
+    """* For anybody: does it work, and which build is it. Nothing more."""
+    return {"ok": ready()["ok"], "version": outside.outside().settings["build"]}

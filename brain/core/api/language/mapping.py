@@ -1,283 +1,204 @@
-"""A mapping: how another service's answer becomes records."""
+"""A Mapping: how what a service said becomes Nodes, and how the next page of it is asked for."""
 
 import datetime
+import json
 
-from core.api.language import check
-from core.api.language import clock as language_clock
-from core.api.language import compare
-from core.api.language import convert
-from core.api.language import forms
-from core.api.language.ops import core
-from core.api.language.ops import shape
-from core.api.language import paths
-from core.api.language import steps
-from core.api.language import values
+from core.api.language import check_value as form
+from core.api.language import target
+from core.api.language.condition import reads_the_clock
+from core.api.language.functions import NOTHING, NUMBER, TEXT, TIME, is_a
+from core.api.language.functions.read import at
+from core.api.language.functions.time import BEGIN, microseconds
+from core.api.language.value import paths_of, worked_out
 
-def held_of(m, answer):
-    """how many items one piece carried"""
-    lst = values.each_items(answer, m["each"]) if m.get("each") else paths.MISSING
-    return len(lst) if isinstance(lst, list) else 0
+OF_THE_BRAIN = ("kind", "source", "request_id", "mapping", "skipped")     # words of the Fact `mapped`: no answer of a service says these
+OF_THE_PERSON = ("person", "on")                                          # nor, where one is asked for a person, for whom and about what
+MOST_BESIDE = 2                                                           # Nodes for each thing beside its own: one page of a service may hold a thousand
+LONGEST_PLACE = 2048                                                      # letters of what the next page is asked with: it goes in an address
 
 
-def more_of(m, answer):
-    """next, the more, token and last forms: (another piece follows, how many items this piece carried). `more` is true only when the
-    answer's root carries JSON true there. The cursor form: next_cursor"""
-    n = held_of(m, answer)
-    if "token" in m["next"] or "last" in m["next"]:  # another piece follows when the answer names a non-empty token
-        return next_token(m, answer) is not None, n
-    return paths.walk(answer, m["next"]["more"]) is True, n
+# ---- From what a service said to Nodes
+
+def nodes_from(answer, mapping, so_far, most):
+    """* What each thing in the answer gives, in its order. Nothing is written here."""
+    things, wrong = _things_in(answer, mapping)
+    most = min(mapping.get("max_items", most), most)
+    out = {"write": mapping.get("write", "facts"), "nodes": [], "unnamed": 0, "left_out": max(0, len(things) - most), "wrong": wrong}
+    for thing in things[:most]:
+        one = _One(thing, so_far)
+        name = one.name(mapping["key"])
+        if name is None: out["unnamed"] += 1
+        else: out["nodes"] += _nodes_of(one, name, mapping, so_far)
+    return out
 
 
-def next_token(m, answer):
-    """the next piece's page token (token form of next), or None. The last form: the last item's value at `last` (a non-empty text, or a
-    whole number as text), while the piece carried items and, when `more` is named, the answer's root has there something other than null,
-    false or "" (an outside `next` link, a has_more true): a keyset piece goes on from where the last ended"""
-    if "last" in m["next"]:
-        if "more" in m["next"] and paths.walk(answer, m["next"]["more"]) in (paths.MISSING, None, False, ""): return None
-        return values.last_value(m, answer)
-    t = paths.walk(answer, m["next"]["token"])
-    return t if isinstance(t, str) and 0 < len(t) <= 2048 else None
+def _things_in(answer, mapping):
+    """(the list, what is wrong). Many services leave the list out, or say null, when there is none. Anything else is not the answer this was written for."""
+    if "each" not in mapping: return [answer], None
+    around, _, last = mapping["each"].rpartition(".")
+    things, holder = at(mapping["each"], {"answer": answer}), at(around, {"answer": answer}) if around else None
+    if isinstance(things, list): return things, None
+    if isinstance(holder, dict) and holder.get(last) is None: return [], None
+    return [], "the answer has no list at %s" % mapping["each"]
 
 
-def next_cursor(m, answer, sent, what="cursor"):
-    """next.cursor (or next.keep) over one piece sent with the cursor `sent` (None: the first): next_value"""
-    return next_value(m["next"][what], answer, values.each_items(answer, m["each"]), sent)
+class _One:
+    """One thing the service sent, and the values that read it."""
+
+    def __init__(self, thing, so_far):
+        self.thing, self.now, self.settings = thing if isinstance(thing, dict) else {}, so_far.get("now"), so_far.get("settings")
+
+    def value(self, said): return worked_out(said, self.thing, self.now, self.settings)
+
+    def name(self, said):
+        """What the service calls it, as a text; None when it says nothing that could be a name."""
+        value = self.value(said)
+        return str(value) if value != "" and (is_a(NUMBER, value) or is_a(TEXT, value)) else None
+
+    def fields(self, fields, as_fact):
+        """(those that could be read, the names of those that were there and could not). What the service left out is neither."""
+        read, unread = {}, []
+        for name, said in fields.items():
+            value = self.value(said)
+            if value is NOTHING:
+                if any(at(path, self.thing) not in (NOTHING, None) for path in paths_of(said)): unread.append(name)
+            elif _is_single(value) or not as_fact and isinstance(value, list) and all(map(_is_single, value)): read[name] = value
+            elif value is not None or as_fact: unread.append(name)
+        return read, unread
 
 
-def apply_mapping(m, answer, default_items, clock=None):
-    """-> (cursor or None, [(key text, fields, skipped)], how many items past max_items). Copies and converts only. default_items: the
-    Limits record's mapping_items_default, for a mapping with no max_items"""
-    return _apply(m, answer, default_items, False, clock)
+def _is_single(value): return isinstance(value, (str, int, float, bool))
 
 
-def apply_fields(m, answer, default_items, clock=None):
-    """write "fields": apply_mapping's items, with a null read as missing (not written, not skipped), and each item's
-    rules `at` times -> (cursor or None, [(key text, fields, skipped, {field: the at time in UTC, or None when absent or no time})], over)"""
-    return _apply(m, answer, default_items, True, clock)
+def _nodes_of(one, name, mapping, so_far):
+    """Its own Node, and those beside it."""
+    node, rules, write = mapping["node"], mapping.get("rules", {}), mapping.get("write", "facts")
+    fields, unread = one.fields(mapping["fields"], as_fact=write == "facts")
+    yield {"name": name, "prefix": node.get("key", {}).get("prefix"), "kind": node["kind"], "within": target.node_said(node["within"], so_far),
+           "match": node["match"], "fields": fields, "unread": unread, "about": None,
+           "once": [field for field, rule in rules.items() if "once" in rule],
+           "newer": {field: {"field": rule["newer"], "at": _time_of(one.value(rule["at"]))} for field, rule in rules.items() if "newer" in rule}}
+    for beside in mapping.get("nodes", []):
+        fields, unread = one.fields(beside["fields"], as_fact=False)
+        yield {"name": name, "prefix": beside["key"]["prefix"], "kind": beside["kind"], "within": target.node_said(beside["within"], so_far),
+               "match": None, "fields": fields, "unread": unread, "about": _about(beside, one, so_far), "once": [], "newer": {}}
 
 
-def _apply(m, answer, default_items, fields_mode, clock):     # clock: the run's one clock (None: this process's own)
-    cur = paths.walk(answer, m["cursor"]) if m.get("cursor") else paths.MISSING
-    cursor = cur if isinstance(cur, str) and len(cur) <= 2048 else None
-    if m.get("each"):
-        lst = values.each_items(answer, m["each"])
-        items = lst if isinstance(lst, list) else []
-    else: items = [answer]
-    cap = m.get("max_items", default_items); out = []
-    for it in items[:cap]:
-        k = paths.walk(it, m["key"])
-        if isinstance(k, bool) or not isinstance(k, (str, int)) or k == "": continue
-        fields, skipped = item_fields(m, it, fields_mode, clock)
-        if m.get("nodes"):  # nodes: and each extra node's own fields, and the item itself (its about key reads it), not in fields
-            out.append((str(k), fields, skipped, item_ats(m, it) if fields_mode else {},
-                        {"nodes": [node_fields(e, it, clock) for e in m["nodes"]], "item": it})); continue
-        if not fields_mode: out.append((str(k), fields, skipped)); continue
-        out.append((str(k), fields, skipped, item_ats(m, it)))
-    return cursor, out, max(0, len(items) - cap)
+def _about(beside, one, so_far):
+    """The Node it is about, by its name; None when the service does not say it."""
+    name = one.name(beside["about"]["key"]) if "about" in beside else None
+    return name and target.node_said({**beside["about"], "key": name}, so_far)
 
 
-def mp_carry(m):  # arguments of the request itself, copied into each row by the worker (never from the answer)
-    c = m["carry"]
-    if not m.get("per_person") or not isinstance(c, list) or not 1 <= len(c) <= 4 or len(set(c)) != len(c): raise forms.Bad("carry is 1 to 4 argument names, on a per_person mapping")
-    for k in c:
-        forms._s(k, forms.FIELD, "carry")
-        if k in m["fields"] or k in check.RESERVED or k in ("person", "on"): raise forms.Bad("carry %s names a field the mapping already writes" % k)
+def _time_of(value):
+    since = microseconds(value) if is_a(TIME, value) else NOTHING
+    try: return None if since is NOTHING else BEGIN + datetime.timedelta(microseconds=since)
+    except OverflowError: return None
 
 
-def mp_in(x, what):              # where a node is filed: a Collection's node id, a @seed: key, or the target below
-    if steps.is_account(x): check._account(x, what)  # an account target, applied by a map step only (runs/steps.py account_in)
-    elif not (isinstance(x, str) and (forms.UUID.match(x) or forms.SEED.match(x))): raise forms.Bad(what)
+# ---- The next page
+
+def next_page(answer, mapping, sent=None):
+    """* Is there more, and what to ask it with. The answer says the end: what cannot be told is wrong, and never taken for the end."""
+    said, name, things = mapping["next"], mapping["next"]["input"], _things_in(answer, mapping)[0]
+    reads = {"answer": answer, "items": things}
+    if things: reads["last"] = things[-1]
+    if sent and name in sent: reads["sent"] = sent[name]
+    state, value = _place(said["value"], reads)
+    if state == "more" and value != reads.get("sent"): return {"state": "more", "send": {name: value}, "keep": json.dumps(value), "why": None}
+    if state != "end": return _wrong_page("the answer does not say whether there is more, or it names the same page again")
+    state, begins = _place(said["keep"], reads) if "keep" in said else ("end", None)
+    if state == "wrong": return _wrong_page("the answer does not say where the next time begins")
+    return {"state": "end", "send": None, "keep": json.dumps(begins) if state == "more" else None, "why": None}
 
 
-def mp_node(n):
-    forms._keys(n, ("in", "kind", "match"), ("in", "kind", "match", "key"), "node")
-    mp_in(n["in"], "node in")
-    forms._s(n["kind"], forms.KIND, "node kind"); forms._s(n["match"], forms.FIELD, "node match")
-    if "key" in n:  # the node at core_space_key_id(space, <prefix>:<item key>), as a keyed create
-        forms._keys(n["key"], ("space", "prefix"), ("space", "prefix"), "node key")
-        if not (isinstance(n["key"]["space"], str) and (forms.UUID.match(n["key"]["space"]) or forms.SEED.match(n["key"]["space"]))): raise forms.Bad("node key space is a Group's node id or a @seed: key")
-        forms._s(n["key"]["prefix"], forms.FIELD, "node key prefix")
+def sent_from(kept, mapping):
+    """* The place that was kept, as what the next page is asked with. None: from the start."""
+    return {mapping["next"]["input"]: json.loads(kept)} if kept else None
 
 
-def mp_fields(f):
-    if not isinstance(f, dict) or not 1 <= len(f) <= 32: raise forms.Bad("fields holds 1 to 32")
-    for k, p in f.items():
-        forms._s(k, forms.FIELD, "field")
-        if shape.is_op(p): core.check(p, "field %s" % k, op_leaf, forms.MPATH)  # an op tree over the item
-        elif isinstance(p, dict):  # a literal {value: <scalar>}: a string of at most LITERAL_MAX, a finite number, a bool or null
-            forms._keys(p, ("value",), ("value",), "field %s" % k); v = p["value"]
-            if not (v is None or isinstance(v, (bool, int)) or (isinstance(v, float) and compare._finite(v)) or (isinstance(v, str) and len(v) <= forms.LITERAL_MAX)):
-                raise forms.Bad("field %s: a literal value is a string of at most %d, a number, a bool or null" % (k, forms.LITERAL_MAX))
-        else: forms._s(p, forms.MPATH, "field path")
-        if k in check.RESERVED: raise forms.Bad("field %s is reserved" % k)
+def _place(said, reads):
+    """("more", a text or a number), ("end", None) or ("wrong", None). A field that is not there says the end, as null does."""
+    value = worked_out(said, reads)
+    if value is None or value is False or value == "" or value is NOTHING and said["op"] == "get": return "end", None
+    return ("more", value) if is_a(NUMBER, value) or is_a(TEXT, value) and len(value) <= LONGEST_PLACE else ("wrong", None)
 
 
-NODES_MAX = 2  # the most extra nodes per item
+def _wrong_page(why): return {"state": "wrong", "send": None, "keep": None, "why": why}
 
 
-def mp_nodes(m):
-    """nodes, 1 to NODES_MAX extra nodes per item beside the item's own node. Each {key: {prefix}, target, kind, fields,
-    about?}: the node at core_space_key_id(node.key.space, <prefix>:<the item's key>), so the mapping needs node.key and an
-    extra node's prefix is its own (not node.key's, not another's); target is filed as node.in is; fields are mp_fields'
-    grammar, written only to that node; about, one keyed target ({key, space, prefix}, read only, no hop) the node is linked to"""
-    x, n = m["nodes"], m["node"]
-    if not isinstance(x, list) or not 1 <= len(x) <= NODES_MAX: raise forms.Bad("nodes is 1 to %d entries" % NODES_MAX)
-    if "key" not in n: raise forms.Bad("nodes needs node.key: an extra node is keyed in node.key's space")
-    taken = {n["key"]["prefix"]}
-    for e in x:
-        forms._keys(e, ("key", "target", "kind", "fields"), ("key", "target", "kind", "fields", "about"), "nodes entry")
-        forms._keys(e["key"], ("prefix",), ("prefix",), "nodes key")
-        forms._s(e["key"]["prefix"], forms.FIELD, "nodes key prefix")
-        if e["key"]["prefix"] in taken: raise forms.Bad("nodes key prefix is its own: not node.key's, not another's")
-        taken.add(e["key"]["prefix"])
-        mp_in(e["target"], "nodes target")
-        forms._s(e["kind"], forms.KIND, "nodes kind")
-        mp_fields(e["fields"])
-        if "about" in e:
-            a = e["about"]
-            if not (values.is_keyed(a) and set(a) == {"key", "space", "prefix"}): raise forms.Bad("nodes about is a keyed target {key, space, prefix}")
-            check._target(a, "nodes about")
+# ---- What is wrong in it
+
+def check_mapping(body):
+    """* What is wrong with it. What goes together is asked once each part has a right form."""
+    wrong = form.looked_through(body, lambda place: BODY(body, place))
+    return wrong or form.looked_through(body, lambda place: _together(body, place))
 
 
-def _one_value(v): return v is None or isinstance(v, (bool, int)) or (isinstance(v, float) and compare._finite(v)) or (isinstance(v, str) and len(v) <= forms.LITERAL_MAX)
+def _each(said, place):
+    form.path(said, place)
+    if not isinstance(said, str) or said.split(".")[0] != "answer": place.say("is a path from answer")
 
 
-def op_leaf(v, what):             # an op's literal arg in a mapping: a scalar as a literal field holds, or a list of at most INT_LIST_MAX of them
-    if _one_value(v) or (isinstance(v, list) and len(v) <= convert.INT_LIST_MAX and all(_one_value(y) for y in v)): return
-    raise forms.Bad("%s: an arg is an op, a string of at most %d, a number, a bool, null, or a list of at most %d of them" % (what, forms.LITERAL_MAX, convert.INT_LIST_MAX))
+def _within(said, place):
+    """The service does not choose where things go: what is read here is what began the work."""
+    if isinstance(said, dict) and "own" in said: target.check_node_or_own(said, place.reading(frozenset(("node", "record", "fact", "trigger"))))
+    else: form.node_written_out(said, place)
 
 
-def mp_guards(m, f, n):  # per-field write rules, only when the mapping writes the node's fields
-    r = m["rules"]
-    if m.get("write") != "fields": raise forms.Bad("rules only with write fields")
-    if not isinstance(r, dict) or not 1 <= len(r) <= 32: raise forms.Bad("rules holds 1 to 32")
-    for k, x in r.items():
-        if k not in f: raise forms.Bad("rules %s names no field of the mapping" % k)
-        if x == {"once": True}: continue
-        forms._keys(x, ("newer", "at"), ("newer", "at"), "rules " + k)
-        forms._s(x["newer"], forms.FIELD, "rules %s newer" % k); forms._s(x["at"], forms.MPATH, "rules %s at" % k)
-        if x["newer"] in f or x["newer"] in ("kind", n["match"]): raise forms.Bad("rules %s: newer names a guard field the mapping does not map, never kind or match" % k)
+def _fields(said, place):
+    form.fields(said, place)
+    if said == {}: place.say("is empty")
+    for name in OF_THE_BRAIN:
+        if isinstance(said, dict) and name in said: place.at(name).say("is written by the Brain itself")
 
 
-def mp_as(m):
-    a = m.get("as", {})
-    if not isinstance(a, dict) or len(a) > 32: raise forms.Bad("as")
-    if "links" in m: check._links(m["links"])
-    elif any(c in ("link", "link_word") for c in a.values()): raise forms.Bad("the link converters need the mapping's links")
-    for k, c in a.items():
-        forms._s(k, forms.FIELD, "as field")
-        if c not in convert.CONVERTERS: raise forms.Bad("converter %r is not one of %s" % (c, ", ".join(convert.CONVERTERS)))
+def _rules(said, place):
+    if not isinstance(said, dict) or not said: return place.say("is an object with a rule for a field")
+    for name, rule in said.items(): _rule(rule, place.at(name))
 
 
-def mp_cursor(x):  # the next piece's argument as an op tree over this piece
-    forms._keys(x, ("cursor", "arg"), ("cursor", "arg", "as", "keep", "limit", "resume"), "next")
-    forms._s(x["arg"], forms.ARG, "next arg")
-    if forms.NOCOOKIE.search(x["arg"]): raise forms.Bad("no cookie or session argument (P107)")
-    if "as" in x and x["as"] != "int": raise forms.Bad("next as is int or absent")
-    if "keep" in x and "resume" not in x: raise forms.Bad("next keep is what resume goes on from at the end of the list: it needs resume")
-    for k in ("cursor", "keep"):
-        if k not in x: continue
-        if not shape.is_op(x[k]): raise forms.Bad("next %s is an op tree" % k)
-        core.check(x[k], "next " + k, op_leaf, forms.NEXT_PATH)
-        if core.uses_clock(x[k]): raise forms.Bad("next %s reads no clock: such a cursor never repeats" % k)
+def _of_the_answer(said, place):
+    form.operation(said, place.reading(frozenset(("answer", "items", "last", "sent"))))
+    if reads_the_clock(said): place.say("reads no clock: a page asked for by it would never come again")
+    if any(one["op"] == "setting" for one in form.every_operation(said)): place.say("reads no Setting")
 
 
-def next_value(tree, answer, items, sent):
-    """next.cursor or next.keep over one piece: its roots are answer (this piece), items (its each list) and cursor (the text this piece
-    was sent, absent on the first). -> a text (a whole number as text), None for null, false or "" (the end, said), or MISSING when it
-    did not compute or is another type: never read as the end"""
-    M = paths.MISSING; roots = {"answer": answer, "items": items if isinstance(items, list) else M, "cursor": M if sent is None else sent}
-    def get(p):
-        root, _, rest = p.partition("."); v = roots.get(root, M)
-        return paths.walk(v, rest) if rest else v
-    ok, v = core.run(tree, lambda a: (True, a), get)
-    if not ok: return M
-    if v is None or v is False or v == "": return None
-    if forms.is_int(v): v = str(v)
-    return v if isinstance(v, str) and len(v) <= 2048 else M
+def _about_what(said, place):
+    form.object_of({"key": form.value, "within": form.node_written_out, "prefix": form.field})(said, place)
 
 
-def mp_next(m):  # the next piece of a long answer
-    x = m["next"]
-    if isinstance(x, dict) and "cursor" in x: mp_cursor(x)
-    elif isinstance(x, dict) and "last" in x:  # keyset: the next piece goes on from the last item's value (its path
-        forms._keys(x, ("last", "arg"), ("last", "arg", "more", "limit", "resume"), "next")   # in the item) in one argument, the order fixed in the call
-        forms._s(x["last"], forms.MPATH, "next last"); forms._s(x["arg"], forms.ARG, "next arg")
-        if "more" in x: forms._s(x["more"], forms.MPATH, "next more")
-        if forms.NOCOOKIE.search(x["arg"]): raise forms.Bad("no cookie or session argument (P107)")
-    elif isinstance(x, dict) and "token" in x:  # a page token the answer names, sent back in one argument
-        forms._keys(x, ("token", "arg"), ("token", "arg", "limit", "resume"), "next"); forms._s(x["token"], forms.MPATH, "next token"); forms._s(x["arg"], forms.ARG, "next arg")
-        if forms.NOCOOKIE.search(x["arg"]): raise forms.Bad("no cookie or session argument (P107)")
-    else:
-        forms._keys(x, ("more", "offset"), ("more", "offset", "limit", "resume"), "next")
-        forms._s(x["more"], forms.MPATH, "next more"); forms._s(x["offset"], forms.ARG, "next offset")
-        if forms.NOCOOKIE.search(x["offset"]): raise forms.Bad("no cookie or session argument (P107)")
-    if "limit" in x and not (forms.is_int(x["limit"]) and x["limit"] >= 1): raise forms.Bad("next limit is a whole number, at least 1 (its top: the Limits record)")
-    if "resume" in x and x["resume"] is not True: raise forms.Bad("next resume is true or absent")  # the cursor kept per for_each node
-    if "each" not in m: raise forms.Bad("next needs each: the pieces are counted in items")
-    if "cursor" in m: raise forms.Bad("next keeps its own cursor: a mapping has cursor or next, not both")
+_rule = form.either(lambda said: isinstance(said, dict) and "once" in said,
+                    form.object_of({"once": form.true}), form.object_of({"newer": form.field, "at": form.value}))
+_node = form.object_of({"within": _within, "kind": form.kind, "match": form.field},
+                       {"key": form.object_of({"within": form.node_written_out, "prefix": form.field})})
+_beside = form.object_of({"key": form.object_of({"prefix": form.field}), "within": _within, "kind": form.kind, "fields": _fields}, {"about": _about_what})
+_next = form.object_of({"input": form.input_name, "value": _of_the_answer}, {"keep": _of_the_answer, "limit": form.number_from(1), "resume": form.true})
+BODY = form.object_of(
+    {"kind": form.one_of("Mapping"), "key": form.value, "node": _node, "fields": _fields},
+    {"name": form.text_of(1, 120), "each": _each, "nodes": form.list_of(_beside, most=MOST_BESIDE), "max_items": form.number_from(1), "next": _next,
+     "per_person": form.true, "carry": form.list_of(form.field, most=4, each_once=True), "write": form.one_of("facts", "fields"), "rules": _rules})
 
 
-def value_times(v, ctx):       # {copy, times} is {copy, by: [], times, per: 1}: one evaluator computes every multiplied value
-    return value_multiplied(v, ctx)
+def _together(body, place):
+    fields, pages = body["fields"], body.get("next", {})
+    if pages and "each" not in body: place.at("next").say("needs each: pages are pages of a list")
+    if "keep" in pages and "resume" not in pages: place.at("next.keep").say("is where the next time begins, so it goes with resume")
+    if "carry" in body and "per_person" not in body: place.at("carry").say("goes with per_person")
+    for name in OF_THE_PERSON:
+        if "per_person" in body and name in fields: place.at("fields").at(name).say("is written by the Brain itself, for a person")
+    for name in body.get("carry", []):
+        if name in (*fields, *OF_THE_BRAIN, *OF_THE_PERSON): place.at("carry").say("%s is a field that is written already" % name)
+    if "rules" in body and body.get("write") != "fields": place.at("rules").say("goes with write: fields")
+    for name, rule in body.get("rules", {}).items():
+        if name not in fields: place.at("rules").at(name).say("is no field of this Mapping")
+        if rule.get("newer") in (*fields, "kind", body["node"]["match"]): place.at("rules").at(name).say("newer names a field that nothing else here writes")
+    _names(body, place)
 
 
-def value_multiplied(v, ctx):     # whole numbers >= 0 multiplied, times 10^k, floor-divided by per; exact, every step at most 2^53
-    out = 1
-    for path in [v["copy"]] + list(v.get("by", [])):
-        x = values.at_path(path, ctx); w = None if x is paths.MISSING else values.whole(x)
-        if w is None or w < 0: return (False, None)
-        out *= w
-        if out > 2 ** 53: return (False, None)
-    out *= v.get("times", 1)
-    if out > 2 ** 53: return (False, None)
-    return (True, out // v.get("per", 1))
-
-
-def value_now(v, ctx):  # the run's one clock (clock.clock_of), never the caller's
-    t = language_clock.now_time(v, language_clock.clock_of(ctx))  # None past 366 days ahead
-    return (t is not None, t)
-
-
-def value_as(v, ctx):
-    if v["as"] == "link":
-        x = values.at_path(v["copy"], ctx)
-        r = None if x is paths.MISSING else convert.first_link(x, [{"host": h, "sub": True, "path": v.get("path_prefix", "/"), "word": ""} for h in v.get("hosts", ())])
-        return (True, r[0]) if r else (False, None)
-    if v["as"] == "at_host":
-        x = values.at_path(v["copy"], ctx); d = None if x is paths.MISSING else convert.at_host(x)
-        return (d is not None, d)
-    # epoch_ms: never a guess; not whole thousandths of a second in a sane range is absent
-    x = values.at_path(v["copy"], ctx); w = None if x is paths.MISSING else values.whole(x)
-    if w is None or not 0 < w < 32503680000000: return (False, None)
-    return True, datetime.datetime.fromtimestamp(w / 1000, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def item_fields(m, it, fields_mode, clock=None):
-    fields, skipped = {}, []
-    for f, p in m["fields"].items():
-        if shape.is_op(p):  # an op tree: its gets read the item; absent writes nothing
-            ok, x = core.run(p, lambda a: (True, a), lambda q: paths.walk(it, q), clock)
-            x = x if ok else paths.MISSING
-        else: x = p["value"] if isinstance(p, dict) else paths.walk(it, p)  # a literal as it is, else the path in the item
-        # a missing path writes nothing, never a guess (fields, or a literal: nor a null)
-        if x is paths.MISSING or ((fields_mode or isinstance(p, dict)) and x is None): continue
-        ok, v = convert.convert(m.get("as", {}).get(f), x, m.get("links"))
-        if ok: fields[f] = v
-        else: skipped.append(f)
-    return fields, skipped
-
-
-def node_fields(e, it, clock=None):
-    """an extra node's own fields over the item (mapping.v1 nodes): write fields' reading, a null or missing value writes no field; no
-    converter (an op tree converts); a value that does not convert is left out"""
-    return item_fields({"fields": e["fields"]}, it, True, clock)[0]
-
-
-def item_ats(m, it):
-    ats = {}
-    for f, r in (m.get("rules") or {}).items():
-        if "at" in r:
-            ok, t = convert.convert("time", paths.walk(it, r["at"]))
-            ats[f] = t if ok else None
-    return ats
+def _names(body, place):
+    """Those beside stand under names in the Group of the main one, so that one has such a name too, and each its own prefix."""
+    beside, key = body.get("nodes", []), body["node"].get("key")
+    if beside and key is None: place.at("nodes").say("needs node.key: they are named in the same Group")
+    prefixes = [one["key"]["prefix"] for one in beside] + ([key["prefix"]] if key else [])
+    if len(set(prefixes)) != len(prefixes): place.at("nodes").say("has one prefix twice")
