@@ -9,6 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./naming": {
+      "types": "./dist/naming/index.d.ts",
+      "default": "./dist/naming/index.js"
+    },
+    "./teams-csrc": {
+      "types": "./dist/teams-csrc/index.d.ts",
+      "default": "./dist/teams-csrc/index.js"
     }
   },
   "files": [
