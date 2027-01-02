@@ -1,0 +1,208 @@
+who | what they do | what must come out
+# Anna keeps the Group Acme with Carl, and the Group of Boris in it sees there. Dana alone keeps «all». Eve has a Right in no Group of others. Plan stands in Anna's own Group, Handbook in Acme.
+
+# ---- what is hers alone, what others only see, and what stands or lies where others work
+Anna | writes Diary | yes
+Anna | makes the collection Drafts | yes
+Anna | puts Diary into Drafts | yes
+Anna | makes the Group Readers | yes
+Anna | lets Carl see in Readers | yes
+Anna | writes Memo in Readers | yes
+Anna | writes Board in Acme | yes
+Anna | says something about Board | yes
+Carl | writes Sheet in Acme | yes
+Anna | writes Chart | yes
+Anna | shares Chart with Acme | yes
+Anna | has a session, and used some of a limit | yes
+Dana, just signed in | limits Anna to 5 of invites_a_day | yes
+
+# ---- an Automation keeps something about her where no person works, and something where others work
+the owner | notes Number about Anna in Numbers | yes
+the owner | notes Tag about Anna in Acme | yes
+
+# ---- two programs of hers each make something under the same name
+Anna, just signed in | lets in Planner | yes
+Anna, just signed in | lets in Writer | yes
+Planner | writes Table under a name | yes
+Writer | writes Ledger under a name | yes
+
+# ---- in a Group where she is alone one thing is made under a name, and another gets one there
+Anna | makes the Group Attic | yes
+Anna | writes Map in the names of Attic | yes
+Anna | shares Chart with Attic | yes
+Anna | names Chart among those of Attic | yes
+Anna | asks Eve into Attic | yes
+the owner | counts the names in Attic | 2
+
+# ---- and one where another works, which nobody else keeps
+Anna | makes the closed Group Band in Acme | yes
+Anna | lets Boris change in Band | yes
+Anna | writes Song in Band | yes
+
+# ---- and one she deleted: what stands in it nobody has any more, though it lies where others work
+Anna | makes the Group Shed | yes
+Anna | writes Rake in Shed | yes
+Anna | shares Rake with Acme | yes
+Carl | opens Rake | it is there
+Anna | ends Shed | yes
+Carl | opens Rake | not there
+
+# ---- she asks, by her own hand, and may think again
+Dana, just signed in | asks to be erased | no: last_keeper
+# two who keep the Brain do not both go: the second hears it now, and not on their day
+Dana, just signed in | asks Boris to keep the Brain too | yes
+Boris | lets Fay keep in Acme Sales | yes
+Boris, just signed in | says yes to it | yes
+Dana, just signed in | asks to be erased | yes
+Boris, just signed in | asks to be erased | no: last_keeper
+Dana | takes it back | yes
+Boris, just signed in | asks to be erased | yes
+Dana, just signed in | asks to be erased | no: last_keeper
+Boris | takes it back | yes
+Dana, just signed in | keeps the Brain alone again | yes
+Anna | asks to be erased | no: sign_in_again
+Anna, just signed in | asks to be erased | no: last_keeper
+Anna | lets Boris keep in Band | yes
+# one that she deleted may come back, and others work in it
+Anna | makes the Group Loft | yes
+Anna | lets Boris change in Loft | yes
+Anna | ends Loft | yes
+Anna, just signed in | asks to be erased | no: last_keeper
+Anna, just signed in | asks to be erased, and Carl keeps Loft from now on | no: not_there
+Anna, just signed in | asks to be erased, and Boris keeps Loft from now on | yes
+Anna | asks how it stands | waiting
+Carl | is told which Groups go | Readers
+Boris | is told which Groups go | nothing
+Anna | takes it back | yes
+Anna | asks how it stands | none
+Carl | is told which Groups go | nothing
+# a limit set in a Group that goes with her: in Hall, which is hers alone, for Fay and for Mid as a whole. Both keep a Group inside
+Anna | makes the Group Hall | yes
+Anna | lets Boris change in Hall | yes
+Boris | makes the closed Group Mid in Hall | yes
+Boris | lets Fay change in Mid | yes
+Fay | makes the closed Group Cellar in Mid | yes
+Fay | writes Wine in Cellar | yes
+Anna | takes from Boris to change in Hall | yes
+Anna | lets Fay see in Hall | yes
+Anna | limits Fay in Hall to nothing | yes
+Anna | limits Mid in Hall to see | yes
+# and in Porch, which stands open in a Group of Dana's: so Dana keeps it too
+Dana | makes the Group Abbey | yes
+Dana | lets Anna change in Abbey | yes
+Anna | makes the open Group Porch in Abbey | yes
+Anna | lets Fay change in Porch | yes
+Anna | limits Fay in Porch to nothing | yes
+Fay | keeps Cellar | no
+Boris | keeps Mid | no
+# one that others keep too, and are limited in, waits for a Keeper: their limit does not fall, or they would keep it against her word. So at once, and on the day
+Anna | makes the Group Club | yes
+Anna | lets Boris change in Club | yes
+Anna | makes the closed Group Crew in Club | yes
+Anna | lets Boris keep in Crew | yes
+Anna | gives Crew to keep in Club | yes
+Anna | leaves Crew | yes
+Anna | limits Crew in Club to see | yes
+Anna, just signed in | asks to be erased | no: last_keeper
+Anna | ends the limit to see of Crew in Club | yes
+# so does an open one inside, where whoever else keeps the one around it is held back
+Anna | makes the open Group Den in Acme | yes
+Anna | leaves Den | yes
+Anna | limits Carl in Den to see | yes
+Anna, just signed in | asks to be erased | no: last_keeper
+Anna | ends the limit to see of Carl in Den | yes
+Anna, just signed in | asks to be erased | yes
+Anna | limits Crew in Club to see | yes
+Anna | limits Carl in Den to see | yes
+
+# ---- not before her day, and not before she is stopped
+the day of Anna | stops her Account | no: no erase of this Account is due
+the Worker | asks who is due | nobody
+the clock | brings the day of Anna | yes
+the day of Anna | stops her Account | no: last_keeper
+Anna | ends the limit to see of Crew in Club | yes
+the day of Anna | stops her Account | no: last_keeper
+Anna | ends the limit to see of Carl in Den | yes
+the Worker | asks who is due | Anna
+the day of Anna | begins | no: not stopped first
+the day of Anna | erases her | no: it has not begun, or is done already
+the day of Anna | stops her Account | yes
+Anna | opens Diary | no: they can act no more
+the day of Anna | opens her Account again | yes
+Anna | opens Diary | it is there
+Anna | asks how it stands | waiting
+the Worker | asks who is due | nobody
+the clock | brings the day of Anna | yes
+the day of Anna | stops her Account | yes
+
+# ---- it begins, and from here there is no way back. Nobody else sees her name or what she said, though her Nodes still go
+the day of Anna | erases her | no: it has not begun, or is done already
+the day of Anna | takes a piece of 2 | no: it has not begun, or is done already
+the day of Anna | begins | yes
+the day of Anna | begins | yes
+the day of Anna | opens her Account again | no: begun
+the owner | looks what is left of the name of Anna | nothing
+the day of Anna | erases what she said | yes
+the owner | counts what Anna said on Board | 0
+the owner | looks for Diary | there
+
+# ---- a Group she was alone in lets nobody in halfway, though Eve was asked
+Eve | says yes to Attic | no: no such thing
+
+# ---- piece by piece: what lies in a Collection before it, and what is in a Group of others stays. Cut off anywhere, it goes on where it was
+the day of Anna | takes pieces of 1 until one is cut off | yes
+the owner | looks for Diary | gone
+the day of Anna | takes pieces of 2 until nothing more goes | yes
+the owner | looks for Drafts | gone
+the owner | looks for Plan | gone
+the owner | looks for Memo | gone
+the owner | looks for Rake | gone
+Carl | opens Chart | it is there
+Carl | opens Handbook | it is there
+the Worker | asks who is due | Anna
+
+# ---- the last of it
+the day of Anna | erases her | yes
+the day of Anna | erases her | no: they can act no more
+the Worker | asks who is due | nobody
+the owner | looks for what is left of Anna | an empty Node
+the owner | asks how much went with Anna | as many as are gone
+the owner | looks for Diary | gone
+the owner | looks for Table | gone
+the owner | looks for Ledger | gone
+the owner | looks for Map | gone
+the owner | looks for Attic | gone
+the owner | looks for Readers | gone
+the owner | looks for Number | gone
+the owner | looks for Numbers | there
+the owner | looks for Tag | there
+the owner | counts the names in Attic | 0
+
+# ---- what is in a Group of others stays as it was, whoever wrote it, and whoever works there goes on
+Carl | changes Board | yes
+Carl | changes Sheet | yes
+Carl | changes Chart | yes
+Carl | changes Handbook | yes
+Boris | changes Song | yes
+Carl | keeps Acme | yes
+Boris | keeps Band | yes
+Boris | brings Loft back | yes
+Boris | keeps Loft | yes
+the owner | counts what Anna said on Board | 0
+# a limit goes with whoever could lift it, and no Right comes of that in what was hers
+Boris | keeps Club | yes
+Fay | keeps Cellar | yes
+Fay | opens Wine | it is there
+Boris | keeps Mid | yes
+Boris | keeps Hall | no
+Fay | opens Hall | not there
+# where somebody is left who can, it stays
+Fay | opens Porch | not there
+Dana | ends the limit to nothing of Fay in Porch | yes
+Fay | opens Porch | it is there
+
+# ---- Chart stood in her own Group and lies in Acme. It goes once it lies there no more. The Group stays, empty of her, around Loft
+the Worker | takes out what nobody sees | 0
+Carl | takes Chart out of Acme | yes
+the Worker | takes out what nobody sees | 1
+the owner | looks for Chart | gone

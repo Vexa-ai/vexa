@@ -1,0 +1,598 @@
+# How a Node ends and comes back. Dana keeps «all». Anna writes, Carl is let in to one Node, Eve is let in to nothing. `Anna, by asks`: the way in that keeps what waits for her yes. The names are invented.
+
+who | what they do | what must come out
+
+# ---- whoever alone keeps the whole Brain does not go, though nobody else has a Right in it: what stands open there is kept by them too, and others work in it
+Dana | makes the Group Court in all | yes
+Dana | asks Boris to change in Court, and they come | yes
+Dana | leaves Court | yes
+Dana | takes Anna out of all | yes
+Dana | takes Boris out of all | yes
+Dana | takes Carl out of all | yes
+Dana | takes Eve out of all | yes
+Dana | takes Fay out of all | yes
+Dana | asks who could keep what Dana keeps | all: None
+Dana | ends their own Account | no: last_keeper
+Dana | asks Anna to see in all, and they come | yes
+Dana | asks Boris to see in all, and they come | yes
+Dana | asks Carl to see in all, and they come | yes
+Dana | asks Eve to see in all, and they come | yes
+Dana | asks Fay to see in all, and they come | yes
+
+# ---- Groups stand at most 20 deep in each other, and one that was deleted counts too, for it may come back. The first of these stands in Anna's own Group
+Anna | makes 19 Groups one in the other, called Deep | yes
+Anna | makes the Group Below in Deep19 | no: Groups can stand at most 20 deep in each other.
+Anna | makes the Group Pair | yes
+Anna | makes the Group Inner in Pair | yes
+Anna | moves Pair into Deep17 | yes
+Anna | moves Pair into Deep18 | no: Groups can stand at most 20 deep in each other.
+Anna | ends Inner | yes
+Anna | moves Pair into Deep18 | no: Groups can stand at most 20 deep in each other.
+Anna | brings Inner back | yes
+# what stands deeper already stays and works, and goes where it is no deeper
+an older Brain | stood Pair in Deep19 | yes
+Anna | closes Pair | yes
+Anna | writes Leaf in Inner | yes
+Anna | makes the Group Below in Pair | no: Groups can stand at most 20 deep in each other.
+Anna | moves Pair into Deep18 | yes
+Anna | ends Deep1 | yes
+
+# ---- whoever else keeps the outer Group may be held back in an open one inside. Then whoever goes names another Keeper there first, or lifts the limit
+Anna | makes the Group Manor | yes
+Anna | closes Manor | yes
+Anna | asks Boris to keep in Manor, and they come | yes
+Anna | makes the Group Study in Manor | yes
+Anna | leaves Study | yes
+Anna | limits Boris in Study to see | yes
+Anna | leaves Manor | no: last_keeper
+Boris | takes Anna out of Manor | no: last_keeper
+Anna | asks who could keep what Anna keeps | Account: None; Study: Boris
+Anna | ends their own Account | no: last_keeper
+# who wants them out at once holds them back: that may be lifted. So they keep it for good until then, and are not let go before it is settled
+Boris | limits Anna in Manor to nothing | yes
+Boris | takes Anna out of Manor | no: last_keeper
+Boris | ends the Right to keep of Anna in Manor | no: last_keeper
+Anna | leaves Manor | no: last_keeper
+Boris | ends the limit to nothing of Anna in Manor | yes
+Dana | limits Anna in all to nothing | yes
+Boris | ends the Right to keep of Anna in Manor | no: last_keeper
+Anna | leaves Manor | no: last_keeper
+Dana | ends the limit to nothing of Anna in all | yes
+Boris | limits Anna in Manor to see | yes
+Boris | ends the Right to keep of Anna in Manor | no: last_keeper
+Anna | leaves Manor | no: last_keeper
+Anna | ends their own Account | no: last_keeper
+Boris | ends the limit to see of Anna in Manor | yes
+# so it is where they keep it through a team
+Anna | makes the Group Staff | yes
+Anna | gives Staff to keep in Manor | yes
+Anna | leaves Manor | yes
+Boris | takes Staff out of Manor | no: last_keeper
+Anna | ends Staff | no: last_keeper
+# and where the one between is closed to them, or moved away
+Boris | makes the Group Wing in Manor | yes
+Boris | makes the Group Nook in Wing | yes
+Boris | leaves Nook | yes
+Anna | limits Boris in Nook to see | yes
+Boris | closes Wing | no: last_keeper
+Boris | makes the Group Meadow | yes
+Boris | moves Wing into Meadow | no: nobody gives more than they have
+Boris | limits Anna in Meadow to nothing | yes
+Boris | moves Wing into Meadow | no: nobody gives more than they have
+Boris | ends the limit to nothing of Anna in Meadow | yes
+Anna | ends the limit to see of Boris in Nook | yes
+Boris | moves Wing into Meadow | yes
+Boris | moves Wing into Manor | yes
+
+# ---- it ends, and comes back
+Anna | writes Plan | yes
+Anna | lets Carl see Plan | yes
+Carl | ends Plan | no
+Eve | ends Plan | no: no such thing
+Carl | looks whether Plan has ended | it lives
+Anna | ends Plan | yes
+Anna | ends Plan | it was so already
+Carl | looks whether Plan has ended | it has ended
+Eve | looks whether Plan has ended | not there
+Carl | brings Plan back | no
+Anna | brings Plan back | yes
+Anna | brings Plan back | it was so already
+Anna | and Anna end Plan at the same moment | one of them
+Anna | counts the ends of Plan | 2
+Anna | brings Plan back | yes
+
+# ---- what never ends, but by an erase
+Anna | ends Anna | no: does not end as a Node does
+Dana | ends all | no
+Dana | ends the worker | no
+
+# ---- what others own ends with the last of them, and comes back with the first
+Anna | writes Trip | yes
+Anna | writes Tickets | yes
+Anna | writes Seats | yes
+Anna | ties Tickets to its owner Trip | yes
+Anna | ties Tickets to its owner Plan | yes
+Anna | ties Seats to its owner Tickets | yes
+Anna | ends Trip | yes
+Anna | looks whether Tickets has ended | it lives
+Anna | ends Plan | yes
+Anna | looks whether Tickets has ended | it has ended
+Anna | looks whether Seats has ended | it has ended
+the worker | carries the ends on | 0
+Anna | brings Plan back | yes
+Anna | looks whether Seats has ended | it lives
+the worker | carries the ends on | 0
+Anna | looks whether Trip has ended | it has ended
+
+# ---- ended by hand it does not come back by itself; brought back by hand it stays
+Anna | ends Tickets | yes
+Anna | looks whether Seats has ended | it has ended
+Anna | brings Seats back | yes
+the worker | carries the ends on | 0
+Anna | looks whether Seats has ended | it lives
+Anna | looks whether Tickets has ended | it has ended
+Anna | ends Plan | yes
+Anna | brings Plan back | yes
+Anna | looks whether Tickets has ended | it has ended
+
+# ---- with an owner ends what whoever ends it may end themselves, whoever tied it. What stays they hear, as far as they see it
+Anna | writes Shelf | yes
+Anna | lets Carl change Shelf | yes
+Anna | writes Slip | yes
+Anna | ties Slip to its owner Shelf | yes
+Carl | ends Shelf | yes
+Carl | asks how much stayed of Shelf | 0
+Anna | looks whether Slip has ended | it lives
+the worker | carries the ends on | 0
+Anna | asks how much stayed of Shelf | 1
+Anna | brings Shelf back | yes
+Anna | lets Carl change Slip | yes
+Carl | ends Shelf | yes
+Anna | looks whether Slip has ended | it has ended
+Anna | asks how much stayed of Shelf | 0
+Anna | looks who ended Slip | the Worker
+Anna | looks who ended Shelf | Carl
+
+# ---- who was taken out ends nothing there any more by what they tied, not at once and not by the Worker; and brings nothing back
+Anna | makes the Group Team | yes
+Anna | writes Contract in Team | yes
+Anna | asks Carl to keep in Team, and they come | yes
+Carl | writes Draft | yes
+Carl | ties Contract to its owner Draft | yes
+Carl | ties Team to its owner Draft | yes
+Anna | takes Carl out of Team | yes
+Carl | ends Draft | yes
+Anna | looks whether Contract has ended | it lives
+Anna | looks whether Team has ended | it lives
+the worker | carries the ends on | 0
+Carl | brings Draft back | yes
+Anna | asks Carl to keep in Team, and they come | yes
+Carl | ends Draft | yes
+Anna | looks whether Team has ended | it has ended
+Anna | brings Team back | yes
+Anna | looks whether Contract has ended | it has ended
+Anna | takes Carl out of Team | yes
+Carl | brings Draft back | yes
+the worker | carries the ends on | 0
+Anna | looks whether Contract has ended | it has ended
+
+# ---- of very many a hundred go at once, and none is forgotten
+Anna | writes Box | yes
+Anna | writes 130 that belong to Box | yes
+Anna | ends Box | yes
+Anna | counts what lives of Box | 30
+the worker | carries the ends on | 30
+Anna | brings Box back | yes
+Anna | counts what lives of Box | 100
+the worker | carries the ends on | 30
+Anna | counts what lives of Box | 130
+
+# ---- what was asked of a person ends when it is too late for an answer
+Anna, by asks | is asked Early until 2020-01-01T00:00:00Z | yes
+Anna, by asks | is asked Open until 2100-01-01T00:00:00Z | yes
+the worker | ends what is late | 1
+Anna | looks whether Early has ended | it has ended
+Anna | looks whether Open has ended | it lives
+
+# ---- a limit for a person is set at once, also when they alone keep a closed Group in there
+Anna | makes the Group Hall | yes
+Anna | closes Hall | yes
+Anna | asks Boris to keep in Hall, and they come | yes
+Boris | makes the Group Cellar in Hall, and closes it | yes
+Boris | asks Carl to change in Cellar, and they come | yes
+Boris | writes Wine in Cellar | yes
+Anna | limits Boris in Hall to nothing | yes
+Boris | looks whether they see Cellar | no
+Boris | looks whether they see Wine | no
+Carl | looks whether they see Wine | yes
+Carl | writes Beer in Cellar | yes
+Anna | looks whether they see Cellar | no
+Anna | looks whether they see Wine | no
+# while it stands somebody has to be left who can lift it
+Anna | leaves Hall | no: last_keeper
+Anna | ends the limit to nothing of Boris in Hall | yes
+Boris | takes Carl out of Cellar | yes
+Boris | may keep Cellar | yes
+Boris | looks whether they see Wine | yes
+# one that nobody kept before stops nobody
+the machine | knew no Keeper of Cellar | yes
+Anna | limits Boris in Hall to see | yes
+Anna | ends the limit to see of Boris in Hall | yes
+Boris | leaves Hall | yes
+# nor is anybody safe from it in the whole Brain: Eve is dismissed, and alone keeps a closed Group where Carl works
+Dana | asks Eve to change in all, and they come | yes
+Eve | makes the Group Nook in all, and closes it | yes
+Eve | asks Carl to change in Nook, and they come | yes
+Eve | writes Plan in Nook | yes
+Dana | writes News in all | yes
+Eve | looks whether they see News | yes
+Dana | limits Eve in all to nothing | yes
+Eve | looks whether they see News | no
+Eve | looks whether they see Plan | no
+Carl | writes Answer in Nook | yes
+Dana | looks whether they see Plan | no
+Dana | limits Dana in all to see | no: last_keeper
+Dana | ends the limit to nothing of Eve in all | yes
+Eve | takes Carl out of Nook | yes
+Dana | takes Eve out of all | yes
+# the last one who can act in the Group limits themselves there: then nobody could lift anything. By one around it they can be limited, for whoever keeps that lifts it
+Anna | makes the Group Lodge in Acme, and closes it | yes
+Anna | asks Boris to change in Lodge, and they come | yes
+Anna | makes the Group Mates in Lodge, and closes it | yes
+Anna | gives Mates to keep in Lodge | yes
+Anna | asks Boris to keep in Mates, and they come | yes
+Boris | makes the Group Yard in Lodge, and closes it | yes
+Boris | gives Mates to keep in Yard | yes
+Boris | leaves Yard | yes
+Anna | leaves Mates | yes
+Anna | limits Mates in Lodge to see | yes
+Anna | limits Anna in Lodge to see | no: last_keeper
+Carl | limits Anna in Acme to see | yes
+Anna | may keep Lodge | no
+Boris | may keep Yard | no
+Carl | ends the limit to see of Anna in Acme | yes
+Anna | may keep Lodge | yes
+Anna | ends the limit to see of Mates in Lodge | yes
+Boris | may keep Yard | yes
+# so it is when a Group comes under a limit that stands: moved there, closed there or brought back there
+Dana | makes the Group Park | yes
+Dana | asks Fay to change in Park, and they come | yes
+Fay | makes the Group Lair in Park, and closes it | yes
+Dana | makes the Group Manor | yes
+Dana | asks Fay to change in Manor, and they come | yes
+Fay | makes the Group Loge in Manor | yes
+Dana | limits Fay in Manor to see | yes
+Dana | moves Lair into Manor | yes
+Fay | may keep Lair | no
+Dana | ends Lair | yes
+Dana | brings Lair back | yes
+Dana | closes Loge | yes
+Dana | ends the limit to see of Fay in Manor | yes
+Fay | may keep Lair | yes
+Fay | may keep Loge | yes
+# whoever is limited still counts as somebody who works there, for they come back: so an Account does not end and leave them without a Keeper
+Eve | makes the Group Shop | yes
+Eve | closes Shop | yes
+Eve | makes the Group Hands in Shop, and closes it | yes
+Eve | gives Hands to change in Shop | yes
+Eve | asks Anna to keep in Hands, and they come | yes
+Eve | limits Hands in Shop to nothing | yes
+Eve | ends their own Account | no: last_keeper
+Eve | asks who could keep what Eve keeps | Account: None; Hands: Anna; Shop: Anna
+Eve | ends the limit to nothing of Hands in Shop | yes
+Eve | asks Anna to keep in Shop, and they come | yes
+# and where nobody is but in the closed Groups inside, the limits go with the Account
+Eve | makes the Group Ward | yes
+Eve | closes Ward | yes
+Eve | asks Anna to change in Ward, and they come | yes
+Anna | makes the Group Guild in Ward, and closes it | yes
+Anna | makes the Group Mill in Ward, and closes it | yes
+Eve | takes Anna out of Ward | yes
+Eve | limits Guild in Ward to nothing | yes
+Eve | limits Anna in Ward to nothing | yes
+Anna | may keep Guild | no
+Anna | may keep Mill | no
+# whoever moves an open Group gives all around it what stands open in it, as whoever opens one does
+Boris | makes the Group Shed | yes
+Boris | makes the Group Aside | yes
+Boris | makes the Group Bin in Shed | yes
+Boris | asks Carl to keep in Bin, and they come | yes
+Carl | limits Boris in Bin to nothing | yes
+Boris | moves Bin into Aside | no: nobody gives more than they have
+Carl | ends the limit to nothing of Boris in Bin | yes
+Boris | moves Bin into Aside | yes
+Boris | ends Shed | yes
+Boris | ends Aside | yes
+# whoever sets many limits one behind the other holds nobody fast who keeps a Group there with them. The last one still names another first
+Boris | makes the Group One | yes
+Boris | closes One | yes
+Boris | makes the Group Two in One, and closes it | yes
+Boris | makes the Group Three in Two, and closes it | yes
+Boris | makes the Group Four in Three, and closes it | yes
+Boris | makes the Group Five in Four, and closes it | yes
+Boris | asks Anna to keep in Five, and they come | yes
+Boris | limits Five in Four to see | yes
+Boris | limits Four in Three to see | yes
+Boris | limits Three in Two to see | yes
+Boris | limits Two in One to see | yes
+# a Group of theirs that has nothing to do with these limits needs its own Keeper
+Anna | makes the Group Roost | yes
+Anna | asks Carl to keep in Roost, and they come | yes
+Anna | limits Carl in Roost to see | yes
+Anna | asks whom they can name for Anna | Hall: nobody; Roost: Carl; Staff: nobody; Study: Boris
+Anna | leaves Five | yes
+Boris | leaves Five | no: last_keeper
+# whoever comes into a Group by way of one that was deleted is somebody to name: that one may come back
+Fay | makes the Group Turret | yes
+Fay | closes Turret | yes
+Fay | makes the Group Rota | yes
+Fay | asks Carl to keep in Rota, and they come | yes
+Fay | gives Rota to change in Turret | yes
+Fay | ends Rota | yes
+Fay | asks whom they can name for Fay | Turret: Carl
+Fay | ends their own Account | no: last_keeper
+Carl | brings Rota back | yes
+
+# ---- an open Group is kept by whoever keeps the one around it. Where whoever else was in that one has ended, those who work in the open one are asked for
+Fay | makes the Group Barn | yes
+Fay | closes Barn | yes
+Fay | asks Eve to change in Barn, and they come | yes
+Fay | makes the Group Stall in Barn | yes
+Fay | asks Anna to change in Stall, and they come | yes
+Fay | leaves Stall | yes
+
+# ---- with an Account end the Groups it alone keeps and in which nobody else may change anything; each other one needs a Keeper first. One that holds what others read stays
+Eve | makes the Group Troupe | yes
+Eve | asks Carl to change in Troupe, and they come | yes
+Eve | makes the Group Loft | yes
+Eve | writes Song in Loft | yes
+Eve | makes the Group Attic | yes
+Eve | writes Score in Attic | yes
+Eve | shares Score with Troupe | yes
+Eve | ends their own Account | no: last_keeper
+Eve | ends their own Account, and Boris keeps Troupe from now on | no: not_there
+Eve | ends their own Account, and Carl keeps Loft from now on | no: not_there
+# whoever ends the Account of somebody else lifts nothing by it that they may not lift, and never names themselves. Ward would be left with nobody in it, and with limits
+Eve | makes the Group Strongbox | yes
+Eve | closes Strongbox | yes
+Eve | asks Dana to see in Strongbox, and they come | yes
+Eve | asks Carl to change in Strongbox, and they come | yes
+Eve | writes Letter in Strongbox | yes
+Dana | asks whom they can name for Eve | Strongbox: Carl; Troupe: Carl; Ward: nobody
+Eve | limits Dana in Strongbox to nothing | yes
+Dana | looks whether they see Letter | no
+Dana | ends the Account of Eve, and Carl keeps Troupe, and Dana keeps Strongbox from now on | no: last_keeper
+Dana | ends the Account of Eve, and Carl keeps Troupe, Strongbox from now on | no: last_keeper
+Dana | looks whether they see Letter | no
+Eve | limits Carl in Strongbox to see | yes
+Dana | asks whom they can name for Eve | Strongbox: nobody; Troupe: Carl; Ward: nobody
+Eve | asks whom they can name for Eve | Attic: nobody; Strongbox: Carl; Strongbox: Dana; Troupe: Carl; Ward: nobody
+Anna | may keep Guild | no
+Eve | ends their own Account, and Carl keeps Troupe, Strongbox from now on | yes
+Dana | looks whether they see Letter | no
+Carl | takes Dana out of Strongbox | yes
+Anna | may keep Guild | yes
+Anna | may keep Mill | yes
+Anna | looks whether they see Ward | no
+Anna | looks who ended Loft | Eve
+Anna | looks who ended Troupe | nobody
+Anna | looks who ended Attic | nobody
+Carl | looks whether Score has ended | it lives
+Carl | ends Troupe | yes
+
+# ---- a Group comes back only when a person keeps it for good. One in it that nobody keeps stays ended, and holds nothing else back
+Anna | makes the Group Hall in Acme | yes
+Anna | ends Hall | yes
+Anna | brings Hall back | yes
+Carl | makes the Group Yard in Acme | yes
+Carl | closes Yard | yes
+Carl | makes the Group Cellar in Hall | yes
+Carl | closes Cellar | yes
+Carl | makes the Group Rack in Cellar | yes
+Carl | closes Rack | yes
+Carl | asks Boris to change in Cellar, and they come | yes
+Anna | makes the Group Stage in Hall | yes
+Anna | writes Play | yes
+Anna | lets Carl see Play | yes
+Anna | makes the Group Court in Acme | yes
+Anna | makes the Group Bower in Court | yes
+Anna | ties Bower to its owner Play | yes
+Carl | makes the Group Crypt in Bower | yes
+Carl | closes Crypt | yes
+Carl | asks Boris to change in Crypt, and they come | yes
+Carl | makes the Group Nest in Court | yes
+Carl | closes Nest | yes
+Carl | asks Boris to change in Nest, and they come | yes
+Carl | ties Nest to its owner Play | yes
+Anna | ends Play | yes
+Anna | ends Hall | yes
+# whoever goes is asked who keeps a deleted Group from now on, as of one that lives: then nothing in it is lost when it comes back. Carl does not see these Groups any more, and is told their names. Strongbox and Troupe need nobody: nobody is in them
+Carl | leaves Cellar | no: last_keeper
+Carl | asks who could keep what Carl keeps | Cellar: Boris; Crypt: Boris; Nest: Boris; Strongbox: None; Troupe: None
+Dana | asks who could keep what Carl keeps | None: None; None: None; None: None
+Carl | ends their own Account | no: last_keeper
+Carl | ends their own Account, and Anna keeps Cellar from now on | no: not_there
+Carl | ends their own Account, and Boris keeps Cellar, Nest from now on | no: last_keeper
+# where they keep the Group themselves they may lift a limit there, and so they may by the naming
+Carl | makes the Group Bench | yes
+Carl | closes Bench | yes
+Carl | asks Boris to change in Bench, and they come | yes
+Carl | limits Boris in Bench to see | yes
+Carl | asks Dana to keep in Bench, and they come | yes
+Dana | keeps Bench for a day more | yes
+# and a Group that ends with the Account keeps its limits: they stand when it comes back
+Carl | makes the Group Casket | yes
+Carl | closes Casket | yes
+Carl | asks Dana to see in Casket, and they come | yes
+Carl | writes Secret in Casket | yes
+Carl | limits Dana in Casket to nothing | yes
+Dana | asks whom they can name for Carl | Bench: Boris; Cellar: Boris; Crypt: Boris; Nest: Boris
+Dana | ends the Account of Carl, and Boris keeps Cellar, Nest, Crypt, and Dana keeps Bench from now on | no: last_keeper
+Dana | ends the Account of Carl, and Boris keeps Cellar, Nest, Crypt, Bench from now on | yes
+Boris | may keep Bench | yes
+Boris | takes Dana out of Bench | yes
+the machine | brings the Account of Carl back, and Casket | yes
+Carl | looks whether they see Secret | yes
+Dana | looks whether they see Secret | no
+Dana | ends the Account of Carl | yes
+Anna | brings Hall back | yes
+Anna | asks how much stayed of Hall | 0
+Boris | looks whether Cellar has ended | it lives
+Boris | leaves Cellar | no: last_keeper
+# one that is kept by a Group that was deleted too is kept again once that one is back. So its people may go only when they name somebody
+Fay | makes the Group Crew | yes
+Boris | makes the Group Den | yes
+Boris | closes Den | yes
+Boris | asks Anna to change in Den, and they come | yes
+the Brain | lets Crew keep in Den | yes
+Boris | leaves Den | yes
+Fay | ends Crew | no: last_keeper
+Fay | ends Den | yes
+Fay | ends Crew | yes
+# where everybody else is held back in an open one, and one in that is held back as a whole, both are asked for. Whoever is named there is held back there no more
+Fay | makes the Group Mart | yes
+Fay | closes Mart | yes
+Fay | asks Anna to keep in Mart, and they come | yes
+Fay | makes the Group Depot in Mart | yes
+Fay | leaves Depot | yes
+Fay | makes the Group Store in Depot | yes
+Fay | limits Anna in Depot to see | yes
+Fay | limits Store in Depot to see | yes
+# nor is anybody held fast who was held back themselves: they name an heir, and go
+Anna | limits Fay in Mart to nothing | yes
+Fay | leaves Mart | no: last_keeper
+Fay | asks who could keep what Fay keeps | Account: None; Barn: None; Crew: None; Den: Anna; Depot: Anna; Rota: None; Stall: Anna; Store: Anna; Turret: None
+Fay | ends their own Account | no: last_keeper
+Fay | ends their own Account, and Anna keeps Den from now on | no: last_keeper
+Fay | ends their own Account, and Anna keeps Den, Stall, Store from now on | no: last_keeper
+Fay | ends their own Account, and Anna keeps Den, Stall, Store, Depot from now on | yes
+Anna | may keep Depot | yes
+Anna | may keep Store | no
+Anna | ends the limit to see of Store in Depot | yes
+Anna | may keep Store | yes
+Anna | may keep Stall | yes
+Anna | brings Den back | yes
+Anna | ends Hall | yes
+# what an older Brain asked nobody: the Group stays ended, and is counted
+an older Brain | knew no Keeper of Cellar, Nest, Crypt | yes
+Anna | brings Yard back | no: last_keeper
+Anna | looks who ended Yard | Dana
+Anna | brings Hall back | yes
+Anna | asks how much stayed of Hall | 1
+Boris | looks whether Cellar has ended | it has ended
+Anna | looks whether Stage has ended | it lives
+Anna | looks whether they see Cellar | no
+Anna | looks whether they see Stage | yes
+Boris | asks how much stayed of Hall | 0
+Anna | brings Cellar back | no: last_keeper
+# the next time nothing stays, for it had ended already
+Anna | ends Hall | yes
+Anna | brings Hall back | yes
+Anna | asks how much stayed of Hall | 0
+# and the same for what comes back because its owner did: the Group that nobody keeps, and the one in a Group that somebody keeps
+Anna | brings Play back | yes
+Anna | asks how much stayed of Play | 2
+Boris | looks whether Nest has ended | it has ended
+Boris | looks whether Crypt has ended | it has ended
+Anna | looks whether Bower has ended | it lives
+Boris | asks how much stayed of Play | 0
+the worker | carries the ends on | 0
+Boris | looks whether Nest has ended | it has ended
+Anna | brings Nest back | no: last_keeper
+
+# ---- a limit for a whole Group may end, so whoever keeps it names another one under it and goes. The limit stays, and holds for the new one too
+Anna | makes the Group Abbey | yes
+Anna | asks Boris to change in Abbey, and they come | yes
+Boris | makes the Group Nave in Abbey | yes
+Boris | closes Nave | yes
+Boris | asks Dana to change in Nave, and they come | yes
+Anna | asks Dana to see in Abbey, and they come | yes
+Anna | limits Nave in Abbey to change | yes
+Boris | may keep Nave | no
+Boris | leaves Nave | no: last_keeper
+Boris | ends their own Account | no: last_keeper
+Anna | asks who could keep what Boris keeps | no
+Boris | asks who could keep what Boris keeps | Account: None; Acme Sales: None; Aside: None; Bench: None; Bin: None; Mates: None; Nave: Dana
+# one for a person may end as well: whoever is held back can be named, and keeps it from the day it is lifted
+Anna | limits Dana in Abbey to see | yes
+Boris | ends their own Account, and Dana keeps Nave from now on | yes
+Dana | may keep Nave | no
+Anna | ends the limit to see of Dana in Abbey | yes
+Dana | writes Psalm in Nave | yes
+Dana | may keep Nave | no
+Anna | looks whether they see Psalm | no
+Anna | ends the limit to change of Nave in Abbey | yes
+Dana | may keep Nave | yes
+
+# ---- but only whoever keeps the Group it is set in ends it. Where that is nobody any more, the limit holds for good, and so it counts: a Group that keeps the one it is held back in
+Anna | makes the Group Minster | yes
+Anna | closes Minster | yes
+Anna | asks Dana to see in Minster, and they come | yes
+Anna | makes the Group Crew in Minster | yes
+Anna | gives Crew to keep in Minster | yes
+Anna | asks Dana to keep in Crew, and they come | yes
+Anna | leaves Crew | yes
+Anna | limits Crew in Minster to change | yes
+Dana | may keep Minster | no
+Anna | leaves Minster | no: last_keeper
+Anna | ends the limit to change of Crew in Minster | yes
+Anna | leaves Minster | yes
+# two, each kept by a Group in the other
+Anna | makes the Group North | yes
+Anna | closes North | yes
+Anna | makes the Group South | yes
+Anna | closes South | yes
+Anna | asks Dana to see in North, and they come | yes
+Anna | asks Dana to see in South, and they come | yes
+Anna | makes the Group Bells in North | yes
+Anna | makes the Group Choirs in South | yes
+Anna | asks Dana to keep in Bells, and they come | yes
+Anna | asks Dana to keep in Choirs, and they come | yes
+Anna | gives Bells to keep in South | yes
+Anna | gives Choirs to keep in North | yes
+Anna | leaves Bells | yes
+Anna | leaves Choirs | yes
+Anna | limits Bells in North to see | yes
+Anna | limits Choirs in South to see | yes
+Anna | leaves South | yes
+Anna | leaves North | no: last_keeper
+# the whole Brain
+Dana | makes the Group Admins | yes
+Dana | asks Anna to keep in Admins, and they come | yes
+Dana | gives Admins to keep in all | yes
+Dana | leaves Admins | yes
+Anna | may keep all | yes
+Dana | limits Admins in all to see | yes
+Dana | leaves all | no: last_keeper
+Dana | ends their own Account | no: last_keeper
+Anna | may keep all | no
+Dana | ends the limit to see of Admins in all | yes
+Dana | makes the Group Plaza in all | yes
+Dana | leaves Plaza | yes
+Dana | limits Anna in Plaza to see | yes
+Dana | leaves all | no: last_keeper
+Dana | ends their own Account | no: last_keeper
+Dana | ends the limit to see of Anna in Plaza | yes
+# where whoever goes was held back too, nobody kept it before, and it stops nobody
+Dana | makes the Group Fort | yes
+Dana | closes Fort | yes
+Dana | asks Anna to keep in Fort, and they come | yes
+Dana | makes the Group Tower in Fort | yes
+Dana | leaves Tower | yes
+an older Brain | held Anna back in Tower | yes
+an older Brain | held Dana back in Tower | yes
+Dana | leaves Fort | yes
+Dana | leaves all | yes
+Anna | may keep all | yes
+# a Group that nobody kept before, for nobody could lift the limit, stops nobody
+Dana | makes the Group Band | yes
+Anna | makes the Group Vault | yes
+Anna | closes Vault | yes
+the Brain | lets Band keep in Vault | yes
+Anna | leaves Vault | yes
+an older Brain | held Dana back in Vault | yes
+Dana | ends Band | yes
+Anna | ends their own Account | no: last_keeper
+Dana | ends their own Account | yes
+# nor when nobody else is in the whole Brain any more
+Anna | ends their own Account | no: last_keeper
