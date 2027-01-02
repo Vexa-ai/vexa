@@ -1,0 +1,290 @@
+who | what they do | what must come out
+# Anna, Boris, Carl and Fay are of Acme, and Dana keeps «all». `Boris at Portal`: Boris, by the door of that Site. The names are invented.
+
+# ---- what was put into a Site is had by its door alone, and only with a Right to see the Site
+Anna | makes the Site Portal | yes
+Anna | writes Deal | yes
+Anna | writes Secret | yes
+Anna | shows Deal in Portal | yes
+Boris at Portal | opens Deal | not there
+Dana, signed in again | lets scripts go to others | yes
+Anna | lets Boris see Portal | yes
+Boris | opens Deal | not there
+Boris at Portal | opens Deal | opened
+Boris at Portal | opens Secret | not there
+Boris at Portal | finds all | Deal
+Boris at Portal | changes Deal | no: read-only
+
+# ---- nor do they get there what is their own, or of their Group
+Boris | writes Diary | yes
+Boris at Portal | opens Diary | not there
+Boris at Portal | finds all | Deal
+
+# ---- what comes into a category that was put in is in the Site by itself, and what leaves it is not
+a Package | says that Within brings | yes
+Anna | writes Handwork | yes
+Anna | writes Oak | yes
+Anna | says that Oak is within Handwork | yes
+Anna | shows Handwork in Portal | yes
+Boris at Portal | opens Oak | opened
+Anna | writes Pine | yes
+Boris at Portal | opens Pine | not there
+Anna | says that Pine is within Handwork | yes
+Boris at Portal | finds all | Pine, Oak, Handwork, Deal
+Anna | says that Handwork is within Oak | yes
+Boris at Portal | finds all | Pine, Oak, Handwork, Deal
+Anna | says no more that Handwork is within Oak | yes
+Anna | says no more that Pine is within Handwork | yes
+Boris at Portal | opens Pine | not there
+Anna | says that Pine is within Handwork | yes
+
+# ---- what is marked stays inside, with all that lies in it, whatever else brings it, and when what is marked has ended too
+Anna | marks Pine | yes
+Boris at Portal | opens Pine | not there
+Anna | shows Pine in Portal | no: it is marked to stay inside
+Anna | writes Quiet | yes
+Anna | writes Quieter | yes
+Anna | says that Quieter is within Quiet | yes
+Anna | says that Oak is within Quieter | yes
+Boris at Portal | opens Oak | opened
+Anna | marks Quiet | yes
+Boris at Portal | opens Oak | not there
+Boris at Portal | finds all | Handwork, Deal
+
+# ---- and only a person lets it out: no program takes off the mark, or takes something out of a marked one that nothing else keeps inside
+Anna's machine | takes the mark off Quiet | no: by their own hand on a page
+Anna's machine | says no more that Oak is within Quieter | no: by their own hand on a page
+Anna's machine | says no more that Quieter is within Quiet | no: by their own hand on a page
+Anna | says that Quieter is within Oak | yes
+Anna | says that Oak is within Pine | yes
+Anna's machine | says no more that Quieter is within Oak | yes
+Anna's machine | says no more that Oak is within Quieter | yes
+Boris at Portal | opens Oak | not there
+Anna | says that Oak is within Quieter | yes
+Anna | says no more that Oak is within Pine | yes
+Anna | takes the mark off Quiet | yes
+Boris at Portal | opens Oak | opened
+Anna | marks Quiet | yes
+Anna | ends Quiet | yes
+Boris at Portal | opens Oak | not there
+Anna | asks what Portal brings | Deal 0 and 0, Handwork 0 and 2
+Anna | asks what is missing in Portal of Deal, Oak, Secret | Oak stays inside by Quiet, Secret was not put in
+Boris | asks what Portal brings | nothing
+Anna | says no more that Oak is within Quieter | yes
+Boris at Portal | opens Oak | opened
+
+# ---- what has ended brings nothing
+Anna | ends Handwork | yes
+Boris at Portal | opens Oak | not there
+
+# ---- a link opens only what it was made for, and gives nothing else
+Anna | writes Link | yes
+Anna | says that Link is owned by Portal | yes
+Link at Portal | opens Deal | opened
+Link at Portal | opens Secret | not there
+Link | opens Deal | not there
+Dana, signed in again | lets nothing go outside | yes
+Link at Portal | opens Deal | not there
+Boris at Portal | opens Deal | opened
+Dana, signed in again | lets things go outside | yes
+Dana, signed in again | closes every Site to guests | yes
+Link at Portal | opens Deal | not there
+Boris at Portal | opens Deal | opened
+Dana, signed in again | opens the Sites to guests | yes
+Link at Portal | opens Deal | opened
+Anna | ends Link | yes
+Link at Portal | opens Deal | no: can act no more
+
+# ---- whoever may change a Site writes into it too, by hand; then it is dark for its guests until its maker has written it. And each shows only what they keep
+Anna | lets Boris change Portal | yes
+Boris | changes Portal | yes
+Boris at Portal | opens Deal | not there
+Anna | changes Portal | yes
+Boris at Portal | opens Deal | opened
+Boris | shows Secret in Portal | no: no such thing
+Anna's machine | changes Portal | nothing was changed
+Anna's machine | shows Secret in Portal | no: by their own hand on a page
+Boris | shows Diary in Portal | yes
+Boris at Portal | opens Diary | not there
+Boris | lets Anna change Diary | yes
+Boris at Portal | opens Diary | opened
+Boris | writes Jotter | yes
+Boris | lets Anna change Jotter | yes
+Anna | shows Jotter in Portal | no: it needs keep
+Boris | makes the Group Crew | yes
+Boris | writes Minutes in Crew | yes
+Boris | asks Anna to keep in Crew | yes
+Anna | says yes to Crew | yes
+Anna | shows Minutes in Portal | yes
+Anna | lets Fay see Portal | yes
+Fay at Portal | opens Minutes | opened
+Boris | lets Anna see Minutes | yes
+Boris | lets Anna keep Crew no more | yes
+Anna | opens Minutes | opened
+Fay at Portal | opens Minutes | not there
+
+# ---- a Collection takes along only what whoever shows it keeps: what is not theirs stays in and stops nobody, and nothing else is put in
+Boris | writes Ledger in Crew | yes
+Boris | lets Anna see Ledger | yes
+Anna | makes the Collection Folder | yes
+Anna | puts Ledger in Folder | yes
+Anna | shows Folder in Portal | yes
+Fay at Portal | opens Folder | opened
+Fay at Portal | opens Ledger | not there
+Anna | takes Ledger out of Folder | yes
+Anna | puts Ledger in Folder | no: it needs keep
+# what is put into it goes out with it, so that too a person does by hand
+Anna's machine | puts Oak in Folder | no: by their own hand on a page
+Boris | asks Anna to keep in Crew | yes
+Anna | says yes to Crew | yes
+Anna | puts Ledger in Folder | yes
+Fay at Portal | opens Folder | opened
+Fay at Portal | opens Ledger | opened
+# and it goes out only while they keep it
+Boris | lets Anna keep Crew no more | yes
+Anna | opens Ledger | opened
+Fay at Portal | opens Ledger | not there
+Boris | lets Anna change Ledger | yes
+Fay at Portal | opens Ledger | not there
+Boris | asks Anna to keep in Crew | yes
+Anna | says yes to Crew | yes
+Fay at Portal | opens Ledger | opened
+Anna | takes Ledger out of Folder | yes
+Fay at Portal | opens Ledger | not there
+Anna | ends Folder | yes
+
+# ---- nor by way of somebody else: what Anna shows lets nothing out because Boris, who only sees it, put it below something of his
+Anna | makes the Collection Stand | yes
+Anna | lets Boris change Stand | yes
+Anna | shows Stand in Portal | yes
+Anna | writes Chart | yes
+Anna | lets Boris see Chart | yes
+Boris | makes the Collection Tray | yes
+Boris | puts Chart in Tray | yes
+Boris | puts Tray in Stand | no: something that comes along with it is not theirs to show
+Boris | takes Chart out of Tray | yes
+Boris | puts Tray in Stand | yes
+Anna | ends Stand | yes
+
+# ---- what stays inside reaches what whoever files it or marks it may change, and that for good; it is no way to shut in what is somebody else's
+Boris | makes the Collection Cellar | yes
+Boris | marks Cellar | yes
+Boris | puts Chart in Cellar | yes
+Boris | asks whom Cellar does not reach | 1
+Anna | shows Chart in Portal | yes
+Boris at Portal | opens Chart | opened
+Boris | makes the Collection Attic | yes
+Boris | puts Chart in Attic | yes
+Boris | marks Attic | yes
+Boris at Portal | opens Chart | opened
+Boris | asks whom Attic does not reach | 1
+Anna | lets Boris change Chart | yes
+Boris | writes Lid | yes
+Boris | puts Lid in Attic | yes
+Boris | asks whom Attic does not reach | 1
+Boris | takes Chart out of Attic | yes
+Boris | puts Chart in Attic | yes
+Boris | asks whom Attic does not reach | 0
+Boris at Portal | opens Chart | not there
+Anna | takes from Boris the Right on Chart | yes
+Boris at Portal | opens Chart | not there
+Anna | takes Chart out of Attic | yes
+Boris at Portal | opens Chart | opened
+Anna | shows Chart in Portal no more | yes
+
+# ---- a name one link further, and never of what stays inside
+Anna | writes Ada | yes
+Anna | says that Ada met Deal | yes
+Boris at Portal | opens Ada | not there
+Boris at Portal | asks who met Deal | Ada
+Anna | marks Ada | yes
+Boris at Portal | asks who met Deal | nobody
+
+# ---- what is to take the place of the Site only its maker sees before the yes
+Anna | makes the Site Draft | yes
+Anna | says that Draft is owned by Portal | yes
+Anna | shows Secret in Draft | yes
+Anna at Portal | asks what is to come | Draft
+Anna at Draft | opens Secret | opened
+Anna at Draft | opens Deal | not there
+Boris at Portal | asks what is to come | nothing
+Boris at Portal | opens Secret | not there
+Boris at Draft | opens Secret | not there
+Anna | ends Draft | yes
+Anna at Portal | asks what is to come | nothing
+
+# ---- its maker is told who was there, each once and the last to come first; and nobody else is, nor is the maker's own look noted
+Boris | comes to Portal | noted
+Fay | comes to Portal | noted
+Carl | comes to Portal | not noted
+Anna | comes to Portal | not noted
+Anna | writes Door | yes
+Anna | says that Door is owned by Portal | yes
+Anna | comes to Portal by Door | not noted
+Eve | comes to Portal by Door | noted
+Anna | asks for the key of Door to Portal | given
+Anna | asks for the key of Deal to Portal | not given
+Anna's machine | asks for the key of Door to Portal | not given
+Boris | asks for the key of Door to Portal | not given
+Anna | asks who opened Portal | Door, Fay, Boris
+Boris | comes to Portal | noted
+Anna | asks who opened Portal | Boris, Door, Fay
+Boris | asks who opened Portal | nobody
+Anna at Portal | asks who opened Portal | nobody
+
+# ---- whom they asked by an address is told by name once they came in, and by none when they are in no Group with them any more
+Eve | proves the address eve@example.test | yes
+Anna | makes the Group Circle | yes
+Anna | shares Portal with Circle | yes
+Anna | asks eve@example.test into Circle | yes
+Eve | comes to Portal | not noted
+Eve | says yes to Circle | yes
+Eve | comes to Portal | noted
+Anna | asks who opened Portal | Eve, Boris, Door, Fay
+Eve | leaves Circle | yes
+Anna | asks who opened Portal | somebody, Boris, Door, Fay
+
+# ---- when it is over, it is over at once
+Anna | takes from Fay the Right on Portal | yes
+Fay at Portal | opens Deal | not there
+Anna | writes Page | yes
+Anna | lets Carl change Page | yes
+Anna | says that Portal is owned by Page | yes
+Boris at Portal | opens Deal | opened
+Carl | ends Page | yes
+Boris at Portal | opens Deal | not there
+Anna | asks what is missing in Portal of Deal | Deal stays inside by Page
+
+# ---- and it comes back along with what it belongs to
+Carl | brings Page back | yes
+Boris at Portal | opens Deal | opened
+
+# ---- what lies in something a Site shows is written by the hand of a person, its end too, and comes back into it so
+Anna | makes the Collection Lot | yes
+Anna | writes Leaf | yes
+Anna | puts Leaf in Lot | yes
+Anna | shows Lot in Portal | yes
+Boris at Portal | opens Leaf | opened
+Anna's machine | ends Leaf | no: into a Site only a person writes, by their own hand
+Anna | ends Leaf | yes
+Anna's machine | brings Leaf back | no: into a Site only a person writes, by their own hand
+Boris at Portal | opens Leaf | not there
+Anna | brings Leaf back | yes
+Boris at Portal | opens Leaf | opened
+
+# ---- when the Package that brought a tie is gone, what was inside by it stays inside, and what was shown by it is shown no more
+Anna | writes Shelf | yes
+Anna | writes Open | yes
+Anna | says that Open is within Shelf | yes
+Anna | shows Shelf in Portal | yes
+Anna | writes Vault | yes
+Anna | writes Gem | yes
+Anna | says that Gem is within Vault | yes
+Anna | marks Vault | yes
+Boris at Portal | opens Open | opened
+a Package | says no more that Within brings | yes
+Boris at Portal | opens Shelf | opened
+Boris at Portal | opens Open | not there
+Anna | shows Gem in Portal | no: it is marked to stay inside
+Anna | ends Portal | yes
+Boris at Portal | opens Deal | not there

@@ -1,118 +1,75 @@
--- Who may see or change a record, and whether the permission behind a right is over.
+-- Who has a Right on a Node, and what somebody gave to others.
 --
--- Each function works out the caller's side once, judges each node once, and then applies the walls' own rules (access/walls.sql) itself, row by
--- row: the answer is what the application would read through the walls, at the cost of the page, not of the caller's grants.
--- A link is listed when it is the caller's own, a live grant of its side, leads into a node it may change, or its other end is seen.
+-- Who has one, and which, access/rules.sql says: each Account by itself, whether the Right came to it or to a Group it is in. Of these the caller is told of themselves, if they ask
+-- for themselves, of whomever they see, and, where they keep a Group the Node is in, of everybody who has a Right in that Group: only so can they take it back. Who keeps a Group
+-- is told with its people each Group that was given a Right in it, one they do not see by its name and id alone: what came by it ends only there.
+-- That there are others is not said.
+-- A Right on a Node that the caller does not see is never told.
 SET ROLE core_owner;
 
--- ---- Grants
-CREATE FUNCTION core_grant_set(x uuid, via boolean, ended boolean)
-RETURNS TABLE (dst uuid, holder uuid, kind smallint, until timestamptz, by uuid, at timestamptz, readable boolean, shown boolean,
-               holder_kind text, holder_ended boolean)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+-- * All that the caller and their programs gave to others and that has not ended, the newest first, in the Groups they see, so that they can look it over and take it back.
+-- `program`: the name of the one that gave it. A program that asks is told what it gave itself, and of a holder only when it sees them or may change the Group. Whoever was asked in by
+-- an address and did not come yet is told by that address, and not whose it is (access/joining.sql). Such a line has no holder and the state `sent`.
+CREATE FUNCTION core_rights_given(after jsonb, most int)
+RETURNS TABLE (holder uuid, address text, node uuid, kind smallint, state text, until timestamptz, by uuid, program text, at timestamptz, place jsonb)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 #variable_conflict use_column
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid; g uuid[]; vs uuid[]; sid uuid[]; cid uuid[];
+DECLARE me uuid := (public.core_acting()).account; theirs uuid[] := me || ARRAY(SELECT p.id FROM public.node p WHERE p.owner = me AND p.kind = 'Program');
+        alone boolean := public.core_for_myself() IS NOT NULL; line record; looked int := 0; last bigint := (after->>'seq')::bigint;
 BEGIN
-  IF me IS NULL OR x IS NULL OR NOT public.core_may_see(x) THEN RETURN; END IF;
-  g := ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
-  -- the targets: x, and with via each collection x is in at any depth that the caller may see (an unseen one adds nothing, not even
-  -- a count: x's filing in it is not the caller's to learn, as filed_in shows only the filings the walls show)
-  vs := ARRAY(SELECT x UNION SELECT c.anc FROM public.closure c WHERE via AND c.node = x AND c.kind = 5 AND public.core_may_see(c.anc));
-  SELECT array_agg(a.id), array_agg(a.id) FILTER (WHERE a.chg) INTO sid, cid
-    FROM public.core_access(vs || ARRAY(SELECT DISTINCT l.src FROM public.link_grant l WHERE l.dst = ANY (vs) AND l.kind BETWEEN 2 AND 3)) a;
-  sid := coalesce(sid, '{}'); cid := coalesce(cid, '{}');
-  RETURN QUERY
-    SELECT l.dst, l.src, l.kind, l.until, l.by, l.at, l.src = ANY (sid),
-           (l.src = ANY (g) AND (l.until IS NULL OR l.until > now()))                                       -- (a)
-           OR l.src = me                                                                                     -- (b)
-           OR (l.src = ANY (sid) AND l.dst = ANY (sid))                                                      -- (c)
-           OR l.dst = ANY (cid),                                                                             -- (d)
-           CASE WHEN EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src) THEN 'person'
-                WHEN EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = l.src AND m.kind = 1) THEN 'group' ELSE 'other' END,
-           l.src = ANY (sid) AND public.core_ended_at(l.src) IS NOT NULL                                   -- the holder has ended: marked where the holder is readable
-      FROM public.link_grant l
-     WHERE l.dst = ANY (vs) AND l.kind BETWEEN 2 AND 3 AND (ended OR l.until IS NULL OR l.until > now());
+  FOR line IN
+    WITH given AS MATERIALIZED (
+      SELECT g.* FROM (
+        (SELECT w.who, NULL::text AS address, w."group", public.core_link_of(w."right") AS kind, w.until, w.by, w.at, w.seq FROM public.core_rights_written(theirs, last, most) w)
+        UNION ALL
+        SELECT NULL, s.address, s.at_node, s.gives, s.until, s.by, s.at, s.seq FROM public.core_sent(last, most) s) g
+       ORDER BY g.seq DESC LIMIT most),
+    seen AS MATERIALIZED (SELECT a.id, a.may_change FROM public.core_access(ARRAY(SELECT g."group" FROM given g UNION SELECT g.who FROM given g WHERE g.who IS NOT NULL)) a)
+    SELECT g.*,
+           (SELECT public.core_json(p.body)->>'name' FROM public.node p WHERE p.id = g.by AND p.kind = 'Program') AS program,
+           n.id IS NOT NULL AND (alone OR n.may_change OR EXISTS (SELECT 1 FROM seen h WHERE h.id = g.who)) AS told
+      FROM given g LEFT JOIN seen n ON n.id = g."group"
+     ORDER BY g.seq DESC
+  LOOP
+    looked := looked + 1; last := line.seq;
+    CONTINUE WHEN NOT line.told;
+    RETURN QUERY SELECT line.who, line.address,
+                        line."group", line.kind, CASE WHEN line.who IS NULL THEN 'sent' ELSE 'now' END, line.until, line."by", line.program, line.at, NULL::jsonb;
+  END LOOP;
+  RETURN QUERY SELECT NULL::uuid, NULL::text, NULL::uuid, NULL::smallint, NULL::text, NULL::timestamptz, NULL::uuid, NULL::text, NULL::timestamptz,
+                      CASE WHEN looked = most THEN jsonb_build_object('seq', last) END;
 END$$;
 
-CREATE FUNCTION core_grant_list(x uuid, via boolean, ended boolean, a_dst uuid, a_holder uuid, a_kind smallint, lim int)
-RETURNS TABLE (dst uuid, holder uuid, kind smallint, until timestamptz, by uuid, at timestamptz, readable boolean, holder_ended boolean)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT s.dst, s.holder, s.kind, s.until, s.by, s.at, s.readable, s.holder_ended FROM public.core_grant_set(x, via, ended) s
-   WHERE s.shown AND (a_dst IS NULL OR (s.dst, s.holder, s.kind) > (a_dst, a_holder, a_kind))
-   ORDER BY s.dst, s.holder, s.kind LIMIT greatest(coalesce(lim, 0), 0)
-$$;
-
-CREATE FUNCTION core_grant_hidden(x uuid, via boolean, ended boolean) RETURNS TABLE (kind smallint, holder_kind text, n bigint)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT s.kind, s.holder_kind, count(*) FROM public.core_grant_set(x, via, ended) s WHERE NOT s.shown GROUP BY 1, 2 ORDER BY 1, 2
-$$;
-
--- What core_grant_list lists and core_grant_hidden counts for a node the caller may already see, from one pass with the caller's side
--- given: the grants in (dst, holder, kind) order after the cursor, at most lim, and the hidden ones counted by (kind, holder kind).
-CREATE FUNCTION core_grants_of(x uuid, me uuid, g uuid[], via boolean, ended boolean, a_dst uuid, a_holder uuid, a_kind smallint, lim int)
-RETURNS TABLE (grants json, hidden json)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
+-- Who has a Right on each of these Nodes, and which; for a Group, who has one in it. `kind`: 2 see, 3 change, 4 keep. A page for each, all known to be seen by the caller, and a last
+-- line of each: where its next page begins. So everybody who has a Right there is worked out for every page.
+CREATE FUNCTION core_rights_page(nodes uuid[], after jsonb, most int) RETURNS TABLE (node uuid, holder uuid, kind smallint, readable boolean, place jsonb)
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 #variable_conflict use_column
-DECLARE vs uuid[]; sid uuid[]; cid uuid[];
+DECLARE me uuid := public.core_for_myself(); past uuid := (after->>'holder')::uuid;
+        kept uuid[] := ARRAY(SELECT g.id FROM (SELECT DISTINCT b."group" AS id FROM public.core_rights_lie_in(nodes) b) g WHERE public.core_may_look(g.id, why => false) = 'yes');
 BEGIN
-  IF me IS NULL OR x IS NULL THEN RETURN QUERY SELECT '[]'::json, '[]'::json; RETURN; END IF;
-  vs := ARRAY(SELECT x UNION SELECT c.anc FROM public.closure c WHERE via AND c.node = x AND c.kind = 5 AND public.core_may_see(c.anc));
-  SELECT array_agg(a.id), array_agg(a.id) FILTER (WHERE a.chg) INTO sid, cid
-    FROM public.core_access(vs || ARRAY(SELECT DISTINCT l.src FROM public.link_grant l WHERE l.dst = ANY (vs) AND l.kind BETWEEN 2 AND 3)) a;
-  sid := coalesce(sid, '{}'); cid := coalesce(cid, '{}');
   RETURN QUERY
-    WITH s AS MATERIALIZED (
-      SELECT l.dst, l.src AS holder, l.kind, l.until, l.by, l.at, l.src = ANY (sid) AS readable,
-             (l.src = ANY (g) AND (l.until IS NULL OR l.until > now()))                                       -- (a)
-             OR l.src = me                                                                                     -- (b)
-             OR (l.src = ANY (sid) AND l.dst = ANY (sid))                                                      -- (c)
-             OR l.dst = ANY (cid) AS shown,                                                                    -- (d)
-             CASE WHEN EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src) THEN 'person'
-                  WHEN EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = l.src AND m.kind = 1) THEN 'group' ELSE 'other' END AS holder_kind,
-             l.src = ANY (sid) AND public.core_ended_at(l.src) IS NOT NULL AS holder_ended
-        FROM public.link_grant l
-       WHERE l.dst = ANY (vs) AND l.kind BETWEEN 2 AND 3 AND (ended OR l.until IS NULL OR l.until > now()))
-    SELECT (SELECT coalesce(json_agg(json_build_object('dst', t.dst, 'holder', t.holder, 'kind', t.kind, 'until', t.until, 'by', t.by,
-                     'at', t.at, 'readable', t.readable, 'holder_ended', t.holder_ended) ORDER BY t.dst, t.holder, t.kind), '[]')
-              FROM (SELECT * FROM s WHERE s.shown AND (a_dst IS NULL OR (s.dst, s.holder, s.kind) > (a_dst, a_holder, a_kind))
-                     ORDER BY s.dst, s.holder, s.kind LIMIT greatest(coalesce(lim, 0), 0)) t),
-           (SELECT coalesce(json_agg(json_build_object('kind', h.kind, 'holder_kind', h.holder_kind, 'count', h.n) ORDER BY h.kind, h.holder_kind), '[]')
-              FROM (SELECT s.kind, s.holder_kind, count(*) AS n FROM s WHERE NOT s.shown GROUP BY 1, 2) h);
+    WITH has AS MATERIALIZED (SELECT * FROM public.core_who_sees(ARRAY(SELECT n.id FROM public.node n WHERE n.id = ANY (nodes) AND n.kind <> 'Group'))
+                              UNION ALL SELECT * FROM public.core_who_is_in(nodes)                                     -- what is no Group, nobody is in
+                              UNION ALL SELECT * FROM public.core_groups_let_in(ARRAY(SELECT unnest(nodes) INTERSECT SELECT unnest(kept)))),
+         seen AS MATERIALIZED (SELECT a.id FROM public.core_access(ARRAY(SELECT DISTINCT h.account FROM has h)) a),
+         to_keep AS MATERIALIZED (SELECT DISTINCT p.node, w.account FROM public.core_who_is_in(kept) w JOIN public.core_rights_lie_in(nodes) p ON p."group" = w."group"
+                                  UNION SELECT h.node, h.account FROM has h JOIN public.node g ON g.id = h.account AND g.kind = 'Group'),
+         told AS MATERIALIZED (SELECT h.*, s.id IS NOT NULL AS sees FROM has h LEFT JOIN seen s ON s.id = h.account LEFT JOIN to_keep k ON k.node = h.node AND k.account = h.account
+                                WHERE s.id IS NOT NULL OR h.account = me OR k.account IS NOT NULL),
+         page AS MATERIALIZED (SELECT t.*, row_number() OVER (PARTITION BY t.node ORDER BY t.account) AS nth FROM told t WHERE past IS NULL OR t.account > past),
+         line AS MATERIALIZED (SELECT p.* FROM page p WHERE p.nth <= most)
+    SELECT o.node, o.holder, o.kind, o.readable, o.place FROM (
+      SELECT l.node, l.account AS holder, public.core_link_of(l."right") AS kind, l.sees AS readable, NULL::jsonb AS place, l.nth
+        FROM line l
+      UNION ALL
+      SELECT u.id, NULL, NULL, NULL,
+             (SELECT jsonb_build_object('holder', l.account) FROM line l WHERE l.node = u.id AND l.nth = most), NULL
+        FROM unnest(nodes) u(id)) o
+     ORDER BY o.node, o.nth NULLS LAST;
 END$$;
 
--- ---- Did the grant behind a see link end
--- The Grant's id when the newest mark of (x, grp) written by source src is not dropped and its Grant has ended, or is revoked or expired;
--- else NULL. Judged as the caller: a fact it may not read is not read here.
-CREATE FUNCTION core_sight_gone(x uuid, grp uuid, src text) RETURNS uuid
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE c boolean; cg boolean; res text[]; b jsonb; g uuid;
-BEGIN
-  IF x IS NULL OR grp IS NULL OR src IS NULL THEN RETURN NULL; END IF;
-  SELECT a.chg INTO c FROM public.core_access(ARRAY[x]) a;
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  res := ARRAY(SELECT r.source FROM public.core_reserved_source r);
-  SELECT f.body INTO b FROM public.fact f
-   WHERE f.node = x AND f.body->>'kind' = src AND f.source = src AND f.body->>'group' = grp::text
-     AND (c OR NOT public.core_fact_change_only(f.source, f.body, res))
-   ORDER BY f.at DESC, f.id DESC LIMIT 1;
-  IF b IS NULL OR b ? 'dropped' OR jsonb_typeof(b->'grant') IS DISTINCT FROM 'string'
-     OR b->>'grant' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RETURN NULL; END IF;
-  g := (b->>'grant')::uuid;
-  SELECT a.chg INTO cg FROM public.core_access(ARRAY[g]) a;
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = g)
-     OR EXISTS (SELECT 1 FROM public.fact r WHERE r.node = g AND r.body->>'kind' = 'grant' AND r.body->>'state' IN ('revoked', 'expired')
-                AND (cg OR NOT public.core_fact_change_only(r.source, r.body, res))) THEN
-    RETURN g;
-  END IF;
-  RETURN NULL;
-END$$;
-
-
--- ---- Who may call these
-GRANT EXECUTE ON FUNCTION
-  core_grant_list(uuid, boolean, boolean, uuid, uuid, smallint, int),
-  core_grant_hidden(uuid, boolean, boolean),
-  core_sight_gone(uuid, uuid, text)
- TO core_app;
+-- The Groups whose Rights count for each of these: those a Node is in; for a Group, itself.
+CREATE FUNCTION core_rights_lie_in(nodes uuid[]) RETURNS TABLE (node uuid, "group" uuid) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT n.id, CASE WHEN n.kind = 'Group' THEN n.id ELSE p."group" END FROM public.node n LEFT JOIN public.core_places(ARRAY[n.id]) p ON n.kind <> 'Group'
+   WHERE n.id = ANY ($1) AND (n.kind = 'Group' OR p."group" IS NOT NULL) $$;

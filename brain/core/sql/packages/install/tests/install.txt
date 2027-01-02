@@ -1,0 +1,131 @@
+# A Package is looked at, put in, changed and taken out. Dana keeps «all», Anna keeps Acme, Boris works in Acme Sales, which is inside it, Eve is in nothing. All is invented.
+
+who | what they do | what must come out
+
+# ---- a write is no slower whenever PostgreSQL counted the tables, so also when somebody read the look for a minute. This comes first, for it happens while the Brain is empty
+Dana | puts in Atlas 1 at all, once PostgreSQL has counted what a look left | done
+
+# ---- only a Keeper looks, and a look keeps nothing
+Eve | looks at Notes 1 at Acme | no: no such thing
+Fay | looks at Notes 1 at Acme | no
+Anna | looks at Notes 1 at all | no
+Anna | lets a look at Notes 1 at Acme stand | no: only tried
+Anna | looks at Notes 1 at Acme | new 6
+Anna | asks what Acme has | nothing
+
+# ---- its number goes in once, and only as it was seen
+Fay | puts in what they saw | no
+Anna | puts in what they saw | done
+Anna | asks what Acme has | Notes 1
+Anna | puts in what they saw | no: changed_since
+Anna | looks at Notes 1 at Acme | nothing
+Anna | looks at Notes 1 with other words at Acme | in the way: older
+
+# ---- what no Package brings, and what one says wrongly
+Anna | looks at Core 1 at Acme | new 1, in the way: taken
+Anna | looks at Asks 1 at Acme | new 2, in the way: miswritten
+Dana | looks at Odd 1 at all | new 1, in the way: miswritten
+Dana | puts in what they saw | no: in_the_way
+Dana | asks what all has | Atlas 1
+Dana | looks at Hosts 2 at all | new 1, in the way: miswritten
+Dana | looks at Hosts 1 at all | new 1
+
+# ---- its Kinds hold here and below, and nowhere else; only an install changes what it brought
+Boris | writes Milk, a Memo with line, in Acme Sales | yes
+Boris | writes Bread, a Memo with colour, in Acme Sales | no: field:colour
+Eve | writes Salt, a Memo with colour | yes
+Boris | changes kind:Memo by hand | no
+Anna | lets Boris change kind:Memo by hand | yes
+Boris | changes kind:Memo by hand | no: only_by_install
+
+# ---- the next version: a Tool goes, and a field has another name
+# a look counts what the asker sees: Milk stands in Acme Sales, where Anna is not, and Anna is not told that it is there
+Anna | looks at Notes 2 at Acme | changed 1, gone 1
+Anna | reads of the look how many Memo there are | 0, and 0 do not fit
+Anna | writes Tea, a Memo with line, in Acme | yes
+Anna | puts in Notes 2 at Acme, if only new and changed | no: not_only_these
+Anna | looks at Notes 2 at Acme | changed 1, gone 1, turns 1
+Anna | reads of the look how many Memo there are | 1, and 0 do not fit
+Anna | puts in what they saw | done
+the worker | turns Nodes to the new form | 2
+Boris | reads the fields of Milk | words
+the worker | turns Nodes to the new form | 0
+Eve | reads the fields of Salt | colour
+
+# ---- what a version dropped comes back in its place
+Anna | puts in Notes 3 at Acme, if only back | back 1
+Anna | asks what Acme has | Notes 3
+Anna | looks at Notes 2 at Acme | gone 1, in the way: older
+
+# ---- taken out: somebody decides about the Nodes that stay behind, and the Package comes back in its own
+Anna | looks what goes with Notes from Acme | gone 6, left 1, in the way: left
+Anna | looks what goes with Notes from Acme, and 5 Memo stay | gone 6, left 1, in the way: left
+Anna | looks what goes with Notes from Acme, and 1 Memo stay | gone 6, left 1
+Anna | puts in what they saw | done
+Anna | asks what Acme has | nothing
+Boris | reads the fields of Milk | words
+Anna | looks at Notes 3 at Acme | back 6
+Anna | puts in what they saw | done
+Anna | asks what Acme has | Notes 3
+
+# ---- an earlier version is put back under the next number, while it is kept whole
+Dana | keeps 1 earlier version whole | yes
+Anna | looks at the way back to Notes 9 as 4 at Acme | no: not_there
+Anna | looks at the way back to Notes 2 as 4 at Acme | gone 1
+Anna | puts in what they saw | done
+Anna | asks what Acme has | Notes 4
+Anna | looks at the way back to Notes 1 as 5 at Acme | no: not_kept
+
+# ---- two Packages have work of one Kind: it waits at one stage, and what was asked for stands in one place, where nobody changes it
+Dana | puts in Chores 1 at all, if only new | new 4
+Dana | looks at Errands 1 at all | new 1, in the way: miswritten
+Dana | looks at Errands 2 at all | new 1, in the way: miswritten
+Dana | looks at Errands 3 at all | new 1
+
+# ---- whoever says yes reads where it sends, what it tells agents, and that its script is another
+Dana | reads what Post 1 would do at all | now goes to post.example, by no key; code +2 -0
+Dana | puts in what they saw | done
+Dana | reads what Post 2 with other words would do at all | now tells agents: other words; now goes to away.example, by no key; no more goes to post.example, by no key; code +2 -1
+
+# ---- agents are not told something else by an install that was to bring only what is new
+Dana | puts in Mottos 1 at all, if only new | new 1
+Dana | puts in Mottos 2 with other words at all, if only new | no: not_only_these
+Dana | puts in Mottos 2 at all, if only new | new 1
+
+# ---- many Nodes do not fit any more: not without a look, and whoever looked may
+Dana | puts in Pads 1 at all, if only new | new 1
+Dana | writes Red, a Pad with line | yes
+Dana | writes Blue, a Pad with line | yes
+Dana | writes Green, a Pad with words | yes
+Eve | writes Gray, a Pad with line | yes
+Dana | puts in Pads 2 at all, if only changed and misfits | no: not_only_these
+Dana | looks at Pads 2 at all | changed 1
+Dana | reads of the look how many Pad there are | 3, and 1 do not fit
+Dana | puts in what they saw | done
+
+# ---- one that goes while others are tied to it: the look says how many of those the asker sees, and one that is only called otherwise is still the same
+Dana | puts in Lands 1 at all, if only new | new 4
+Eve | writes Trip, a Journey with line | yes
+Eve | ties Trip to outline:lands/land/fi | yes
+Eve | ties Trip to outline:lands/land/north | yes
+Dana | writes Trek, a Journey with line | yes
+Dana | ties Trek to outline:lands/land/fi | yes
+Dana | looks at Lands 2 at all | changed 1, gone 1, still tied to it 1
+
+# ---- whoever may change what stands in the Group changes nothing that a Package brought there, and does not end it either, nor by something of their own that ends
+Boris | puts in Bells 1 at Acme Sales, if only new | new 1
+Fay | writes Rope, a Journey with line, in Acme Sales | yes
+Fay | changes tool:notes/ring by hand | no: only_by_install
+Fay | ends tool:notes/ring by hand | no: only_by_install
+Fay | ties tool:notes/ring by hand to its owner Rope | no: only_by_install
+Fay | files Rope by hand in the Package Bells | no: only_by_install
+
+# ---- it is filed in what it brings, in its Group's own of a Collection, and else only where whoever installs may write. Anna sees the board of all
+Dana | puts in Boards 1 at all, if only new | new 1
+Anna | looks at Posters 1 at Acme | new 2, in the way: not_its_own
+Anna | puts in what they saw | no: in_the_way
+Dana | puts in Posters 1 at all, if only new | new 2
+Boris | puts in Slips 1 at Acme Sales, if only new | new 2
+
+# ---- a Site shows to people outside, so a person makes it, and no Package brings one
+Dana | looks at Window 1 at all | no: a person makes a Site

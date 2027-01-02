@@ -1,393 +1,284 @@
--- Rules from setups, enforced on every write.
+-- What must a Node of this Kind look like? Asked at every write.
 --
--- A group's admin lands a setup on a scope (a group, a collection, or "all") with one link: scope -110-> setup. The setup is a node
--- {"kind":"Setup","name":N,"version":V}, and the nodes filed in it are what it declares. In the same statement the database
---   1  refuses a version that is not newer than the one landed under that name on that scope
---   2  refuses a declaration whose shape it does not know
---   3  copies what the setup carries into landed and landed_kind: a later edit of the setup's nodes changes nothing until a newer
---      version lands
---   4  freezes the kinds the older version declared and the newer one drops: still readable, no longer written
---   5  writes the limit fact of a gate that carries a fixed limit (work/limits.sql)
---   6  on "all", copies its declarations too (packages/declarations.sql)
--- A landing is never ended: history stays as links, and landed names the current version.
+-- A Package describes a Kind in a Node {"kind": "Kind", "name": K}, filed in the Package. The description holds while the Package is installed at a Group, for all
+-- that stands in this Group or in one inside it, and for what was shared into one of them. Nothing is copied: that Node is the rule, and only an install changes it.
+-- When the Kind or its Package has ended its Nodes there are only read, until it is installed again.
 --
--- Then on every write a node whose body names a declared kind K must fit K, when K is landed on "all" or on any scope the node is in.
---   Kind/1   lists fields: any other field is refused
---   Kind/2   also types, sizes, values, required fields, the moves of one field, links and the natural key:
---            {"kind":"Kind","name":K,"shape":"Kind/2","mode":"warn"|"refuse",
---             "fields":{F:{"type":T,"max":N,"values":[..],"required":true}},
---             "moves":{"field":F,"start":[..],"to":{S:[from..]},"any":[..]},
---             "links":{"<code>":{"name":N,"to":[kinds]}}, "key":{"field":F,"prefix":P}}
---   refuse   a miss is refused with SQLSTATE 23514 (the API answers 409)
---   warn     a miss writes one shape.warn record on the node, and the write goes on
+--   {"shape": "Kind/2", "mode": "refuse", "fields": {F: {"type", "max", "values", "time", "required", "html"}},
+--             "moves": {"field": F, "start": [V], "to": {V: [from V]}}, "written_by": [Tool],
+--             "stays": true, "keep", "turn", "takes", "leave", "base": {"reserved_fields": [F], "flow"}}      keep: terms.sql, the next three: new-form.sql and left-behind.sql
+--   "mode": "refuse"   what does not fit is not written. Without it all is written, and what does not fit is only counted before an install (install/3-check-nodes.sql)
+--   "stays": true      what such a Node says is never changed after it was made, by nobody, as what was asked for with a job: who wants it otherwise makes another
 --
--- What this does not do:
---   · a body that names no kind, or a kind declared nowhere, is not checked
---   · nodes already in a scope are not checked when a setup lands there, unless it lands a Kind/2 in refuse mode
---   · "in a scope" means filed in it (`in`, any depth), not granted to a group
---   · filing a large collection into a scope checks every node under it in one statement
+-- The triggers that ask stand at the end, in this same file: what a Kind asks for, and when, is read together.
 SET ROLE core_owner;
 
-CREATE TABLE landed (
-  scope   uuid NOT NULL,
-  name    text NOT NULL,
-  setup   uuid NOT NULL,
-  version int  NOT NULL,
-  by      uuid NOT NULL,
-  at      timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (scope, name)
-);
-CREATE TABLE landed_kind (
-  scope  uuid NOT NULL,
-  kname  text NOT NULL,
-  fields text[],                -- NULL while frozen
-  frozen boolean NOT NULL DEFAULT false,
-  setup  uuid NOT NULL,
-  spec   jsonb,                 -- Kind/2's declaration; NULL for Kind/1 and once closed
-  mode   text NOT NULL DEFAULT 'refuse' CHECK (mode IN ('warn', 'refuse')),
-  PRIMARY KEY (scope, kname)
-);
-CREATE INDEX landed_kind_kname ON landed_kind (kname);
--- A caller sees a landing on "all", or on a scope it may see. Callers never write these tables; the functions below run as the owner.
-GRANT SELECT ON landed, landed_kind TO core_app;
-ALTER TABLE landed ENABLE ROW LEVEL SECURITY;
-ALTER TABLE landed FORCE ROW LEVEL SECURITY;
-ALTER TABLE landed_kind ENABLE ROW LEVEL SECURITY;
-ALTER TABLE landed_kind FORCE ROW LEVEL SECURITY;
-CREATE POLICY landed_see ON landed FOR SELECT
-  USING (scope = '00000000-0000-0000-0000-000000000001' OR public.core_may_see(scope));
-CREATE POLICY landed_kind_see ON landed_kind FOR SELECT
-  USING (scope = '00000000-0000-0000-0000-000000000001' OR public.core_may_see(scope));
+-- ---- What others call
 
--- ---- Does a body fit its kind
--- The shapes a setup may carry; anything else is refused at landing.
-CREATE FUNCTION b2_shape_known(s text) RETURNS boolean LANGUAGE sql IMMUTABLE AS
-$$ SELECT s IS NULL OR s IN ('Collection/1','Group/1','Start/1','Setup/1','Kind/1','Kind/2','Plan/1','Gate/1','Tool/1','Meter/1',
-                              'Setting/1','GlobalDeclaration/1','SetupSource/1') $$;
+-- * The descriptions that hold for a Node, or for one the caller is about to make in `within`, a Group or a Collection: from each Group it is in, the nearest one outwards.
+-- `name`: the Kind it is about to have.
+CREATE FUNCTION core_kind_for(node uuid, name text DEFAULT NULL, within uuid DEFAULT NULL)
+RETURNS TABLE (kind uuid, at_group uuid, package uuid, refuses boolean, read_only boolean, fields text[], html text[], written_by text[], form jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE asked uuid[] := array_remove(ARRAY[node, within], NULL); k text := name;
+BEGIN
+  IF node IS NULL AND name IS NULL THEN RAISE EXCEPTION 'say a Node, or the name of a Kind' USING ERRCODE = '22023'; END IF;
+  IF (SELECT count(*) FROM public.core_access(asked)) < cardinality(asked) THEN RETURN; END IF;       -- not seen: as if it were not there
+  IF k IS NULL THEN SELECT nullif(n.kind, '') INTO k FROM public.node n WHERE n.id = core_kind_for.node; END IF;
+  RETURN QUERY SELECT * FROM public.core_kinds_told(k, public.core_kind_groups(k, node, within));
+END$$;
 
--- What is wrong with a Kind/2 itself, read at landing; NULL when nothing.
-CREATE FUNCTION b2_kind_bad(b jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$
-  SELECT CASE
-    WHEN coalesce(jsonb_typeof(b->'fields'), '') <> 'object' THEN 'fields is an object'
-    WHEN coalesce(b->>'mode', 'warn') NOT IN ('warn', 'refuse') THEN 'mode is warn or refuse'
-    WHEN EXISTS (SELECT 1 FROM jsonb_each(b->'fields') s(f, d) WHERE coalesce(jsonb_typeof(d), '') <> 'object'
-                 OR coalesce(d->>'type', 'any') NOT IN ('any', 'string', 'number', 'boolean', 'object', 'array')
-                 OR coalesce(jsonb_typeof(d->'max'), 'number') <> 'number'
-                 OR coalesce(jsonb_typeof(d->'values'), 'array') <> 'array') THEN 'a field is {type, max, values, required}'
-    WHEN b ? 'moves' AND NOT (b->'fields') ? coalesce(b->'moves'->>'field', '') THEN 'moves names a declared field'
-    WHEN b ? 'key' AND NOT (b->'fields') ? coalesce(b->'key'->>'field', '') THEN 'key names a declared field'
-    WHEN EXISTS (SELECT 1 FROM jsonb_each(coalesce(b->'links', '{}')) x
-                 WHERE x.key !~ '^[1-9][0-9]{2}$' OR x.key = '110' OR x.value->>'name' IS NULL) THEN 'links are codes 100-999 but 110, each named'
-    WHEN b ? 'other_links' AND b->'other_links' <> '"free"' THEN 'other_links is free, or not there'
-  END $$;
+-- * The same for a Kind asked by its name: for everyone, and at the Groups the caller sees.
+CREATE FUNCTION core_kind_named(name text)
+RETURNS TABLE (kind uuid, at_group uuid, package uuid, refuses boolean, read_only boolean, fields text[], html text[], written_by text[], form jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE at uuid[] := ARRAY(SELECT d.at_group FROM public.core_kinds_declared() d WHERE d.name = core_kind_named.name);
+BEGIN
+  RETURN QUERY SELECT * FROM public.core_kinds_told(name, ARRAY(SELECT a.id FROM public.core_access(at) a UNION SELECT public.core_all_group()));
+END$$;
 
--- What one body misses against one Kind/2, as a list of type:F, max:F, value:F, required:F, move:F. old: the body before an edit, else NULL.
-CREATE FUNCTION b2_shape(b jsonb, spec jsonb, old jsonb) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$
-  SELECT coalesce(array_agg(x ORDER BY x), '{}') FROM (
-    SELECT 'type:' || f FROM jsonb_each(spec->'fields') s(f, d)
-      WHERE jsonb_typeof(b->f) <> 'null' AND coalesce(d->>'type', 'any') NOT IN ('any', jsonb_typeof(b->f))
-    UNION ALL SELECT 'max:' || f FROM jsonb_each(spec->'fields') s(f, d)
-      WHERE jsonb_typeof(b->f) = 'string' AND jsonb_typeof(d->'max') = 'number' AND length(b->>f) > (d->>'max')::numeric
-    UNION ALL SELECT 'value:' || f FROM jsonb_each(spec->'fields') s(f, d)
-      WHERE jsonb_typeof(b->f) <> 'null' AND jsonb_typeof(d->'values') = 'array'
-        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(d->'values') e(v) WHERE e.v = b->f)   -- equal, not contained
-    UNION ALL SELECT 'required:' || f FROM jsonb_each(spec->'fields') s(f, d)
-      WHERE d->'required' = 'true' AND coalesce(jsonb_typeof(b->f), 'null') = 'null'
-    UNION ALL SELECT 'move:' || (m->>'field') FROM (SELECT spec->'moves' AS m) y
-      WHERE jsonb_typeof(m) = 'object' AND jsonb_typeof(b->(m->>'field')) <> 'null' AND NOT CASE
-        WHEN coalesce(jsonb_typeof(old->(m->>'field')), 'null') = 'null'      -- made, or the field set for the first time
-          THEN m->'start' IS NULL OR m->'start' @> jsonb_build_array(b->(m->>'field'))
-        WHEN old->(m->>'field') = b->(m->>'field') THEN true
-        ELSE coalesce(m->'any' @> jsonb_build_array(b->(m->>'field')), false)
-          OR coalesce(m->'to'->(b->>(m->>'field')) @> jsonb_build_array(old->(m->>'field')), false) END
-  ) v(x) $$;
+-- ---- Which Kinds are described, and where
 
--- The natural key: a kind that declares key {field, prefix} is made at the key prefix || value, so its id is that key's id (core.key, set
--- by core_node_key and core_node_space_key around the insert). An edit of the field needs the new key aliased to the node first.
-CREATE FUNCTION b2_key(nid uuid, b jsonb, old jsonb, k jsonb) RETURNS text[] LANGUAGE plpgsql STABLE
+-- The fields that a form names.
+CREATE FUNCTION core_form_fields(form jsonb) RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE jsonb_typeof(form->'fields') WHEN 'object' THEN ARRAY(SELECT jsonb_object_keys(form->'fields') ORDER BY 1) ELSE '{}' END $$;
+
+CREATE FUNCTION core_form_refuses(form jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(form->>'mode' = 'refuse', false) $$;
+
+-- Every Kind, once for each Group that has it. One in force stands before one that is only read. No SET: so it becomes part of the question that asks, and one name is
+-- found by its index.
+CREATE FUNCTION core_kinds_declared() RETURNS TABLE (at_group uuid, name text, kind uuid, package uuid, form jsonb, read_only boolean) LANGUAGE sql STABLE AS $$
+  SELECT x.at_group, x.name, x.kind, x.package, public.core_json(x.body), x.read_only FROM (
+    SELECT DISTINCT ON (p.at_group, public.core_json(n.body)->>'name') p.at_group, public.core_json(n.body)->>'name' AS name, n.id AS kind, p.package, n.body,
+           n.ended IS NOT NULL OR p.gone AS read_only
+      FROM public.node n JOIN public.core_in_packages() p ON p.node = n.id
+     WHERE n.kind = 'Kind'
+     ORDER BY p.at_group, public.core_json(n.body)->>'name', n.ended IS NOT NULL OR p.gone, n.seq DESC) x $$;
+
+-- The Groups whose word reaches a Node: the one it stands in, each one it was shared into, all Groups around these, and «all».
+CREATE FUNCTION core_groups_over(node uuid) RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT ARRAY(SELECT w."group" FROM public.core_groups_around(ARRAY(SELECT p."group" FROM public.core_places(ARRAY[$1]) p)) w UNION SELECT public.core_all_group()) $$;
+
+-- At which Groups the descriptions of a Kind stand that hold for a Node; `within`: once it is in that Group, or where that Collection stands, too; `also`: a Group that is
+-- about to have the Kind. From each Group it is in there is one way outwards, «all» last, and on each way the nearest one holds: what stands in one Group and was shared into
+-- another fits both. A Node that is in none yet will stand in its writer's own Group.
+CREATE FUNCTION core_kind_groups(called text, node uuid, within uuid DEFAULT NULL, also uuid DEFAULT NULL) RETURNS uuid[] LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE want text; s jsonb;
+DECLARE everyone CONSTANT uuid := public.core_all_group(); said uuid[]; starts uuid[];
 BEGIN
-  IF k IS NULL OR jsonb_typeof(b->(k->>'field')) IS DISTINCT FROM 'string' THEN RETURN '{}'; END IF;
-  want := coalesce(k->>'prefix', '') || (b->>(k->>'field'));
-  IF length(want) NOT BETWEEN 1 AND 200 THEN RETURN ARRAY['key:' || (k->>'field')]; END IF;   -- no key is longer
-  IF old IS NULL THEN
-    s := nullif(current_setting('core.key', true), '')::jsonb;
-    IF s->>'key' IS DISTINCT FROM want THEN RETURN ARRAY['key:' || (k->>'field')]; END IF;
-    IF nid IS DISTINCT FROM (CASE WHEN s ? 'space' THEN public.core_space_key_id((s->>'space')::uuid, want)
-                                  ELSE public.core_key_id_of(public.core_caller(), want) END) THEN
-      RETURN ARRAY['key:' || (k->>'field')];
-    END IF;
-  ELSIF old->(k->>'field') IS DISTINCT FROM b->(k->>'field') AND NOT EXISTS (
-      SELECT 1 FROM public.fact f WHERE f.node = nid AND f.source = 'core' AND f.body->>'op' = 'key.alias' AND f.body->>'key' = want) THEN
-    RETURN ARRAY['key:' || (k->>'field')];
-  END IF;
-  RETURN '{}';
+  said := ARRAY(SELECT d.at_group FROM public.core_kinds_declared() d WHERE d.name = called UNION SELECT also WHERE also IS NOT NULL);
+  IF said = '{}' OR said = ARRAY[everyone] THEN RETURN said; END IF;                          -- the usual case: one look in an index
+  starts := ARRAY(SELECT p."group" FROM public.core_places(ARRAY[core_kind_groups.node]) p
+                  UNION SELECT coalesce((SELECT c.id FROM public.node c WHERE c.id = core_kind_groups.within AND c.kind = 'Group'), public.core_stands_in(core_kind_groups.within)));
+  starts := array_remove(starts, NULL);
+  IF starts = '{}' THEN starts := ARRAY[coalesce(public.core_group_of_their_own(public.core_person()), everyone)]; END IF;
+  RETURN ARRAY(SELECT DISTINCT coalesce(near.id, everyone) FROM unnest(starts) s(id)
+                 LEFT JOIN LATERAL (SELECT w."group" AS id FROM public.core_groups_around(ARRAY[s.id]) w WHERE w."group" = ANY (said) ORDER BY w.steps LIMIT 1) near ON true
+                WHERE near.id IS NOT NULL OR everyone = ANY (said));
 END$$;
 
--- One node against the kinds landed above it. ancs: the scopes it sits under, "all" always among them. old: the body before an edit, else
--- NULL. leaving: ask only whether the old kind is closed, for an edit that moves away from it.
-CREATE FUNCTION b2_check(nid uuid, b jsonb, extra uuid[], old jsonb DEFAULT NULL, leaving boolean DEFAULT false) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text; r record; bad text; v text[];
+-- Those descriptions, as the triggers read them.
+CREATE FUNCTION core_kinds_holding(called text, node uuid, within uuid DEFAULT NULL) RETURNS TABLE (at_group uuid, name text, kind uuid, package uuid, form jsonb, read_only boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE at uuid[] := public.core_kind_groups(called, node, within);
 BEGIN
-  IF b IS NULL THEN RETURN; END IF;
-  k := b->>'kind';
-  IF k IS NULL THEN RETURN; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE kname = k) THEN RETURN; END IF;   -- a kind landed nowhere: one index probe, no closure walk
-  FOR r IN
-    SELECT lk.* FROM public.landed_kind lk
-    WHERE lk.kname = k AND lk.scope IN (
-      SELECT '00000000-0000-0000-0000-000000000001'::uuid
-      UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = nid AND c.kind = 5
-      UNION ALL SELECT unnest(extra))
-  LOOP
-    IF r.frozen THEN
-      RAISE EXCEPTION 'kind % is frozen in a scope this node is in: a newer setup dropped it; items stay readable, not writable', k USING ERRCODE = '23514';
-    END IF;
-    CONTINUE WHEN leaving;
-    SELECT string_agg(f, ', ') INTO bad FROM jsonb_object_keys(b) f WHERE f NOT IN ('kind', 'shape') AND f <> ALL (r.fields);
-    IF r.spec IS NULL AND bad IS NOT NULL THEN                       -- Kind/1: refused, word for word as before
-      RAISE EXCEPTION 'kind %: fields not declared for it in a scope this node is in: %', k, bad USING ERRCODE = '23514';
-    END IF;
-    CONTINUE WHEN r.spec IS NULL;
-    -- Relation names and retired properties are write-protected even in warn mode.
-    -- In warn mode only, legacy values may remain unchanged inside their old scope.
-    -- Strict landing and strict edits still require all undeclared properties removed.
-    -- b2_in visits every descendant before link_closure_iud adds the new paths.
-    -- On entry the old body equals b, but its values are new to the destination.
-    -- Existing paths and the implicit global scope are already covered.
-    IF jsonb_typeof(r.spec #> '{base,reserved_fields}') = 'array' AND EXISTS (
-      SELECT 1 FROM jsonb_object_keys(b) AS prop(field_name)
-      WHERE (r.spec #> '{base,reserved_fields}') ? field_name
-        AND (old IS NULL OR old->>'kind' IS DISTINCT FROM k
-             OR b->field_name IS DISTINCT FROM old->field_name
-             OR (r.scope = ANY(extra)
-                 AND r.scope <> '00000000-0000-0000-0000-000000000001'::uuid
-                 AND NOT EXISTS (SELECT 1 FROM public.closure c
-                                 WHERE c.node = nid AND c.kind = 5 AND c.anc = r.scope)))
-    ) THEN
-      RAISE EXCEPTION 'kind %: cannot write a reserved property', k USING ERRCODE = '23514';
-    END IF;
-    v := ARRAY(SELECT 'field:' || f FROM jsonb_object_keys(b) f WHERE f NOT IN ('kind', 'shape') AND f <> ALL (r.fields))
-         || public.b2_shape(b, r.spec, old) || public.b2_key(nid, b, old, r.spec->'key');
-    CONTINUE WHEN cardinality(v) = 0;
-    IF r.mode = 'refuse' THEN
-      RAISE EXCEPTION 'kind %: shape not met in a scope this node is in: %', k, array_to_string(v, ', ') USING ERRCODE = '23514';
-    END IF;
-    PERFORM public.b2_warn(nid, r.setup, k, v);
+  IF at = '{}' THEN RETURN; END IF;
+  RETURN QUERY SELECT * FROM public.core_kinds_declared() d WHERE d.name = called AND d.at_group = ANY (at);
+END$$;
+
+-- And as others are told of them. `at_group` is NULL when one comes from a Group the caller is not in.
+CREATE FUNCTION core_kinds_told(called text, at uuid[])
+RETURNS TABLE (kind uuid, at_group uuid, package uuid, refuses boolean, read_only boolean, fields text[], html text[], written_by text[], form jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+#variable_conflict use_column
+BEGIN
+  RETURN QUERY
+    SELECT d.kind, CASE WHEN public.core_sees_all(ARRAY[d.at_group]) THEN d.at_group END, d.package, public.core_form_refuses(d.form), d.read_only, public.core_form_fields(d.form),
+           ARRAY(SELECT f.key FROM jsonb_each(CASE WHEN jsonb_typeof(d.form->'fields') = 'object' THEN d.form->'fields' END) f WHERE f.value->'html' = 'true' ORDER BY 1),
+           CASE jsonb_typeof(d.form->'written_by') WHEN 'array' THEN ARRAY(SELECT jsonb_array_elements_text(d.form->'written_by')) END,
+           d.form
+      FROM public.core_kinds_declared() d WHERE d.name = $1 AND d.at_group = ANY ($2) ORDER BY d.at_group;
+END$$;
+
+-- ---- Does a text fit
+
+-- What a text misses. `before`: the text before an edit, in the form of today; none: the Node is new.
+CREATE FUNCTION core_text_misses(body jsonb, form jsonb, before jsonb) RETURNS text[] LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  RETURN (
+    WITH spec AS (SELECT s.key AS f, s.value AS says, body->s.key AS v, coalesce(jsonb_typeof(body->s.key), 'null') AS sort
+                    FROM jsonb_each(CASE WHEN jsonb_typeof(form->'fields') = 'object' THEN form->'fields' END) s),
+         reserved AS (SELECT CASE WHEN jsonb_typeof(form#>'{base,reserved_fields}') = 'array' THEN form#>'{base,reserved_fields}' ELSE '[]' END AS list),
+         moved AS (SELECT m.f, body->m.f AS v, before->m.f AS was, form->'moves' AS says FROM (SELECT form#>>'{moves,field}' AS f) m WHERE coalesce(jsonb_typeof(body->m.f), 'null') <> 'null')
+    SELECT coalesce(array_agg(x.word ORDER BY x.word), '{}') FROM (
+      SELECT 'field:' || k FROM jsonb_object_keys(body) k, reserved WHERE k NOT IN ('kind', 'shape') AND k <> ALL (public.core_form_fields(form)) AND NOT reserved.list ? k
+      UNION ALL SELECT 'reserved:' || k FROM jsonb_object_keys(body) k, reserved WHERE reserved.list ? k AND body->k IS DISTINCT FROM before->k     -- one that stood there already may stay
+      UNION ALL SELECT 'type:' || f FROM spec WHERE sort <> 'null' AND coalesce(says->>'type', 'any') NOT IN ('any', sort)
+      UNION ALL SELECT 'max:' || f FROM spec WHERE sort = 'string' AND jsonb_typeof(says->'max') = 'number' AND length(v #>> '{}') > (says->>'max')::numeric
+      UNION ALL SELECT 'value:' || f FROM spec WHERE sort <> 'null' AND jsonb_typeof(says->'values') = 'array' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(says->'values') e WHERE e = v)
+      UNION ALL SELECT 'time:' || f FROM spec WHERE sort = 'string' AND says ? 'time' AND v #>> '{}' !~ public.core_time_form(says->>'time')
+      UNION ALL SELECT 'required:' || f FROM spec WHERE sort = 'null' AND says->'required' = 'true'
+      UNION ALL SELECT 'move:' || f FROM moved WHERE NOT CASE
+          WHEN coalesce(jsonb_typeof(was), 'null') = 'null' THEN NOT says ? 'start' OR says->'start' @> jsonb_build_array(v)       -- set for the first time
+          WHEN was = v THEN true
+          ELSE coalesce(says->'to'->(v #>> '{}') @> jsonb_build_array(was), false) END
+    ) x(word));
+END$$;
+
+-- How a time is written in a field: a `day`, a `moment`, or `any` of the two. Always in UTC, so that times in one order are texts in the same order. An empty text is no time yet.
+-- The installer tells it to who calls a Tool in the same words (installer/to_nodes/field.py).
+CREATE FUNCTION core_time_form(time_ text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT '^(' || CASE $1 WHEN 'day' THEN d WHEN 'moment' THEN d || t WHEN 'any' THEN d || '(' || t || ')?' END || ')?$'
+    FROM (VALUES ('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])', 'T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,6})?Z')) f(d, t) $$;
+
+-- Refuses a Node that may not be so. A field that was retired comes back in no Kind. `before`: the text before; the same text when the Node only comes into `within` too.
+CREATE FUNCTION core_must_fit(node uuid, body jsonb, before jsonb DEFAULT NULL, within uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE called text := nullif(body->>'kind', ''); d record; was jsonb; wrong text[]; described boolean := false; held uuid[];
+BEGIN
+  IF called IS NULL THEN RETURN; END IF;
+  IF within IS NOT NULL THEN held := public.core_kind_groups(called, node); END IF;
+  FOR d IN SELECT * FROM public.core_kinds_holding(called, node, within) LOOP
+    described := true;
+    IF d.read_only THEN RAISE EXCEPTION 'the Package of the Kind % was taken away or dropped it: its Nodes are read, and not written', called USING ERRCODE = '23514'; END IF;
+    was := public.core_in_new_form(before, d.form);
+    wrong := public.core_text_misses(body, d.form, CASE WHEN within IS NULL OR d.at_group = ANY (held) OR d.at_group = public.core_all_group() THEN was
+                                                         ELSE was - ARRAY(SELECT jsonb_array_elements_text(coalesce(d.form#>'{base,reserved_fields}', '[]'))) END);   -- new to this Group
+    IF NOT public.core_form_refuses(d.form) THEN wrong := ARRAY(SELECT w FROM unnest(wrong) w WHERE w LIKE 'reserved:%'); END IF;
+    IF wrong <> '{}' THEN RAISE EXCEPTION 'this does not fit the Kind %: %', called, array_to_string(wrong, ', ') USING ERRCODE = '23514'; END IF;
   END LOOP;
+  IF NOT described AND within IS NULL AND (public.core_acting()).automation IS NOT NULL AND called <> ALL (public.core_kinds_of_core()) THEN
+    RAISE EXCEPTION 'nobody describes the Kind %: an Automation writes only Nodes of a Kind that a Package brings', called USING ERRCODE = '23514'; END IF;
 END$$;
 
-CREATE FUNCTION b2_node() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- * Does what this Node says stay as it was made: so says the Kind in any Group around it, and a nearer one of the same name says nothing else. An erase and a new form of its Kind, which the Brain writes by itself, are no change of it.
+CREATE FUNCTION core_kind_stays(called text, node uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.core_kinds_declared() d
+                  WHERE d.name = $1 AND d.form->'stays' = 'true' AND d.at_group = ANY (public.core_groups_over($2))) $$;
+
+-- ---- When it is asked
+
+-- After the row, for its Facts say its names. To leave a Kind that is only read is a change of its Node too, and refused, unless the new Kind takes the old one over.
+CREATE FUNCTION core_node_fits() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE now_ jsonb := public.core_json(NEW.body); was jsonb;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.landed_kind) THEN RETURN NULL; END IF;     -- nothing landed: no cost
-  IF TG_OP = 'UPDATE' THEN
-    PERFORM public.b2_check(OLD.id, jsonb_build_object('kind', public.b2_json(OLD.body)->>'kind'), '{}', NULL, true);   -- leaving a frozen kind is an edit too
-  END IF;
-  PERFORM public.b2_check(NEW.id, public.b2_json(NEW.body), '{}',
-                          CASE WHEN TG_OP = 'UPDATE' THEN coalesce(public.b2_json(OLD.body), '{}') END);
+  IF TG_OP = 'INSERT' THEN PERFORM public.core_must_fit(NEW.id, now_); RETURN NULL; END IF;
+  was := coalesce(public.core_json(OLD.body), '{}');
+  IF OLD.kind <> NEW.kind AND EXISTS (SELECT 1 FROM public.core_kinds_holding(OLD.kind, OLD.id) d WHERE d.read_only)
+     AND NOT EXISTS (SELECT 1 FROM public.core_kinds_holding(NEW.kind, NEW.id) d WHERE NOT d.read_only AND d.form->'takes' ? OLD.kind) THEN
+    RAISE EXCEPTION 'the Kind % is only read here, and % does not take its Nodes over', OLD.kind, NEW.kind USING ERRCODE = '23514'; END IF;
+  IF now_ IS DISTINCT FROM was AND public.core_kind_stays(OLD.kind, OLD.id) AND NOT public.core_writes_by_itself() THEN
+    RAISE EXCEPTION 'a % stays as it was made: who wants it otherwise makes another', OLD.kind USING ERRCODE = '23514'; END IF;
+  PERFORM public.core_must_fit(NEW.id, now_, was);
   RETURN NULL;
 END$$;
-CREATE TRIGGER b2_node AFTER INSERT OR UPDATE OF body ON node FOR EACH ROW EXECUTE FUNCTION b2_node();
+CREATE TRIGGER d_fits_kind AFTER INSERT OR UPDATE OF body ON node FOR EACH ROW EXECUTE FUNCTION core_node_fits();
 
--- An `in` link: the node and everything under it now sit under dst and dst's collections.
-CREATE FUNCTION b2_in() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE ext uuid[]; r record;
+-- Before a Node is filed, or shared into one more Group: where it is in only by then, its text has to fit too.
+CREATE FUNCTION core_link_fits() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE body constant jsonb := (SELECT public.core_json(x.body) FROM public.node x WHERE x.id = NEW.src);
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.landed_kind) THEN RETURN NULL; END IF;
-  IF NEW.kind BETWEEN 100 AND 999 AND NEW.kind <> 110 THEN PERFORM public.b2_link(NEW.src, NEW.dst, NEW.kind); RETURN NULL; END IF;
-  IF NEW.kind <> 5 THEN RETURN NULL; END IF;
-  ext := ARRAY(SELECT NEW.dst UNION SELECT anc FROM public.closure WHERE node = NEW.dst AND kind = 5);
-  IF NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE scope = ANY (ext)) THEN RETURN NULL; END IF;
-  FOR r IN SELECT n.id, n.body FROM public.node n
-           WHERE n.id = NEW.src OR n.id IN (SELECT c.node FROM public.closure c WHERE c.anc = NEW.src AND c.kind = 5) LOOP
-    PERFORM public.b2_check(r.id, public.b2_json(r.body), ext, public.b2_json(r.body));   -- going into a scope edits no field
-  END LOOP;
-  RETURN NULL;
-END$$;
-CREATE TRIGGER b2_in AFTER INSERT ON link FOR EACH ROW EXECUTE FUNCTION b2_in();
-
--- A declared link (code 100 or more, but 110): the source's Kind/2 lists the code, and the target's kind is one it names. A Kind/2 whose
--- other_links are free leaves alone the codes it does not list.
-CREATE FUNCTION b2_link(s uuid, d uuid, code int) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text; dk text; r record; l jsonb;
-BEGIN
-  SELECT public.b2_json(n.body)->>'kind' INTO k FROM public.node n WHERE n.id = s;
-  IF k IS NULL OR NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE kname = k AND spec ? 'links') THEN RETURN; END IF;
-  SELECT public.b2_json(n.body)->>'kind' INTO dk FROM public.node n WHERE n.id = d;
-  FOR r IN SELECT lk.* FROM public.landed_kind lk
-           WHERE lk.kname = k AND lk.spec ? 'links' AND lk.scope IN (
-             SELECT '00000000-0000-0000-0000-000000000001'::uuid
-             UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = s AND c.kind = 5) LOOP
-    l := r.spec->'links'->(code::text);
-    CONTINUE WHEN l IS NULL AND r.spec->>'other_links' = 'free';
-    CONTINUE WHEN l IS NOT NULL AND (NOT l ? 'to' OR coalesce(l->'to' @> to_jsonb(dk), false));
-    IF r.mode = 'refuse' THEN
-      RAISE EXCEPTION 'kind %: link % to a % is not declared for it in a scope this node is in', k, code, coalesce(dk, 'node')
-        USING ERRCODE = '23514';
-    END IF;
-    PERFORM public.b2_warn(s, r.setup, k, ARRAY['link:' || code || '>' || coalesce(dk, '-')]);
-  END LOOP;
-END$$;
-
--- ---- The warning of a kind in warn mode
--- One record on the node that missed, only when what it misses differs from the newest warning of that setup on that node.
--- the record itself. core_rec writes it (fact_source_guard), so this only inserts, and only core_owner may call it
-CREATE FUNCTION core_shape_warn(nid uuid, setup uuid, k text, what text[]) RETURNS void LANGUAGE sql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-  INSERT INTO public.fact (node, body, source)
-    VALUES (nid, jsonb_build_object('op', 'shape.warn', 'setup', setup, 'kind', k, 'what', to_jsonb(what)), 'core')
-$$;
-
--- The newest warning is read here, as core_owner: core_rec may add a fact, not read one.
-CREATE FUNCTION b2_warn(nid uuid, setup uuid, k text, what text[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-  IF (SELECT f.body->'what' FROM public.fact f
-      WHERE f.body->>'op' = 'shape.warn' AND f.body->>'setup' = setup::text AND f.node = nid AND f.source = 'core'
-      ORDER BY f.id DESC LIMIT 1) IS NOT DISTINCT FROM to_jsonb(what) THEN RETURN; END IF;
-  PERFORM public.core_shape_warn(nid, setup, k, what);
-END$$;
-
--- ---- Landing
--- The name under which setup n is the current landing on "all"; NULL when it is not.
-CREATE FUNCTION b2_landed_all(n uuid) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT l.name FROM public.landed l WHERE l.scope = '00000000-0000-0000-0000-000000000001' AND l.setup = n
-$$;
-
--- What a landing does with the kinds a setup carries (b2_land calls it under lock 7110): one setup a kind on a scope; the older setup's
--- kinds closed unless carried again; the Kind/2 copied with its mode; one name a link code. Mode refuse lands only on a scope where every
--- node of the kind passes; its refusal counts and names only what the caller may see.
-CREATE FUNCTION b2_land_kinds(sc uuid, st uuid, was uuid, nm text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE d record; bad text; prev jsonb; todo text[];
-BEGIN
-  FOR d IN SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n
-           WHERE n.id = l.src AND l.dst = st AND l.kind = 5 LOOP
-    CONTINUE WHEN d.b->>'kind' IS DISTINCT FROM 'Kind' OR d.b->>'shape' IS DISTINCT FROM 'Kind/2';
-    bad := public.b2_kind_bad(d.b);
-    IF bad IS NOT NULL THEN RAISE EXCEPTION 'Kind/2 % in setup %: %', d.b->>'name', nm, bad USING ERRCODE = '23514'; END IF;
-  END LOOP;
-  SELECT x.b->>'name' AS kname, o.name AS other INTO d
-    FROM (SELECT public.b2_json(n.body) AS b FROM public.link l, public.node n WHERE n.id = l.src AND l.dst = st AND l.kind = 5) x,
-         public.landed_kind lk, public.landed o
-    WHERE x.b->>'kind' = 'Kind' AND lk.scope = sc AND lk.kname = x.b->>'name' AND lk.fields IS NOT NULL
-      AND o.scope = sc AND o.setup = lk.setup AND o.name <> nm
-    LIMIT 1;
-  IF FOUND THEN
-    RAISE EXCEPTION 'kind % is declared on this scope by setup %: one setup a kind', d.kname, d.other USING ERRCODE = '23514';
-  END IF;
-  -- what this scope held before the landing, by kind name: a refuse-mode kind landed again with the same declaration was enforced
-  -- on every write since (b2_check, b2_in), so its records are not read again
-  SELECT jsonb_object_agg(lk.kname, jsonb_build_object('spec', lk.spec, 'mode', lk.mode, 'frozen', lk.frozen)) INTO prev
-    FROM public.landed_kind lk WHERE lk.scope = sc;
-  -- kinds: the older setup's stay read-only unless the newer one carries them again
-  UPDATE public.landed_kind SET frozen = true, fields = NULL, spec = NULL WHERE scope = sc AND setup = was;
-  INSERT INTO public.landed_kind (scope, kname, fields, frozen, setup, spec, mode)
-    SELECT sc, b->>'name',
-           CASE WHEN b->>'shape' = 'Kind/2' THEN ARRAY(SELECT jsonb_object_keys(b->'fields'))
-                ELSE ARRAY(SELECT jsonb_array_elements_text(b->'fields')) END,
-           false, st,
-           CASE WHEN b->>'shape' = 'Kind/2' THEN b - 'kind' - 'name' - 'shape' - 'mode' END,
-           CASE WHEN b->>'shape' = 'Kind/2' THEN coalesce(b->>'mode', 'warn') ELSE 'refuse' END
-    FROM (SELECT public.b2_json(n.body) b FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5) x
-    WHERE b->>'kind' = 'Kind' AND b->>'name' IS NOT NULL
-  ON CONFLICT (scope, kname) DO UPDATE SET fields = EXCLUDED.fields, frozen = false, setup = EXCLUDED.setup,
-                                           spec = EXCLUDED.spec, mode = EXCLUDED.mode;
-  SELECT a.key AS code, a.value->>'name' AS name, o.value->>'name' AS other INTO d
-    FROM public.landed_kind la, jsonb_each(la.spec->'links') a, public.landed_kind lo, jsonb_each(lo.spec->'links') o
-    WHERE la.setup = st AND la.spec ? 'links' AND lo.spec ? 'links' AND o.key = a.key AND o.value->>'name' IS DISTINCT FROM a.value->>'name'
-    LIMIT 1;
-  IF FOUND THEN
-    RAISE EXCEPTION 'link % is named % here and % in a landed setup: one name a code', d.code, d.name, d.other USING ERRCODE = '23514';
-  END IF;
-  -- the refuse-mode kinds this landing adds, turns to refuse, or whose fields it alters: only their records are read, as
-  -- a record is met only with its kind's fields here (b2_shape with old = the body itself: no move misses); views, links and
-  -- the rest of a declaration are not. None: no read
-  todo := ARRAY(SELECT lk.kname FROM public.landed_kind lk
-                 WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL
-                   AND (prev IS NULL OR NOT prev ? lk.kname OR (prev->lk.kname->>'frozen')::boolean
-                        OR prev->lk.kname->>'mode' IS DISTINCT FROM 'refuse'
-                        OR prev->lk.kname->'spec'->'fields' IS DISTINCT FROM lk.spec->'fields')
-                 ORDER BY lk.kname);
-  IF cardinality(todo) = 0 THEN RETURN; END IF;
-  -- the records of those kinds, found by their heads and read once, whatever the number of kinds: each body is parsed once (OFFSET 0 keeps
-  -- the parse inside the read) and met with the kinds by name; the first kind by name with a miss is the one refused.
-  SELECT lk.kname, count(*) FILTER (WHERE public.core_may_see(x.id)) AS vis,
-         (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5] AS ids INTO d
-    FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.record_head h WHERE h.kind = ANY (todo)) OFFSET 0) x
-    JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
-   WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL AND lk.kname = ANY (todo)
-     AND (sc = '00000000-0000-0000-0000-000000000001'
-          OR x.id IN (SELECT c.node FROM public.closure c WHERE c.anc = sc AND c.kind = 5))
-     AND (cardinality(public.b2_shape(x.b, lk.spec, x.b)) > 0
-          OR EXISTS (SELECT 1 FROM jsonb_object_keys(x.b) f
-                      WHERE f NOT IN ('kind', 'shape') AND NOT (lk.spec->'fields') ? f))
-   GROUP BY lk.kname ORDER BY lk.kname LIMIT 1;
-  IF FOUND THEN
-    RAISE EXCEPTION 'kind %: nodes in this scope miss it (% you may see: %); land it in warn mode until none do', d.kname, d.vis,
-      coalesce(d.ids, '{}')
-      USING ERRCODE = '23514';
-  END IF;
-END$$;
-
--- The setup is read under a lock on its row, so its end and its landing wait for each other: an ended setup does not land.
-CREATE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE sb jsonb; nm text; v int; prev public.landed; d record; db jsonb; lim bigint;
-BEGIN
-  IF TG_OP = 'DELETE' THEN
-    IF OLD.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
-    RETURN OLD;
-  END IF;
-  IF TG_OP = 'UPDATE' THEN   -- an end date on a landing is taking it back too (the walls already hide 110 from UPDATE: link_upd)
-    IF OLD.kind = 110 OR NEW.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
-    RETURN NEW;
-  END IF;
-  IF NEW.kind <> 110 THEN RETURN NEW; END IF;
-  IF NOT public.core_may_see(NEW.dst) THEN
-    RAISE EXCEPTION 'the caller may not see that setup' USING ERRCODE = '42501';
-  END IF;
-  SELECT public.b2_json(body) INTO sb FROM public.node WHERE id = NEW.dst FOR SHARE;   -- the body as it is once any end or edit still open is over
-  nm := sb->>'name';
-  v := CASE WHEN jsonb_typeof(sb->'version') = 'number' THEN (sb->>'version')::int END;
-  IF sb IS NULL OR sb->>'kind' NOT IN ('Setup', 'Collection') OR nm IS NULL OR v IS NULL THEN
-    RAISE EXCEPTION 'only a setup with a name and a numeric version can land' USING ERRCODE = '23514';
-  END IF;
-  IF NOT public.b2_shape_known(sb->>'shape') THEN
-    RAISE EXCEPTION 'unknown shape % on the setup', sb->>'shape' USING ERRCODE = '23514';
-  END IF;
-  PERFORM pg_advisory_xact_lock(7110);
-  -- an ended setup does not land. Its row is held (above): nobody ends it or brings it back until this landing is over
-  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = NEW.dst) THEN
-    RAISE EXCEPTION 'setup % version % is ended: bring it back, then land it', nm, v USING ERRCODE = '23514';
-  END IF;
-  SELECT * INTO prev FROM public.landed WHERE scope = NEW.src AND name = nm FOR UPDATE;
-  IF FOUND AND v <= prev.version THEN
-    RAISE EXCEPTION 'forward only: % version % is landed here, version % is not newer', nm, prev.version, v USING ERRCODE = '23514';
-  END IF;
-  -- what the setup carries: the nodes directly in it
-  FOR d IN SELECT n.id, public.b2_json(n.body) AS b FROM public.link l JOIN public.node n ON n.id = l.src
-           WHERE l.dst = NEW.dst AND l.kind = 5 LOOP
-    IF NOT public.b2_shape_known(d.b->>'shape') THEN
-      RAISE EXCEPTION 'unknown shape % in setup %', d.b->>'shape', nm USING ERRCODE = '23514';
-    END IF;
-  END LOOP;
-  PERFORM public.b2_land_kinds(NEW.src, NEW.dst, prev.setup, nm);   -- the kinds it carries
-  PERFORM public.b2_land_decls(NEW.src, NEW.dst, nm);   -- on "all": the declarations it carries (packages/declarations.sql)
-  -- gates with a fixed limit, and global's depth
-  FOR db IN SELECT public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = NEW.dst AND l.kind = 5 LOOP
-    IF db->>'kind' = 'Gate' AND jsonb_typeof(db->'limit') = 'number' AND db->>'meter' IS NOT NULL THEN
-      INSERT INTO public.fact (node, body, source)
-        VALUES (NEW.src, jsonb_build_object('meter', db->>'meter', 'limit', (db->>'limit')::bigint), 'landed:' || NEW.dst || ' v' || v);
-    ELSIF db->>'kind' = 'GlobalDeclaration' AND db->>'key' = 'D-depth' AND NEW.src = '00000000-0000-0000-0000-000000000001' THEN
-      UPDATE public.core_setting SET val = (db->>'value')::int WHERE key = 'in_depth';
-    END IF;
-  END LOOP;
-  INSERT INTO public.landed (scope, name, setup, version, by) VALUES (NEW.src, nm, NEW.dst, v, public.core_caller())
-    ON CONFLICT (scope, name) DO UPDATE SET setup = EXCLUDED.setup, version = EXCLUDED.version, by = EXCLUDED.by, at = now();
+  PERFORM public.core_must_fit(NEW.src, body, body, CASE WHEN public.core_means(NEW.kind) = 'lies_in' THEN NEW.dst ELSE public.core_stands_in(NEW.src) END);
   RETURN NEW;
 END$$;
--- named after link_rights so the right to land is checked first (row triggers fire in name order)
-CREATE TRIGGER rules_land BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH ROW EXECUTE FUNCTION b2_land();
+CREATE TRIGGER d_fits_kind BEFORE INSERT ON link FOR EACH ROW WHEN (NEW.kind = 5 OR core_means(NEW.kind) = 'lies_in') EXECUTE FUNCTION core_link_fits();
+
+-- ---- Is a Kind itself described as it may be
+
+-- What is wrong with the text of a Kind; NULL: nothing. An install asks it.
+CREATE FUNCTION core_kind_wrong(kind jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  WITH f AS (SELECT public.core_form_fields($1) AS names, CASE WHEN jsonb_typeof($1->'turn') = 'object' THEN $1->'turn' ELSE '{}' END AS turn)
+  SELECT CASE
+    WHEN NOT public.core_is_kind_name($1->>'name') THEN 'a Kind has a name of letters'
+    WHEN $1->>'shape' IS DISTINCT FROM 'Kind/2' THEN 'its shape is Kind/2'
+    WHEN jsonb_typeof($1->'fields') IS DISTINCT FROM 'object' THEN 'fields says of each field what it may hold'
+    WHEN public.core_kind_unknown($1) IS NOT NULL THEN public.core_kind_unknown($1)
+    WHEN EXISTS (SELECT 1 FROM jsonb_each($1->'fields') e WHERE jsonb_typeof(e.value) <> 'object' OR coalesce(e.value->>'type', 'any') NOT IN ('any', 'string', 'number', 'boolean', 'object', 'array')
+                   OR (e.value ? 'max' AND jsonb_typeof(e.value->'max') <> 'number') OR (e.value ? 'values' AND (jsonb_typeof(e.value->'values') <> 'array' OR e.value->'values' = '[]'))
+                   OR (e.value ? 'time' AND (e.value->>'type' IS DISTINCT FROM 'string' OR public.core_time_form(e.value->>'time') IS NULL))
+                   OR jsonb_typeof(e.value->'required') <> 'boolean' OR jsonb_typeof(e.value->'html') <> 'boolean')
+      THEN 'the type of a field is any, string, number, boolean, object or array, its max a number, values a list, time of a string day, moment or any, required and html yes or no'
+    WHEN $1 ? 'mode' AND $1->>'mode' IS DISTINCT FROM 'refuse' THEN 'mode is refuse, or it is not said'
+    WHEN $1 ? 'stays' AND $1->'stays' <> 'true' THEN 'stays is true, or it is not said'
+    WHEN $1 ? 'moves' AND coalesce($1#>>'{moves,field}' <> ALL (f.names), true) THEN 'moves names a field it has'
+    WHEN $1 ? 'keep' AND public.core_term_wrong($1->'keep') IS NOT NULL THEN public.core_term_wrong($1->'keep')
+    WHEN $1#>>'{keep,rests,field}' <> ALL (f.names) THEN 'keep.rests names a field it has'
+    WHEN $1 ? 'takes' AND (jsonb_typeof($1->'takes') <> 'array' OR $1->'takes' ? ($1->>'name')) THEN 'takes is a list of other Kinds'
+    WHEN $1 ? 'leave' AND coalesce($1->>'leave', '') NOT IN ('stay', 'go') THEN 'leave is stay or go'
+    WHEN $1 ? 'turn' AND (f.turn = '{}' OR f.turn - '{rename,set,drop,links}'::text[] <> '{}') AND NOT (f.turn - 'by' = '{}' AND coalesce(jsonb_typeof(f.turn->'by') = 'string', false)) THEN 'turn is {rename, set, drop, links}, or {by}'
+    WHEN jsonb_typeof(coalesce(f.turn->'rename', '{}')) <> 'object' OR jsonb_typeof(coalesce(f.turn->'set', '{}')) <> 'object' OR jsonb_typeof(coalesce(f.turn->'drop', '[]')) <> 'array'
+      THEN 'rename and set go by field, and drop is a list'
+    WHEN EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(f.turn->'rename', '{}')) r WHERE r.key = ANY (f.names) OR r.value <> ALL (f.names))
+      OR (SELECT count(*) <> count(DISTINCT r.value) FROM jsonb_each_text(coalesce(f.turn->'rename', '{}')) r) THEN 'rename leads from a field that is gone to one it has, each to its own'
+    WHEN EXISTS (SELECT 1 FROM jsonb_object_keys(coalesce(f.turn->'set', '{}')) s WHERE s <> ALL (f.names)) THEN 'set names fields it has'
+    WHEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(f.turn->'drop', '[]')) d WHERE d = ANY (f.names)) THEN 'drop names fields it no longer has'
+    WHEN jsonb_typeof(coalesce(f.turn->'links', '{}')) <> 'object' OR EXISTS (SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(f.turn->'links') = 'object' THEN f.turn->'links' END) l
+         WHERE CASE WHEN jsonb_typeof(l.value) <> 'object' THEN true WHEN l.value - 'to' - 'from' <> '{}' OR (l.value ? 'to') = (l.value ? 'from') THEN true
+                    WHEN jsonb_typeof(coalesce(l.value->'to', l.value->'from')) <> 'array' THEN true ELSE coalesce(l.value->'to', l.value->'from') = '[]' OR coalesce(l.value->'to', l.value->'from') ? ($1->>'name') END)
+      THEN 'links says of each link {to: [Kind]} or {from: [Kind]}, of other Kinds than itself' END FROM f $$;
+
+-- The first word in a Kind that nobody reads, and where it stands. Passed over in silence it would hold nothing: a field with "shape" for "type" takes whatever comes.
+CREATE FUNCTION core_kind_unknown(kind jsonb) RETURNS text LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT format('%s says %s, and may say only %s', p.place, w, array_to_string(p.words, ', '))
+    FROM (SELECT 'the Kind' AS place, $1 AS says, '{kind,name,shape,mode,fields,moves,written_by,stays,keep,turn,takes,leave,base}'::text[] AS words
+          UNION ALL SELECT 'moves', $1->'moves', '{field,start,to}'
+          UNION ALL SELECT 'base', $1->'base', '{reserved_fields,flow}'
+          UNION ALL SELECT 'the field ' || f.key, f.value, '{type,max,values,time,required,html}' FROM jsonb_each(CASE WHEN jsonb_typeof($1->'fields') = 'object' THEN $1->'fields' END) f) p
+         CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(p.says) = 'object' THEN p.says END) w
+   WHERE w <> ALL (p.words) ORDER BY p.place, w LIMIT 1 $$;
+
+-- ---- What its own Tools alone write
+
+-- Refuses a write of a Node whose Kind says "written_by", unless one of its Tools does it, brought by the same Package. A person's own hand is free.
+-- What the Brain does by itself passes: an install, an erase, a new form, what was left behind, a term, what an outside service said.
+-- within: the Group a Node comes into. tie: the number of the link that is written, when it is one.
+CREATE FUNCTION core_must_be_written_so(node uuid, called text, within uuid DEFAULT NULL, tie smallint DEFAULT NULL) RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE d record;
+BEGIN
+  IF called = '' OR NOT EXISTS (SELECT 1 FROM public.core_kinds_declared() k WHERE k.name = called AND k.form ? 'written_by') THEN RETURN; END IF;
+  IF public.core_writes_by_itself() THEN RETURN; END IF;
+  FOR d IN SELECT * FROM public.core_kinds_holding(called, node, within) k WHERE k.form ? 'written_by' AND NOT k.read_only LOOP
+    CONTINUE WHEN public.core_link_of_another(tie, d.package);
+    PERFORM public.core_must_be_written_by(called, d.form->'written_by', d.package); END LOOP;
+END$$;
+
+-- Refuses, unless one of these Tools of this Package writes now, or a person by their own hand. called: the Kind.
+CREATE FUNCTION core_must_be_written_by(called text, writers jsonb, package uuid) RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_writes_kind(writers, package) THEN RETURN; END IF;
+  RAISE EXCEPTION '% is written only by the Tools %', called, (SELECT string_agg(w, ', ') FROM jsonb_array_elements_text(writers) w) USING ERRCODE = '23514';
+END$$;
+
+-- No Tool writes now, no agent and no person: an erase, an install, the Worker, the Broker.
+CREATE FUNCTION core_writes_by_itself() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT public.core_marked('erase') OR public.core_marked('sweep') OR public.core_comes_by('worker', 'connection') = 'yes' $$;
+
+-- The making, the text and the end of a Node; the links out of it, but for those of another Package; what is filed in it; the Facts about it, but for those the database writes
+-- for these.
+CREATE FUNCTION core_node_written_so() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.kind <> '' THEN PERFORM public.core_must_be_written_so(OLD.id, OLD.kind); END IF;
+  PERFORM public.core_must_be_written_so(NEW.id, NEW.kind);
+  RETURN NULL;
+END$$;
+CREATE TRIGGER d_written_by AFTER INSERT OR UPDATE OF body, ended ON node FOR EACH ROW EXECUTE FUNCTION core_node_written_so();
+
+CREATE FUNCTION core_link_written_so() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE l record;
+BEGIN
+  IF TG_OP = 'DELETE' THEN l := OLD; ELSE l := NEW; END IF;
+  IF TG_OP = 'UPDATE' AND NEW.until IS NOT DISTINCT FROM OLD.until THEN RETURN NEW; END IF;   -- told is the Brain's own note
+  IF public.core_marked('erase') THEN RETURN l; END IF;                                       -- core_must_be_written_so lets an erase through as well, but asks for each link what its Kind says
+  PERFORM public.core_must_be_written_so(x.id, x.kind, CASE WHEN public.core_means(l.kind) = 'lies_in' THEN l.dst END, l.kind) FROM public.node x WHERE x.id = l.src OR (x.id = l.dst AND l.kind = 5);
+  RETURN l;
+END$$;
+CREATE TRIGGER d_written_by BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH ROW EXECUTE FUNCTION core_link_written_so();
+
+CREATE FUNCTION core_fact_written_so() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_must_be_written_so(x.id, x.kind) FROM public.node x WHERE x.id = NEW.node;
+  RETURN NEW;
+END$$;
+CREATE TRIGGER d_written_by BEFORE INSERT ON fact FOR EACH ROW WHEN (NEW.source <> 'core') EXECUTE FUNCTION core_fact_written_so();

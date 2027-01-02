@@ -1,0 +1,18 @@
+# Every column that leads to a row of another table, and what happens when that row goes. Read from ../tables.sql.
+who | what they do | what must come out
+Ann | asks which columns hold an id and are not held | none
+
+# ---- the database refuses: who wrote or owns something is not taken away before it is handed over, nor the Fact that ended a Node that is ended
+Ann | asks what must be handed over first | fact.by, link.by, node.by, node.id+ended, node.owner, node.stands
+
+# ---- the row stays, and the column is emptied: a session goes on without the Node it had open
+Ann | asks what is only emptied | session.job, session.open
+
+# ---- the row goes too. A column that is new here may take away what people wrote: look twice
+Ann | asks what goes with it | change.node+fact, cursor.node, cursor.reader, cursor.source, done.account, fact.node, inside.node, inside.within, link.dst, link.src, mark.node, pass.account, run.automation, session.account, usage.node
+
+# ---- without an index each row that goes reads the whole table. These two need none: each piece of `link` has its own, and a Node is found by its id
+Ann | asks which of them have no index | link link_by_fkey, node node_ended
+
+Ann | asks which tables stand elsewhere | none
+Ann | asks which tables may have a row twice | none

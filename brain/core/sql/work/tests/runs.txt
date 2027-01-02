@@ -1,0 +1,119 @@
+who | what they do | what must come out
+# ---- one cause starts one run, and one Worker has it at a time
+Dana | writes Robot | yes
+the Worker | queues event-1 for Robot | yes
+the Worker | queues event-1 for Robot | it was queued before
+the Worker | queues event-2 for Robot | yes
+the Worker | takes the next one | event-1
+another Worker | takes the next one | nothing waits
+the Worker | says that step 1 is done | yes
+the Worker | says that it is still at it | yes
+another Worker | takes the next one | nothing waits
+the Worker | is silent for too long | yes
+the Worker | says that it is still at it | it is no longer theirs
+another Worker | takes the next one | event-1, after step 1
+the Worker | says that it is still at it | it is no longer theirs
+the Worker | says that step 2 is done | no: another Worker has it
+the Worker | ends it as done | no: another Worker has it
+another Worker | ends it as failed | yes
+
+# ---- what was given back is as if nobody had had it
+another Worker | takes the next one | event-2
+another Worker | gives it back | yes
+the Worker | takes the next one | event-2
+the Worker | ends it as done | yes
+
+# ---- what failed is for a Keeper: it goes on after its last Step, or is put aside
+Dana | asks what stopped | nothing
+the Worker | queues event-3 for Robot | yes
+the Worker | takes the next one | event-3
+the Worker | says that step 1 is done | yes
+the Worker | ends it as failed | yes
+Dana | asks what stopped | Robot failed
+Eve | asks what stopped | nothing
+Anna | switches Robot off in Acme | yes
+Anna | asks what stopped | Robot off
+Dana | asks what stopped | Robot failed
+Eve | asks what stopped | nothing
+Anna | switches Robot on in Acme | yes
+Anna | asks what stopped | nothing
+Eve, signed in again | runs event-3 of Robot again | no: it needs keep here
+Dana | runs event-3 of Robot again | no: sign in again
+Dana, signed in again | runs event-3 of Robot again | waiting
+Dana | asks what stopped | nothing
+the Worker | takes the next one | event-3, after step 1
+the Worker | ends it as failed | yes
+Dana, signed in again | puts event-3 of Robot aside | aside
+Dana | asks what stopped | nothing
+
+# ---- one that loses its Worker again and again ends
+the Worker | queues event-4 for Robot | yes
+the Worker | takes the next one, and is silent, 5 times | yes
+the Worker | takes the next one | nothing waits
+Dana | asks what stopped | Robot failed
+
+# ---- two at once never have the same one
+the Worker | queues event-5 for Dana's other | yes
+the Worker | queues event-6 for Robot | yes
+the Worker | and another Worker take the next one at the same moment | two different ones
+
+# ---- the slot of a clock moves forward only; how far it got among many Nodes is another place
+the Worker | asks when the clock of Robot last started | never
+the Worker | queues slot 7 for Robot | yes
+the Worker | queues slot 7 for Robot | it was queued before
+the Worker | queues slot 6 for Robot | yes
+the Worker | writes down how far the clock of Robot got among its Nodes | yes
+the Worker | asks when the clock of Robot last started | 7
+
+# ---- an event from outside stays whole while the run it started may need it
+the Broker | brings an event of long ago to Robot | yes
+the Worker | queues that event for Robot | yes
+the Worker | ends the events that had their days | 0
+the Worker | ends all that is open as done | yes
+the Worker | ends the events that had their days | 1
+
+# ---- an event's run comes before a clock's, but never beside one of the same order that is being done
+the Worker | queues slot 8 for Robot | yes
+the Worker | takes the next one | clock/8
+the Worker | queues event-7 for Robot | yes
+another Worker | takes the next one | nothing waits
+the Worker | ends it as done | yes
+another Worker | takes the next one | event-7
+
+# ---- the clock gets its turn, however many events wait; but not before what was queued earlier about the same thing
+another Worker | ends it as done | yes
+the Worker | queues event-8 for Robot | yes
+the Worker | queues event-9 for Robot | yes
+the Worker | queues slot 9 for Robot | yes
+the Worker | queues slot 10 for Robot | yes
+the Worker | hears that the clock's have waited for two minutes | yes
+the Worker | queues event-10 for Dana's other | yes
+the Worker | takes the next one | event-8
+the Worker | ends it as done | yes
+another Worker | takes the next one | event-9
+another Worker | ends it as done | yes
+the Worker | takes the next one | clock/9
+another Worker | takes the next one | event-10
+
+# ---- one Group does not fill the line for all; what was queued already is no second one
+the Worker | ends all that is open as done | yes
+Dana, signed in again | lets 2 runs wait for one | yes
+the Worker | queues event-11 on account of Acme | yes
+the Worker | queues event-12 on account of Acme | yes
+the Worker | queues event-13 on account of Acme | no: too many runs of one Group wait already
+the Worker | queues event-12 on account of Acme | it was queued before
+the Worker | queues event-14 on account of Anna | yes
+the Worker | queues slot 11 for Robot | yes
+the Worker | takes the next one | event-11
+the Worker | ends it as done | yes
+the Worker | queues event-13 on account of Acme | yes
+
+# ---- whoever has half of the threads lets the others go first
+the Worker | ends all that is open as done | yes
+Dana, signed in again | lets 2 go at one time | yes
+the Worker | queues event-21 on account of Acme | yes
+the Worker | queues event-22 on account of Acme | yes
+the Worker | queues event-23 on account of Anna | yes
+the Worker | takes the next one | event-21
+another Worker | takes the next one | event-23
+another Worker | takes the next one | event-22

@@ -1,395 +1,333 @@
--- find: the records of one set, newest first or by a field.
--- The set is a kind, words, a condition (reading/conditions.sql) and a scope. Candidates come from the search index, the search queue, or the
--- order index when the condition bounds a listed field; the filters after that are the same: scope, sight (core_access), ends, the whole
--- condition. A scope is one of:
---   inside a collection   the caller must see it, and then sees all in it, at any depth
---   held by a group       the caller must be it or in it; only nodes it has a live grant on
---   neither               everything under the caller's own keys: itself, its groups, "all", and the collections they hold a grant on
+-- Search: the Nodes of a question that the caller sees now, in the order they asked for, page by page.
+--
+-- First the candidates, by one of three ways, and then each is judged:
+--   by its place   a Kind and nothing else to go by: its Nodes from the front of the order, a stretch at a time, those under the caller's own keys picked out
+--   by the index   words, or a field with a value: node_find gives the Nodes that have them all under the caller's keys
+--   by its links   what leads to a Node that was named: the links are gone along backwards, among what is the caller's own (own-links.sql). Words and values are then
+--                  asked of these alone
+--   judged         seen now (core_access), not ended, in the Group or Collection asked for, and passing the whole condition
+-- The keys of a caller are the Groups in which they have a Right. The index knows a Node by the Groups it is in (holders.sql).
+-- A program looks under its own keys, never under its person's. A guest of a Site looks among what is in it (site.sql), and under nobody's keys.
+-- One file, longer than most: the three ways take the same candidates on to the same judging, and a page that begins by one goes on by it.
 SET ROLE core_owner;
 
--- By seq, newest first. One call passes over at most `scan` entries a key: that bounds how much one read answers, never how much is
--- seen. When it stops early, a last line with id NULL carries the seq where it stopped, and the next call reads on from there.
-CREATE FUNCTION core_find(kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean,
-                          below bigint, up boolean, lim int, scan int)
-RETURNS TABLE (id uuid, seq bigint) LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-#variable_conflict use_column
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-        ws text[] := public.core_terms(words); t1 text; more text[]; ks uuid[]; cn uuid[]; cs bigint[]; rid uuid[] := '{}'; rs bigint[] := '{}';
-        bx uuid[]; bs bigint[]; p int := 1; blk int; slow boolean := false;
-        fk text[] := public.core_where_fact_kinds(cond); res text[];   -- the fact kinds the where reads (record.facts.<kind>)
-        ofld text := CASE WHEN kind IS NOT NULL AND words IS NULL AND cond IS NOT NULL THEN public.core_order_field(kind, cond) END;
-        fx text := public.core_where_needs_fact(cond);   -- a fact kind the where needs on every match, or NULL
-        tm boolean := current_setting('core.timing', true) = 'on'; t0 timestamptz := clock_timestamp();   -- its steps timed
+-- * The Nodes of a question, a page of them, and a last line that says where the next page begins. What each argument means: README.md.
+CREATE FUNCTION core_find(kind text, words text, cond jsonb, within uuid, right_of uuid, sorted_by text, ended boolean, after jsonb, most int,
+                          linked jsonb DEFAULT NULL)
+RETURNS TABLE (id uuid, place jsonb) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE among uuid[];
 BEGIN
-  IF me IS NULL OR public.core_caller_ended() OR coalesce(lim, 0) < 1 OR coalesce(scan, 0) < 1 OR (hk IS NOT NULL AND hk NOT IN (2, 3))
-     OR (words IS NOT NULL AND coalesce(cardinality(ws), 0) = 0) THEN RETURN; END IF;
-  t1 := coalesce(ws[1], '#kind:' || kind, '#all');
-  more := ws[2:] || CASE WHEN kind IS NOT NULL AND ws[1] IS NOT NULL THEN ARRAY['#kind:' || kind] ELSE '{}'::text[] END;
-  IF inside IS NOT NULL THEN
-    IF NOT public.core_may_see(inside) THEN RETURN; END IF;
-    ks := ARRAY[inside];
-  ELSIF held IS NOT NULL THEN
-    IF NOT held = ANY (public.core_groups()) THEN RETURN; END IF;
-    ks := ARRAY[held];
-  ELSE
-    ks := ARRAY(SELECT me UNION SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid);
-    ks := ks || ARRAY(SELECT DISTINCT cg.dst FROM public.cgrant cg WHERE cg.src = ANY (ks)
-                        AND EXISTS (SELECT 1 FROM public.link_grant a WHERE a.src = cg.src AND a.kind = cg.kind AND a.dst = cg.dst
-                                      AND (a.until IS NULL OR a.until > now())));
-  END IF;
-  IF tm THEN PERFORM public.core_timing_add('core_find.keys', extract(epoch FROM clock_timestamp() - t0) * 1000); t0 := clock_timestamp(); END IF;
-  -- the candidates: per key the next `scan` entries past the cursor, read from the index in its own direction (two statements: an
-  -- ORDER BY over a CASE would sort), one per node (DISTINCT ON seq), merged, the first `scan` in order
-  IF ofld IS NOT NULL THEN   -- the where bounds a field the kind's Type lists: its index range is the candidates (reading/index-fields.sql)
-    SELECT array_agg(o.node ORDER BY o.i), array_agg(o.seq ORDER BY o.i) INTO cn, cs
-      FROM public.core_order_cands(kind, ofld, cond, below, up, scan) WITH ORDINALITY o(seq, node, i);
-  ELSIF NOT EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN   -- the fill runs (3c): the same candidates, read slower
-    IF up THEN
-      SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
-        SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (
-          SELECT g.seq, g.node FROM public.core_find_gap(kk.id, t1, more) g WHERE below IS NULL OR g.seq > below ORDER BY g.seq LIMIT scan) y0
-          UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q WHERE (below IS NULL OR q.seq > below) ORDER BY q.seq LIMIT scan)   -- what waits for its words
-        ) y
-        ORDER BY y.seq LIMIT scan) x;
-    ELSE
-      SELECT array_agg(x.node ORDER BY x.seq DESC), array_agg(x.seq ORDER BY x.seq DESC) INTO cn, cs FROM (
-        SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (
-          SELECT g.seq, g.node FROM public.core_find_gap(kk.id, t1, more) g WHERE below IS NULL OR g.seq < below ORDER BY g.seq DESC LIMIT scan) y0
-          UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q WHERE (below IS NULL OR q.seq < below) ORDER BY q.seq DESC LIMIT scan)   -- what waits for its words
-        ) y
-        ORDER BY y.seq DESC LIMIT scan) x;
-    END IF;
-  ELSIF fx IS NOT NULL AND (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE (f.body ->> 'kind') = fx LIMIT 4096) q) < 4096 THEN
-    -- few facts of the kind the where needs (counted in fact_kind_node, at most 4096 read): the same candidates as the walk
-    -- below, reached from those facts' nodes (search_idx_node) instead of every entry of t1 under each key: the same keys, term,
-    -- cursor and other terms (each judged under its own key), one per seq, the first `scan` in order. Then the same filters
-    IF up THEN
-      SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
-        SELECT DISTINCT ON (y.seq) y.seq, y.node FROM ((
-        SELECT DISTINCT ON (s.seq) s.seq, s.node FROM (SELECT DISTINCT f.node FROM public.fact f WHERE (f.body ->> 'kind') = fx) fn
-          JOIN public.search_idx s ON s.node = fn.node
-         WHERE s.key = ANY (ks) AND s.term = t1 AND s.seq IS NOT NULL AND (below IS NULL OR s.seq > below)
-           AND NOT EXISTS (SELECT 1 FROM unnest(more) w(t) WHERE NOT EXISTS (
-                 SELECT 1 FROM public.search_idx s2 WHERE s2.key = s.key AND s2.term = w.t AND s2.seq = s.seq))
-         ORDER BY s.seq LIMIT scan)
-          UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q WHERE (below IS NULL OR q.seq > below) AND (fx IS NULL OR EXISTS (SELECT 1 FROM public.fact ff WHERE ff.node = q.node AND (ff.body ->> 'kind') = fx)) ORDER BY q.seq LIMIT scan)   -- what waits for its words
-        ) y ORDER BY y.seq LIMIT scan) x;
-    ELSE
-      SELECT array_agg(x.node ORDER BY x.seq DESC), array_agg(x.seq ORDER BY x.seq DESC) INTO cn, cs FROM (
-        SELECT DISTINCT ON (y.seq) y.seq, y.node FROM ((
-        SELECT DISTINCT ON (s.seq) s.seq, s.node FROM (SELECT DISTINCT f.node FROM public.fact f WHERE (f.body ->> 'kind') = fx) fn
-          JOIN public.search_idx s ON s.node = fn.node
-         WHERE s.key = ANY (ks) AND s.term = t1 AND s.seq IS NOT NULL AND (below IS NULL OR s.seq < below)
-           AND NOT EXISTS (SELECT 1 FROM unnest(more) w(t) WHERE NOT EXISTS (
-                 SELECT 1 FROM public.search_idx s2 WHERE s2.key = s.key AND s2.term = w.t AND s2.seq = s.seq))
-         ORDER BY s.seq DESC LIMIT scan)
-          UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q WHERE (below IS NULL OR q.seq < below) AND (fx IS NULL OR EXISTS (SELECT 1 FROM public.fact ff WHERE ff.node = q.node AND (ff.body ->> 'kind') = fx)) ORDER BY q.seq DESC LIMIT scan)   -- what waits for its words
-        ) y ORDER BY y.seq DESC LIMIT scan) x;
-    END IF;
-  ELSIF up THEN
-    SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
-      SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (
-        SELECT s.seq, s.node FROM public.search_idx s
-         WHERE s.key = kk.id AND s.term = t1 AND s.seq IS NOT NULL AND (below IS NULL OR s.seq > below)
-           AND (fx IS NULL OR EXISTS (SELECT 1 FROM public.fact ff WHERE ff.node = s.node AND (ff.body ->> 'kind') = fx))
-           AND NOT EXISTS (SELECT 1 FROM unnest(more) w(t) WHERE NOT EXISTS (
-                 SELECT 1 FROM public.search_idx s2 WHERE s2.key = kk.id AND s2.term = w.t AND s2.seq = s.seq))
-         ORDER BY s.seq LIMIT scan) y0
-          UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q WHERE (below IS NULL OR q.seq > below) AND (fx IS NULL OR EXISTS (SELECT 1 FROM public.fact ff WHERE ff.node = q.node AND (ff.body ->> 'kind') = fx)) ORDER BY q.seq LIMIT scan)   -- what waits for its words
-        ) y
-      ORDER BY y.seq LIMIT scan) x;
-  ELSE
-    SELECT array_agg(x.node ORDER BY x.seq DESC), array_agg(x.seq ORDER BY x.seq DESC) INTO cn, cs FROM (
-      SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (
-        SELECT s.seq, s.node FROM public.search_idx s
-         WHERE s.key = kk.id AND s.term = t1 AND s.seq IS NOT NULL AND (below IS NULL OR s.seq < below)
-           AND (fx IS NULL OR EXISTS (SELECT 1 FROM public.fact ff WHERE ff.node = s.node AND (ff.body ->> 'kind') = fx))
-           AND NOT EXISTS (SELECT 1 FROM unnest(more) w(t) WHERE NOT EXISTS (
-                 SELECT 1 FROM public.search_idx s2 WHERE s2.key = kk.id AND s2.term = w.t AND s2.seq = s.seq))
-         ORDER BY s.seq DESC LIMIT scan) y0
-          UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q WHERE (below IS NULL OR q.seq < below) AND (fx IS NULL OR EXISTS (SELECT 1 FROM public.fact ff WHERE ff.node = q.node AND (ff.body ->> 'kind') = fx)) ORDER BY q.seq DESC LIMIT scan)   -- what waits for its words
-        ) y
-      ORDER BY y.seq DESC LIMIT scan) x;
-  END IF;
-  IF tm THEN PERFORM public.core_timing_add('core_find.cands', extract(epoch FROM clock_timestamp() - t0) * 1000); t0 := clock_timestamp(); END IF;
-  IF cn IS NULL THEN RETURN; END IF;
-  IF cardinality(fk) > 0 THEN res := ARRAY(SELECT r.source FROM public.core_reserved_source r); END IF;
-  -- the filters, from the front, a block of the candidates at a time (2 x lim, at least 32, doubling), until lim match (else,
-  -- every candidate was judged whatever lim was). Each filter judges one candidate on its own, so the first lim that pass are the ones
-  -- one statement over them all answered. The where comes last and reads the record as b2_json does, parsed once; the straight cast is
-  -- tried first, and where a record starts with { and is no jsonb the block runs again with b2_json itself on each (slow), as
-  -- core_find_sorted does. node_end is read under core_owner's wall, as core_ended_at read it here
-  blk := greatest(2 * least(lim, cardinality(cn)), 32);
-  WHILE p <= cardinality(cn) AND cardinality(rid) < lim LOOP
-    BEGIN
-      SELECT array_agg(z.x ORDER BY z.i), array_agg(z.s ORDER BY z.i) INTO bx, bs FROM (
-        SELECT k.x, k.s, k.i FROM (
-          SELECT c.x, c.s, c.i, v.body, a.chg FROM unnest(cn[p:p + blk - 1], cs[p:p + blk - 1]) WITH ORDINALITY c(x, s, i), public.core_access(cn[p:p + blk - 1]) a, public.node v
-           WHERE a.id = c.x AND v.id = c.x
-             AND (inside IS NULL OR EXISTS (SELECT 1 FROM public.closure q WHERE q.node = c.x AND q.kind = 5 AND q.anc = inside))
-             AND (held IS NULL OR EXISTS (SELECT 1 FROM public.link_grant g WHERE g.src = held AND g.dst = c.x
-                                            AND (hk IS NULL OR g.kind = hk) AND (g.until IS NULL OR g.until > now())))
-             AND (ended OR NOT EXISTS (SELECT 1 FROM public.node_end d WHERE d.node = c.x))          -- an ended node only with ended=1
-          OFFSET 0) k
-         WHERE cond IS NULL OR public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(
-                 CASE WHEN slow THEN public.b2_json(k.body) WHEN left(ltrim(k.body), 1) = '{' THEN k.body::jsonb END, k.x, fk, k.chg, res)
-                 WHEN slow THEN public.b2_json(k.body) WHEN left(ltrim(k.body), 1) = '{' THEN k.body::jsonb END, k.body, cond, now())
-         ORDER BY k.i LIMIT lim - cardinality(rid)) z;
-    EXCEPTION WHEN data_exception OR program_limit_exceeded THEN
-      IF slow THEN RAISE; END IF;
-      slow := true; CONTINUE;
-    END;
-    rid := rid || bx; rs := rs || bs; p := p + blk; blk := 2 * least(blk, cardinality(cn));
-  END LOOP;
-  IF tm THEN PERFORM public.core_timing_add('core_find.filter', extract(epoch FROM clock_timestamp() - t0) * 1000); END IF;
-  RETURN QUERY SELECT u.x, u.s FROM unnest(rid, rs) u(x, s);
-  IF coalesce(cardinality(rid), 0) < lim AND cardinality(cn) = scan THEN RETURN QUERY SELECT NULL::uuid, cs[scan]; END IF;
+  among := (SELECT l.among FROM public.core_linked(linked, CASE WHEN linked IS NOT NULL THEN public.core_search_keys(NULL, NULL) END,
+                                                                   public.core_number('links_look_most')::int) l);
+  RETURN QUERY SELECT f.id, f.place FROM public.core_find_among(among, core_find.kind, words, cond, within, right_of, sorted_by, ended, after, most) f;
 END$$;
 
--- Which of these the caller gets, by their place in ids: the first lim that lie in the scope, are visible, not ended, and fit the condition.
-CREATE FUNCTION core_find_judge(ids uuid[], cond jsonb, inside uuid, held uuid, hk smallint, ended boolean, fk text[], res text[], lim int)
+-- The same, when what is linked was found already: `among` these alone; NULL: among all. A count asks for page after page of one question (count.sql).
+CREATE FUNCTION core_find_among(among uuid[], kind text, words text, cond jsonb, within uuid, right_of uuid, sorted_by text, ended boolean, after jsonb, most int)
+RETURNS TABLE (id uuid, place jsonb) LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE by_what text := ltrim(coalesce(sorted_by, 'new'), '-'); turned boolean := coalesce(sorted_by, 'new') LIKE '-%';
+        keys uuid[]; asked record; found uuid[]; goes_on jsonb;
+BEGIN
+  SELECT * INTO asked FROM public.core_words_asked(kind, words, cond);
+  IF public.core_comes_by('site') = 'yes' AND asked.possible THEN
+    RETURN QUERY SELECT f.id, f.place FROM public.core_find_in_site(asked.must, asked.anyof, kind, cond, within, after, turned, most, by_what) f; RETURN; END IF;
+  keys := public.core_search_keys(within, right_of);
+  IF cardinality(keys) = 0 OR NOT asked.possible THEN RETURN QUERY SELECT NULL::uuid, NULL::jsonb; RETURN; END IF;
+  IF by_what = 'new' THEN
+    SELECT array_agg(f.id ORDER BY f.nth) FILTER (WHERE f.id IS NOT NULL), (array_agg(f.place) FILTER (WHERE f.id IS NULL))[1] INTO found, goes_on
+      FROM public.core_find_new(keys, among, asked.must, asked.anyof, kind, cond, within, right_of, coalesce(ended, false), after, turned, most)
+           WITH ORDINALITY f(id, place, nth);
+  ELSE
+    SELECT array_agg(f.id ORDER BY f.nth) FILTER (WHERE f.id IS NOT NULL), (array_agg(f.place) FILTER (WHERE f.id IS NULL))[1] INTO found, goes_on
+      FROM public.core_find_sorted(keys, among, asked.must, asked.anyof, kind, cond, within, right_of, coalesce(ended, false), after, turned, most,
+                                   nullif(substr(by_what, 8), '')) WITH ORDINALITY f(id, place, nth);
+  END IF;
+  RETURN QUERY SELECT u.node, NULL::jsonb FROM unnest(found) WITH ORDINALITY u(node, nth) ORDER BY u.nth;
+  RETURN QUERY SELECT NULL::uuid, goes_on;
+END$$;
+
+-- ---- What only this folder uses
+
+-- Under which keys to look: the Groups in which the caller has a Right (access/rules.sql); or the one of them that is asked for. Empty: they may not look there. Of each Node that
+-- is found core_access says whether they see it. A Collection they see is no key: what others put in it would be counted, and a refusal or a short page would tell of it.
+-- right_of: the caller, for all they have, or one of their Groups.
+-- Where two are asked for one call (core_askers), a Node is seen only when both see it. It is looked for under the keys of the program or the service and not of the
+-- person: how long the search takes, where it stops and what it refuses tell of what lies under the keys.
+CREATE FUNCTION core_search_keys(within uuid, right_of uuid) RETURNS uuid[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE me public.core_acting := public.core_acting(); person uuid := CASE WHEN me.program IS NOT NULL THEN me.account ELSE me.acts_for END;
+        asker uuid := (SELECT a.account FROM public.core_askers() a ORDER BY (a.account = person) IS TRUE LIMIT 1);
+        keys uuid[];
+BEGIN
+  IF asker IS NULL THEN RETURN '{}'; END IF;
+  keys := ARRAY(SELECT g."group" FROM public.core_groups_of(asker) g);
+  IF right_of IS NOT NULL AND right_of IS DISTINCT FROM public.core_person() THEN
+    IF right_of <> ALL (keys) THEN RETURN '{}'; END IF;
+    IF within IS NULL THEN RETURN ARRAY[right_of]; END IF;
+  END IF;
+  RETURN CASE WHEN within = ANY (keys) THEN ARRAY[within]
+              WHEN within IS NULL OR EXISTS (SELECT 1 FROM public.core_access(ARRAY[within]) a JOIN public.node n ON n.id = a.id AND n.kind <> 'Group') THEN keys ELSE '{}' END;
+END$$;
+
+-- By which words of the index the question goes: each of `must`, and one of `anyof`; NULL: none. Both NULL: the Kind is all there is to go by.
+-- `possible` false: no Node can fit, for the words have none that the index knows.
+CREATE FUNCTION core_words_asked(kind text, words text, cond jsonb, OUT must bigint[], OUT anyof bigint[], OUT possible boolean) LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE in_text bigint[] := CASE WHEN words IS NOT NULL THEN public.core_words_of(words) END; its_kind bigint := public.core_word_of('kind', to_jsonb(kind));
+BEGIN
+  possible := words IS NULL OR (cardinality(in_text) > 0 AND words !~ '[[:alnum:]_]{101,}');
+  SELECT w.must, w.anyof INTO must, anyof FROM public.core_condition_words(cond) w;
+  must := must || in_text;
+  IF kind IS NOT NULL AND cardinality(must) = 0 AND anyof IS NULL THEN must := NULL; RETURN; END IF;
+  must := nullif(must || CASE WHEN kind IS NOT NULL THEN ARRAY[its_kind] END, '{}');
+END$$;
+
+-- What is linked as it is asked. Each entry must be so; of one that says `any`, one of its ways is enough. Each Node stands here once,
+-- by however many ways it was found. NULL asks nothing.
+-- A way is gone from its end: `to`, then its steps, the last of them first. Many ways of one question end alike («who works at what lies in Finland», «who lives in what lies
+-- in Finland»): what the last way found at its first step is kept, and the next one that begins so goes on from there. kept, ones, ends: core_hop_back (own-links.sql).
+CREATE FUNCTION core_linked(linked jsonb, keys uuid[], look_most int, INOUT kept smallint DEFAULT NULL, INOUT ones uuid[] DEFAULT NULL, INOUT ends uuid[] DEFAULT NULL,
+                            OUT among uuid[]) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE entry jsonb; way jsonb; step record; led record; reached uuid[]; here uuid[];
+        begun jsonb; begun_reached uuid[];
+BEGIN
+  IF linked IS NULL THEN RETURN; END IF;
+  PERFORM public.core_no_guest_by_links();
+  FOR entry IN SELECT e.value FROM jsonb_array_elements(linked) e(value) LOOP
+    reached := '{}';
+    FOR way IN SELECT w.value FROM jsonb_array_elements(coalesce(entry->'any', jsonb_build_array(entry))) w(value) LOOP
+      here := ARRAY(SELECT t.id::uuid FROM jsonb_array_elements_text(way->'to') t(id));
+      FOR step IN SELECT s.value AS said, row_number() OVER (ORDER BY s.nth DESC) AS nth FROM jsonb_array_elements(way->'steps') WITH ORDINALITY s(value, nth) ORDER BY s.nth DESC LOOP
+        IF step.nth = 1 AND begun = jsonb_build_array(way->'to', step.said) THEN here := begun_reached; CONTINUE; END IF;
+        SELECT b.reached, b.kept, b.ones, b.ends INTO led FROM public.core_step_back(here, step.said, step.nth = 1, keys, look_most, kept, ones, ends) b;
+        here := led.reached; kept := led.kept; ones := led.ones; ends := led.ends;
+        IF step.nth = 1 THEN begun := jsonb_build_array(way->'to', step.said); begun_reached := here; END IF;
+      END LOOP;
+      reached := ARRAY(SELECT unnest(reached) UNION SELECT unnest(here));
+    END LOOP;
+    among := CASE WHEN among IS NULL THEN reached ELSE ARRAY(SELECT unnest(among) INTERSECT SELECT unnest(reached)) END;
+  END LOOP;
+END$$;
+
+-- One step of a way, gone back from these Nodes. It goes on only from what the caller sees and what has not ended, as a walk does; at_the_end: these are what was named, and
+-- they may have ended. With more Nodes at the end of a step than look_most (for a search the Setting links_look_most) it is refused, for a part of them would pass for all: counted are only those
+-- under the caller's keys.
+CREATE FUNCTION core_step_back(nodes uuid[], step jsonb, at_the_end boolean, keys uuid[], look_most int, INOUT kept smallint, INOUT ones uuid[], INOUT ends uuid[],
+                               OUT reached uuid[]) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE the_kind smallint := (step->>'kind')::smallint; outward boolean := step->>'way' = 'in'; upto int := (step->>'upto')::int; of_kind text := step->>'of_kind';      -- «in» leads to what is found, so it goes out from here
+        first uuid[] := CASE WHEN at_the_end THEN nodes ELSE '{}' END; here uuid[] := nodes;
+BEGIN
+  reached := '{}';
+  IF of_kind IS NOT NULL THEN here := ARRAY(SELECT n.id FROM public.node n WHERE n.id = ANY (here) AND n.kind = of_kind); END IF;
+  FOR hop IN 1 .. upto LOOP
+    here := ARRAY(SELECT a.id FROM public.core_access(here) a);
+    here := ARRAY(SELECT n.id FROM public.node n WHERE n.id = ANY (here) AND (n.ended IS NULL OR n.id = ANY (first)));
+    EXIT WHEN cardinality(here) = 0;
+    IF outward THEN here := ARRAY(SELECT l.other FROM public.core_own_links(here, the_kind, true, keys) l);
+    ELSE SELECT h.kept, h.ones, h.ends, h.tied INTO kept, ones, ends, here FROM public.core_hop_back(here, the_kind, keys, kept, ones, ends) h; END IF;
+    here := ARRAY(SELECT unnest(here) EXCEPT SELECT unnest(reached));       -- so nobody goes in a circle
+    EXIT WHEN cardinality(here) = 0;
+    reached := reached || here;
+    PERFORM public.core_not_too_linked(reached, look_most);
+  END LOOP;
+END$$;
+
+-- In the order they were made: the newest first, or turned round. One page judges at most so many candidates (the Setting find_look_most): the next goes on from
+-- where this one stopped, so nothing is left out.
+-- By place, eight Nodes passed over cost about as much as one that is judged, and are counted so. Where fewer than one in eight is the caller's, the index is quicker.
+CREATE FUNCTION core_find_new(keys uuid[], among uuid[], must bigint[], anyof bigint[], kind text, cond jsonb, within uuid, right_of uuid, ended boolean, after jsonb, turned boolean, most int)
+RETURNS TABLE (id uuid, place jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE by_place boolean := among IS NULL AND kind IS NOT NULL AND must IS NULL AND anyof IS NULL; the_kind bigint[] := ARRAY[public.core_word_of('kind', to_jsonb(kind))];
+        look_most int := public.core_number('find_look_most')::int; block int := public.core_first_block(most); stretch int := 2 * public.core_first_block(most);
+        here bigint := (after->>'seq')::bigint; ids uuid[]; seqs bigint[]; own int; fits int[]; p int; given int := 0; judged int := 0; ends boolean := false; s record;
+BEGIN
+  WHILE given < most AND NOT ends AND judged < look_most LOOP
+    IF by_place THEN
+      SELECT * INTO s FROM public.core_stretch(keys, within, kind, false, NULL, here, turned, stretch);
+      ids := s.ids; seqs := s.seqs; own := coalesce(cardinality(ids), 0); ends := s.looked < stretch; here := coalesce(s.last_seq, here);
+      stretch := public.core_longer_stretch(stretch);
+      by_place := own * 8 >= s.looked;
+      judged := judged + greatest(s.looked / 8 - own, 0);
+    ELSE
+      SELECT array_agg(c.node ORDER BY c.nth), array_agg(c.seq ORDER BY c.nth) INTO ids, seqs
+        FROM public.core_candidates(keys, within, among, CASE WHEN among IS NULL AND must IS NULL AND anyof IS NULL AND kind IS NOT NULL THEN the_kind ELSE must END, anyof, here, turned, look_most - judged)
+             WITH ORDINALITY c(node, seq, nth);
+      own := coalesce(cardinality(ids), 0); ends := own < look_most - judged; here := coalesce(seqs[own], here);
+    END IF;
+    p := 1;                                                  -- judged from the front, twice as many each time, until the page is full
+    WHILE p <= own AND given < most LOOP
+      fits := public.core_judge(ids[p : p + block - 1], kind, cond, within, right_of, ended, most - given);
+      RETURN QUERY SELECT ids[p + j - 1], NULL::jsonb FROM unnest(fits) j;
+      given := given + cardinality(fits);
+      IF given >= most THEN here := seqs[p + fits[cardinality(fits)] - 1]; ends := false; END IF;
+      p := p + block; block := 2 * block;
+    END LOOP;
+    judged := judged + own;
+  END LOOP;
+  RETURN QUERY SELECT NULL::uuid, CASE WHEN NOT ends THEN jsonb_build_object('seq', here) END;
+END$$;
+
+-- By the last change (field NULL) or by a field: times and numbers by their number before all else, then texts by the bytes of their first 200 letters, then the newer
+-- one; or all that turned round. Those that do not have the field stand last both ways. A list is never cut short: with more to sort than the Setting find_sort_most it is
+-- refused. The last change of one Kind has an index of its own: that order is walked as in core_find_new, and nothing is sorted.
+CREATE FUNCTION core_find_sorted(keys uuid[], among uuid[], must bigint[], anyof bigint[], kind text, cond jsonb, within uuid, right_of uuid, ended boolean, after jsonb, turned boolean, most int, field text)
+RETURNS TABLE (id uuid, place jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE only_kind boolean := among IS NULL AND kind IS NOT NULL AND must IS NULL AND anyof IS NULL; by_place boolean := field IS NULL AND only_kind; too_many boolean := false;
+        sort_most int := public.core_number('find_sort_most')::int; look_most int := public.core_number('find_look_most')::int;
+        block int := public.core_first_block(most); stretch int := 2 * public.core_first_block(most);
+        found uuid[]; places jsonb[]; own int; fits int[]; p int; given int := 0; judged int := 0; here jsonb := after; s record;
+BEGIN
+  LOOP
+    WHILE by_place LOOP
+      SELECT * INTO s FROM public.core_stretch(keys, within, kind, true, to_timestamp((here->>'number')::float8), (here->>'seq')::bigint, turned, stretch);
+      own := coalesce(cardinality(s.ids), 0); judged := judged + greatest(own, s.looked / 8);
+      IF own > 0 THEN
+        fits := public.core_judge(s.ids, kind, cond, within, right_of, ended, most - given);
+        RETURN QUERY SELECT s.ids[j], NULL::jsonb FROM unnest(fits) WITH ORDINALITY q(j, nth) ORDER BY q.nth;
+        given := given + cardinality(fits);
+      END IF;
+      IF given >= most THEN
+        p := fits[cardinality(fits)];
+        RETURN QUERY SELECT NULL::uuid, jsonb_build_object('there', true, 'number', extract(epoch FROM s.ats[p])::text, 'seq', s.seqs[p]); RETURN; END IF;
+      IF s.looked < stretch THEN RETURN QUERY SELECT NULL::uuid, NULL::jsonb; RETURN; END IF;
+      here := jsonb_build_object('there', true, 'number', extract(epoch FROM s.last_at)::text, 'seq', s.last_seq);
+      IF judged >= look_most THEN RETURN QUERY SELECT NULL::uuid, here; RETURN; END IF;
+      stretch := public.core_longer_stretch(stretch);
+      by_place := too_many OR own * 8 >= s.looked;
+    END LOOP;
+    found := ARRAY(SELECT c.node FROM public.core_candidates(keys, within, among, CASE WHEN only_kind THEN ARRAY[public.core_word_of('kind', to_jsonb(kind))] ELSE must END, anyof, NULL, true, sort_most + 1) c);
+    EXIT WHEN cardinality(found) <= sort_most;
+    IF too_many OR field IS NOT NULL OR NOT only_kind THEN RAISE EXCEPTION 'more than % Nodes to sort: ask for fewer', sort_most USING ERRCODE = '54000'; END IF;
+    too_many := true; by_place := true;                      -- too many to sort, but this order can be walked
+  END LOOP;
+
+  SELECT o.ids, o.places INTO found, places FROM public.core_put_in_order(found, field, here, turned) o;
+  RETURN QUERY SELECT j.id, j.place FROM public.core_judge_sorted(found, places, kind, cond, within, right_of, ended, most - given, block) j;
+END$$;
+
+-- A page of what stands in order already, each with its own place: judged from the front until the page is full, and a last line that says where the next one begins.
+CREATE FUNCTION core_judge_sorted(ids uuid[], places jsonb[], kind text, cond jsonb, within uuid, right_of uuid, ended boolean, most int, block int)
+RETURNS TABLE (id uuid, place jsonb) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE own int := coalesce(cardinality(ids), 0); fits int[]; p int := 1; given int := 0;
+BEGIN
+  WHILE p <= own AND given < most LOOP
+    fits := public.core_judge(ids[p : p + block - 1], kind, cond, within, right_of, ended, most - given);
+    RETURN QUERY SELECT ids[p + j - 1], NULL::jsonb FROM unnest(fits) WITH ORDINALITY q(j, nth) ORDER BY q.nth;
+    given := given + cardinality(fits);
+    IF given >= most THEN RETURN QUERY SELECT NULL::uuid, places[p + fits[cardinality(fits)] - 1]; RETURN; END IF;
+    p := p + block; block := 2 * block;
+  END LOOP;
+  RETURN QUERY SELECT NULL::uuid, NULL::jsonb;
+END$$;
+
+-- How many are judged at first, and then twice as many each time: enough that a page is mostly filled by the first.
+CREATE FUNCTION core_first_block(most int) RETURNS int LANGUAGE sql IMMUTABLE AS $$ SELECT greatest(2 * most, 32) $$;
+
+-- How far to walk next. It grows, so that a long walk takes few statements; a stretch of 20000 is as much as one of them holds at once.
+CREATE FUNCTION core_longer_stretch(stretch int) RETURNS int LANGUAGE sql IMMUTABLE AS $$ SELECT least(stretch * 4, 20000) $$;
+
+-- The next Nodes under these keys with these words, by when they were made; `within`: in this Group or Collection; `among`: of these alone.
+-- The index does not give them in order, so each page sorts all of them, however few it takes: README.md, "What costs much". Only the index is allowed, whatever the planner
+-- thinks of the numbers: the table is never read through. Two words may have one number in the index; with 64 bits that is left to chance.
+CREATE FUNCTION core_candidates(keys uuid[], within uuid, among uuid[], must bigint[], anyof bigint[], past bigint, turned boolean, most int)
+RETURNS TABLE (node uuid, seq bigint) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_custom_plan
+SET enable_seqscan = off SET enable_indexscan = off SET enable_indexonlyscan = off SET enable_tidscan = off AS $$
+#variable_conflict use_variable
+BEGIN
+  RETURN QUERY
+    SELECT n.id, n.seq FROM public.node n
+     WHERE n.holders <> '{}' AND n.holders && keys           -- the first is a condition of the index itself
+       AND (within IS NULL OR n.holders @> ARRAY[within]) AND (among IS NULL OR n.id = ANY (among))
+       AND (must IS NULL OR public.core_words_of(n.body) @> must) AND (anyof IS NULL OR public.core_words_of(n.body) && anyof)
+       AND (past IS NULL OR CASE WHEN turned THEN n.seq > past ELSE n.seq < past END)
+     ORDER BY CASE WHEN turned THEN n.seq ELSE -n.seq END LIMIT most;
+END$$;
+
+-- The next `most` Nodes of a Kind past a place, by when they were made or, with by_change, by the last change: which of them lie under the keys and `within`, where it stopped, and
+-- how many it looked at. Fewer than `most`: the Kind has no more. What it passed over is told to nobody.
+CREATE FUNCTION core_stretch(keys uuid[], within uuid, kind text, by_change boolean, past_at timestamptz, past_seq bigint, turned boolean, most int,
+                             OUT ids uuid[], OUT seqs bigint[], OUT ats timestamptz[], OUT last_seq bigint, OUT last_at timestamptz, OUT looked int)
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off SET enable_seqscan = off SET enable_bitmapscan = off SET enable_sort = off AS $$
+DECLARE direction text := CASE WHEN turned THEN ' ASC' ELSE ' DESC' END; beyond text := CASE WHEN turned THEN ' > ' ELSE ' < ' END;
+BEGIN
+  -- EXECUTE, so that the keys are constants for the planner and each holder is looked up among them by hash. Only the words above go into the text
+  EXECUTE 'WITH next AS MATERIALIZED (SELECT n.id, n.seq, n.at, n.holders FROM public.node n WHERE n.kind = $2'
+       || CASE WHEN past_seq IS NULL THEN '' WHEN by_change THEN ' AND (n.at, n.seq)' || beyond || '($3, $4)' ELSE ' AND n.seq' || beyond || '$4' END
+       || ' ORDER BY ' || CASE WHEN by_change THEN 'n.at' || direction || ', ' ELSE '' END || 'n.seq' || direction || ' LIMIT $5),
+     numbered AS MATERIALIZED (SELECT next.*, row_number() OVER () AS nth FROM next)
+     SELECT own.ids, own.seqs, own.ats, l.seq, l.at, coalesce(l.nth, 0)::int
+       FROM (SELECT array_agg(o.id ORDER BY o.nth) AS ids, array_agg(o.seq ORDER BY o.nth) AS seqs, array_agg(o.at ORDER BY o.nth) AS ats
+               FROM numbered o WHERE EXISTS (SELECT 1 FROM unnest(o.holders) h WHERE h = ANY ($1)) AND ($6 IS NULL OR $6 = ANY (o.holders))) own
+       LEFT JOIN numbered l ON l.nth = (SELECT count(*) FROM numbered)'
+    INTO ids, seqs, ats, last_seq, last_at, looked USING keys, kind, past_at, past_seq, most, within;
+END$$;
+
+-- Which of these the caller gets, by their place in the list: the first `most` that are seen now, are what was asked for, and pass the condition.
+CREATE FUNCTION core_judge(ids uuid[], kind text, cond jsonb, within uuid, right_of uuid, ended boolean, most int)
 RETURNS int[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE fact_kinds text[] := CASE WHEN cond IS NULL THEN '{}' ELSE public.core_fact_kinds_in(cond) END;
+        recalled uuid[] := CASE WHEN fact_kinds <> '{}' THEN ARRAY(SELECT public.core_recalls(ids)) END;
+        theirs uuid[] := CASE WHEN right_of IS NOT NULL THEN ARRAY(SELECT r.node FROM public.core_rights_on(right_of, ids) r) END;      -- of a Group: none
 BEGIN
   RETURN ARRAY(
-    SELECT c.i FROM unnest(ids) WITH ORDINALITY c(x, i), public.core_access(ids) a, public.node nd
-     WHERE a.id = c.x AND nd.id = c.x
-       AND (inside IS NULL OR EXISTS (SELECT 1 FROM public.closure q WHERE q.node = c.x AND q.kind = 5 AND q.anc = inside))
-       AND (held IS NULL OR EXISTS (SELECT 1 FROM public.link_grant g WHERE g.src = held AND g.dst = c.x
-                                      AND (hk IS NULL OR g.kind = hk) AND (g.until IS NULL OR g.until > now())))
-       AND (ended OR public.core_ended_at(c.x) IS NULL)
-       AND (cond IS NULL OR public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(public.b2_json(nd.body), c.x, fk, a.chg, res)
-                                                     ELSE public.b2_json(nd.body) END, nd.body, cond, now()))
-     ORDER BY c.i LIMIT lim);
+    SELECT seen.nth FROM (
+      SELECT c.id, c.nth::int AS nth, n.body
+        FROM unnest(ids) WITH ORDINALITY c(id, nth), public.core_access(ids) a, public.node n
+       WHERE a.id = c.id AND n.id = c.id AND (kind IS NULL OR n.kind = kind) AND (ended OR n.ended IS NULL)
+         AND (within IS NULL OR within = ANY (n.holders) AND n.id <> within)                                   -- a Group is found in itself, and does not lie there
+         AND (right_of IS NULL OR right_of = ANY (n.holders) AND n.id <> right_of OR c.id = ANY (theirs))
+      OFFSET 0) seen                                         -- nothing is read of a text before it is known that the caller sees it
+     WHERE cond IS NULL OR public.core_holds(cond, public.core_with_facts(public.core_json(seen.body), seen.id, fact_kinds, seen.id = ANY (recalled)), now())
+     ORDER BY seen.nth LIMIT most);
 END$$;
 
--- The next n records of a kind in the order of their last write (f NULL) or of a filled field, past a place in that order: every record of
--- the kind, seen by the caller or not. A place is (h, e, v, seq) as core_find_sorted gives it.
-CREATE FUNCTION core_find_walk(kind text, f text, ah boolean, ae numeric, av text, aseq bigint, up boolean, n int)
-RETURNS TABLE (id uuid, seq bigint, h boolean, e numeric, v text) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-#variable_conflict use_variable
-DECLARE q text; dir text := CASE WHEN up THEN '' ELSE ' DESC' END; past text := CASE WHEN up THEN '>' ELSE '<' END;
-BEGIN
-  IF f IS NULL THEN       -- the place is in seconds, as the caller got it; the millisecond beside it lets the index find it
-    q := 'SELECT h.node, h.seq, true, extract(epoch FROM h.at), NULL::text FROM public.node_head h WHERE h.kind = $1'
-      || CASE WHEN ah IS NULL THEN '' ELSE format(' AND h.at %s= to_timestamp($4::float8) %s interval ''1 millisecond'' AND (extract(epoch FROM h.at), h.seq) %s ($4, $6)',
-                                                  past, CASE WHEN up THEN '-' ELSE '+' END, past) END
-      || replace(' ORDER BY h.at@, h.seq@ LIMIT $7', '@', dir);
-  ELSE                    -- the first comparison is the one the index can find; the second is the order itself, on the whole text
-    q := 'SELECT o.node, o.seq, o.v IS NOT NULL, o.e, o.v FROM public.sort_entry o WHERE o.kind = $1 AND o.field = $2'
-      || CASE WHEN ah IS NULL THEN '' ELSE format(
-           ' AND ((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(left(o.v, 200), '''')) %s= ($3, $4 IS NOT NULL, coalesce($4, 0), coalesce(left($5, 200), ''''))'
-           ' AND ((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(o.v, ''''), o.seq) %s ($3, $4 IS NOT NULL, coalesce($4, 0), coalesce($5, ''''), $6)', past, past) END
-      || replace(' ORDER BY (o.v IS NOT NULL)@, (o.e IS NOT NULL)@, coalesce(o.e, 0)@, coalesce(left(o.v, 200), '''')@, coalesce(o.v, '''')@, o.seq@ LIMIT $7', '@', dir);
-  END IF;
-  RETURN QUERY EXECUTE q USING kind, f, ah, ae, av, aseq, n;
-END$$;
-
--- The same set in the order of its write time (f NULL) or of the record field f: present before absent, times by time before all else, then
--- text in byte order, then seq; each flipped when up. Two ways, the same answer in the same order:
---   sort   a caller, or a scope, that reaches few records of the kind: the keys of all of them are sorted
---   walk   a caller who reaches many: the kind's records are gone through from the front of the order, and those the caller has no right to
---          are passed by. For the last write, and for a field the kind's Type lists once its index is filled (reading/index-fields.sql)
--- Refused (54000) when neither can answer: more than `most` candidates to sort, and no walk or `most` of them judged on one. Never a list
--- cut short.
-CREATE FUNCTION core_find_sorted(kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean,
-                                 f text, ah boolean, ae numeric, av text, aseq bigint, up boolean, lim int, most int)
-RETURNS TABLE (id uuid, seq bigint, h boolean, e numeric, v text) LANGUAGE plpgsql STABLE SECURITY DEFINER
+-- The candidates past a place, in order, each with its own place: is the field there, the number it goes by, the beginning of its text, and `seq`. Each text is read
+-- once, as json, so only the one field is ever built. The same four stand in the comparison with the place and in the order, one below the other. Only the first is never
+-- turned round.
+CREATE FUNCTION core_put_in_order(candidates uuid[], field text, past jsonb, turned boolean, OUT ids uuid[], OUT places jsonb[]) LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-#variable_conflict use_column
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-        ws text[] := public.core_terms(words); t1 text; more text[]; ks uuid[]; cn uuid[]; cs bigint[];
-        sx uuid[]; ss bigint[]; sh boolean[]; se numeric[]; sv text[]; cnt int; p int := 1; blk int; got int := 0; hit int[]; ord int[]; ox uuid[]; stp int; slow boolean := false;
-        fk text[] := public.core_where_fact_kinds(cond); res text[];   -- the fact kinds the where reads (record.facts.<kind>)
-        ofld text := CASE WHEN kind IS NOT NULL AND words IS NULL AND cond IS NOT NULL THEN public.core_order_field(kind, cond) END;
-        walks boolean; turn int; judged bigint := 0; passed bigint := 0;
+DECLARE direction text := CASE WHEN turned THEN '' ELSE ' DESC' END; beyond text := CASE WHEN turned THEN '>' ELSE '<' END;
+        by_change constant text := 'SELECT n.id, n.seq, true AS there, extract(epoch FROM n.at) AS number, NULL::text AS said FROM public.node n WHERE n.id = ANY ($1) AND $2 IS NULL';
+        by_field constant text := $q$
+          SELECT f.id, f.seq, f.field #>> '{}' IS NOT NULL AS there, public.core_number_to_sort(f.field) AS number, left(f.field #>> '{}', 200) AS said
+            FROM (SELECT n.id, n.seq, CASE WHEN public.core_json(n.body) IS NOT NULL THEN n.body::json -> $2 END AS field FROM public.node n WHERE n.id = ANY ($1) OFFSET 0) f$q$;
 BEGIN
-  IF me IS NULL OR public.core_caller_ended() OR coalesce(lim, 0) < 1 OR coalesce(most, 0) < 1 OR (hk IS NOT NULL AND hk NOT IN (2, 3))
-     OR (words IS NOT NULL AND coalesce(cardinality(ws), 0) = 0) THEN RETURN; END IF;
-  t1 := coalesce(ws[1], '#kind:' || kind, '#all');
-  more := ws[2:] || CASE WHEN kind IS NOT NULL AND ws[1] IS NOT NULL THEN ARRAY['#kind:' || kind] ELSE '{}'::text[] END;
-  IF inside IS NOT NULL THEN
-    IF NOT public.core_may_see(inside) THEN RETURN; END IF;
-    ks := ARRAY[inside];
-  ELSIF held IS NOT NULL THEN
-    IF NOT held = ANY (public.core_groups()) THEN RETURN; END IF;
-    ks := ARRAY[held];
-  ELSE
-    ks := ARRAY(SELECT me UNION SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid);
-    ks := ks || ARRAY(SELECT DISTINCT cg.dst FROM public.cgrant cg WHERE cg.src = ANY (ks)
-                        AND EXISTS (SELECT 1 FROM public.link_grant a WHERE a.src = cg.src AND a.kind = cg.kind AND a.dst = cg.dst
-                                      AND (a.until IS NULL OR a.until > now())));
-  END IF;
-  IF cardinality(fk) > 0 THEN res := ARRAY(SELECT r.source FROM public.core_reserved_source r); END IF;
-  walks := words IS NULL AND kind IS NOT NULL AND EXISTS (SELECT 1 FROM public.core_search_fill fl WHERE fl.done)
-           AND CASE WHEN f IS NULL THEN public.core_heads_filled() AND (ah IS NULL OR (ah AND ae IS NOT NULL AND coalesce(av, '') = '' AND aseq IS NOT NULL))
-                    ELSE (ah IS NULL OR aseq IS NOT NULL) AND f = ANY (public.core_order_fields(kind))
-                         AND EXISTS (SELECT 1 FROM public.sort_kind d WHERE d.kind = core_find_sorted.kind AND d.done) END;
-  -- 1 a short walk (20 x lim records), 2 the sort, 3 the long walk, when there is too much to sort. Each goes on where the one before ended.
-  -- The short walk is left out for a caller who reaches no more than 500 records of the kind, and for a condition with a range of its own.
-  turn := CASE WHEN walks AND ofld IS NULL AND (SELECT count(*) FROM (SELECT 1 FROM unnest(ks) kk(id) JOIN public.search_idx s ON s.key = kk.id
-                                                                       WHERE s.term = t1 LIMIT 501) few) > 500 THEN 1 ELSE 2 END;
-  LOOP
-    WHILE turn <> 2 AND (turn = 3 OR passed < 20 * lim) LOOP
-      IF judged >= most OR passed >= 20::bigint * most THEN
-        RAISE EXCEPTION 'find: more than % candidates to sort', most USING ERRCODE = '54000';
-      END IF;
-      blk := least(greatest(2 * lim, 32) * (1 + passed / 1000), 5000);
-      SELECT array_agg(w.x ORDER BY w.i), array_agg(w.s ORDER BY w.i), array_agg(w.h ORDER BY w.i), array_agg(w.e ORDER BY w.i), array_agg(w.v ORDER BY w.i)
-        INTO sx, ss, sh, se, sv FROM public.core_find_walk(kind, f, ah, ae, av, aseq, up, blk) WITH ORDINALITY w(x, s, h, e, v, i);
-      cnt := coalesce(cardinality(sx), 0); passed := passed + cnt;
-      EXIT WHEN cnt = 0;
-      ah := sh[cnt]; ae := se[cnt]; av := sv[cnt]; aseq := ss[cnt];
-      -- the caller's candidates, as the sort has them: with an entry of the kind's term under one of their keys, or queued under one
-      ord := ARRAY(SELECT c.i FROM unnest(sx) WITH ORDINALITY c(x, i)
-                    WHERE EXISTS (SELECT 1 FROM unnest(ks) kq(id) JOIN public.search_idx s ON s.key = kq.id AND s.term = t1 AND s.node = c.x WHERE s.seq IS NOT NULL)
-                       OR EXISTS (SELECT 1 FROM public.search_pending sp
-                                   WHERE sp.node = c.x AND sp.key = ANY (ks) AND public.core_kind_is(sp.node, core_find_sorted.kind)) ORDER BY c.i);
-      IF cardinality(ord) > 0 THEN
-        judged := judged + cardinality(ord);
-        hit := public.core_find_judge(ARRAY(SELECT c.x FROM unnest(sx) WITH ORDINALITY c(x, i) WHERE c.i = ANY (ord) ORDER BY c.i),
-                                      cond, inside, held, hk, ended, fk, res, lim - got);
-        RETURN QUERY SELECT u.x, u.s, u.h, u.e, u.v FROM unnest(sx, ss, sh, se, sv) WITH ORDINALITY u(x, s, h, e, v, k)
-                      WHERE u.k = ANY (ARRAY(SELECT ord[j] FROM unnest(hit) j)) ORDER BY u.k;
-        got := got + cardinality(hit);
-      END IF;
-      EXIT WHEN got >= lim OR cnt < blk;
-    END LOOP;
-    IF got >= lim OR (turn <> 2 AND cnt < blk) THEN RETURN; END IF;    -- enough, or the end of the order
-    turn := 2; ord := NULL;
-    -- the candidates: per key every entry of the set, one per node (DISTINCT ON seq), at most most + 1 read; past most, refused
-    IF ofld IS NOT NULL THEN   -- the where bounds a field the kind's Type lists: its range of the index is the candidates
-      SELECT array_agg(o.node ORDER BY o.i), array_agg(o.seq ORDER BY o.i) INTO cn, cs
-        FROM public.core_order_cands(kind, ofld, cond, NULL, true, most + 1) WITH ORDINALITY o(seq, node, i);
-    ELSIF NOT EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN   -- the word index is being filled: the same candidates, read slower
-      SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
-        SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (
-          SELECT g.seq, g.node FROM public.core_find_gap(kk.id, t1, more) g LIMIT most + 1) y0
-            UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q ORDER BY q.seq LIMIT most + 1)   -- and what is still queued
-          ) y
-        ORDER BY y.seq LIMIT most + 1) x;
-    ELSE
-      SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
-        SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (
-          SELECT s.seq, s.node FROM public.search_idx s
-           WHERE s.key = kk.id AND s.term = t1 AND s.seq IS NOT NULL
-             AND NOT EXISTS (SELECT 1 FROM unnest(more) w(t) WHERE NOT EXISTS (
-                   SELECT 1 FROM public.search_idx s2 WHERE s2.key = kk.id AND s2.term = w.t AND s2.seq = s.seq))
-           LIMIT most + 1) y0
-            UNION ALL (SELECT q.seq, q.node FROM public.core_find_queued(ks, t1, more) q ORDER BY q.seq LIMIT most + 1)   -- and what is still queued
-          ) y
-        ORDER BY y.seq LIMIT most + 1) x;
-    END IF;
-    IF coalesce(cardinality(cn), 0) > most THEN
-      IF turn = 2 AND walks THEN turn := 3; CONTINUE; END IF;
-      RAISE EXCEPTION 'find: more than % candidates to sort', most USING ERRCODE = '54000';
-    END IF;
-    IF cn IS NULL THEN RETURN; END IF;
-    EXIT;
-  END LOOP;
-  -- few of the set visible to the caller (fewer than 16 of 64 spread over it): the access check runs on the whole set first and only what the
-  -- caller may see is read on; else it runs block by block below. The answer is the same: core_access judges each id on its own
-  IF cardinality(cn) > 256 THEN
-    stp := cardinality(cn) / 64;
-    IF (SELECT count(*) FROM public.core_access(ARRAY(SELECT c.x FROM unnest(cn) WITH ORDINALITY c(x, i) WHERE c.i % stp = 0))) < 16 THEN
-      SELECT array_agg(c.x ORDER BY c.i), array_agg(c.s ORDER BY c.i) INTO cn, cs
-        FROM unnest(cn, cs) WITH ORDINALITY c(x, s, i), public.core_access(cn) a WHERE a.id = c.x;
-      IF cn IS NULL THEN RETURN; END IF;
-    END IF;
-  END IF;
-  -- (1) the order key of every candidate: h, then e present (en) and e, then v, then seq, each coalesced so that one comparison of
-  -- the five gives both the order and the place past the cursor; f NULL orders by the last write (node.at). j is the value at f,
-  -- read from ONE parse of the record: h = j ->> is not NULL; v = j's text as ->> gives it (jt); e = core_epoch of the value as the
-  -- json text has it. A string is the same string either way, so its epoch is core_epoch's own check and conversion written out
-  -- here (a SQL function that calls a STABLE one is not inlined, and a call costs more than the check; keep the two the same):
-  -- core_epoch's pattern is matched by mapping every digit to 9 and comparing with its 21 forms (7 fractions x Z, +hh:mm, -hh:mm),
-  -- the same strings at a fraction of a regex's cost. A number is read from the json text with core_epoch itself (jsonb would write
-  -- 1e3 as 1000); anything else has no epoch. The record is read as b2_json reads it: text whose first character after spaces is {
-  -- and that is jsonb. The first try casts it straight (one parse); if any record of the set passes the { check and is no jsonb, the
-  -- cast fails and the statement runs again with b2_json itself on each record, so the keys are b2_json's either way. The { check
-  -- reads the first 64 characters only (the whole text only when those are all spaces). Each level is OFFSET 0: every value worked
-  -- out once, and only for the candidates. The keys are kept as they come; (2) orders them
-  LOOP
-    BEGIN
-      SELECT array_agg(m.x), array_agg(m.s), array_agg(m.h), array_agg(m.e), array_agg(m.v)   -- one aggregate: the same order in each
-        INTO sx, ss, sh, se, sv FROM (
-          SELECT k.x, k.s, k.h, k.e, k.v, k.e IS NOT NULL AS en, coalesce(k.e, 0) AS ec, coalesce(k.v, '') COLLATE "C" AS vc FROM (
-            SELECT b.x, b.s, CASE WHEN f IS NULL THEN true ELSE b.jt IS NOT NULL END AS h,
-                   CASE WHEN f IS NULL THEN extract(epoch FROM b.at)
-                        WHEN b.jk = 'string'
-                         AND translate(b.jt, '0123456789', '9999999999') IN (
-                               '9999-99-99T99:99:99Z', '9999-99-99T99:99:99.9Z', '9999-99-99T99:99:99.99Z', '9999-99-99T99:99:99.999Z',
-                               '9999-99-99T99:99:99.9999Z', '9999-99-99T99:99:99.99999Z', '9999-99-99T99:99:99.999999Z',
-                               '9999-99-99T99:99:99+99:99', '9999-99-99T99:99:99.9+99:99', '9999-99-99T99:99:99.99+99:99',
-                               '9999-99-99T99:99:99.999+99:99', '9999-99-99T99:99:99.9999+99:99', '9999-99-99T99:99:99.99999+99:99',
-                               '9999-99-99T99:99:99.999999+99:99',
-                               '9999-99-99T99:99:99-99:99', '9999-99-99T99:99:99.9-99:99', '9999-99-99T99:99:99.99-99:99',
-                               '9999-99-99T99:99:99.999-99:99', '9999-99-99T99:99:99.9999-99:99', '9999-99-99T99:99:99.99999-99:99',
-                               '9999-99-99T99:99:99.999999-99:99')
-                         AND substr(b.jt, 18, 2) <> '60' AND pg_input_is_valid(b.jt, 'timestamptz')
-                          THEN extract(epoch FROM b.jt::timestamptz)
-                        WHEN b.jk = 'number' THEN public.core_epoch(b.body::json -> f) END AS e,
-                   b.jt AS v
-              FROM (SELECT j.x, j.s, j.at, j.body, j.j #>> '{}' AS jt, jsonb_typeof(j.j) AS jk FROM (
-                      SELECT t.x, t.s, t.at, t.body,
-                             CASE WHEN f IS NULL THEN NULL
-                                  WHEN slow THEN public.b2_json(t.body) -> f
-                                  WHEN left(ltrim(substr(t.body, 1, 64)), 1) = '{'
-                                    OR (ltrim(substr(t.body, 1, 64)) = '' AND left(ltrim(t.body), 1) = '{') THEN t.body::jsonb -> f END AS j
-                        FROM (SELECT c.x, c.s, n.at, n.body FROM unnest(cn, cs) c(x, s), public.node n WHERE n.id = c.x AND n.id = ANY (cn) OFFSET 0) t
-                      OFFSET 0) j
-                    OFFSET 0) b
-            OFFSET 0) k) m
-         WHERE ah IS NULL
-            OR (up AND (m.h, m.en, m.ec, m.vc, m.s) > (ah, ae IS NOT NULL, coalesce(ae, 0), coalesce(av, '') COLLATE "C", aseq))
-            OR (NOT up AND (m.h, m.en, m.ec, m.vc, m.s) < (ah, ae IS NOT NULL, coalesce(ae, 0), coalesce(av, '') COLLATE "C", aseq));
-      EXIT;
-    EXCEPTION WHEN OTHERS THEN
-      IF slow THEN RAISE; END IF;
-      slow := true;
-    END;
-  END LOOP;
-  cnt := coalesce(cardinality(sx), 0);
-  blk := greatest(2 * lim, 32);
-  -- (2) from the front of the order: the keys are sorted once for the first block (a bounded sort, no record read again) and once
-  -- whole if a later block is needed; ox has the ids in that order. Then the filters on a block at a time, twice the size each time,
-  -- until lim match or none is left. No statement reads the candidate arrays by position per entry (each such read costs a copy of
-  -- the array); they are matched by position instead.
-  WHILE p <= cnt AND got < lim LOOP
-    IF ord IS NULL OR cardinality(ord) < least(p + blk - 1, cnt) THEN
-      ord := ARRAY(
-        SELECT u.i FROM unnest(sh, se, sv, ss) WITH ORDINALITY u(h, e, v, s, i)
-         ORDER BY CASE WHEN up THEN NOT u.h ELSE u.h END DESC, CASE WHEN up THEN u.e IS NULL ELSE u.e IS NOT NULL END DESC,
-                  CASE WHEN up THEN -coalesce(u.e, 0) ELSE coalesce(u.e, 0) END DESC,
-                  CASE WHEN up THEN NULL ELSE coalesce(u.v, '') COLLATE "C" END DESC, CASE WHEN up THEN coalesce(u.v, '') COLLATE "C" END,
-                  CASE WHEN up THEN -u.s ELSE u.s END DESC
-         LIMIT CASE WHEN ord IS NULL THEN blk ELSE cnt END);
-      ox := ARRAY(SELECT s.x FROM unnest(ord) WITH ORDINALITY o(k, n), unnest(sx) WITH ORDINALITY s(x, k) WHERE s.k = o.k ORDER BY o.n);
-    END IF;
-    hit := ARRAY(SELECT j + p - 1 FROM unnest(public.core_find_judge(ox[p:p + blk - 1], cond, inside, held, hk, ended, fk, res, lim - got)) j);
-    IF cardinality(hit) > 0 THEN
-      RETURN QUERY SELECT u.x, u.s, u.h, u.e, u.v
-                     FROM unnest(hit) WITH ORDINALITY j(n, o), unnest(ord) WITH ORDINALITY q(k, n),
-                          unnest(sx, ss, sh, se, sv) WITH ORDINALITY u(x, s, h, e, v, k)
-                    WHERE q.n = j.n AND u.k = q.k ORDER BY j.o;
-    END IF;
-    got := got + cardinality(hit); p := p + blk; blk := blk * 2;
-  END LOOP;
+  EXECUTE format($q$
+    SELECT array_agg(o.id), array_agg(jsonb_build_object('there', o.there, 'number', o.number::text, 'text', o.said, 'seq', o.seq))
+      FROM (SELECT v.* FROM (%1$s) v
+             WHERE $3 IS NULL OR v.there < ($3->>'there')::boolean OR v.there = ($3->>'there')::boolean
+               AND (v.number IS NOT NULL, coalesce(v.number, 0), coalesce(v.said, '') COLLATE "C", v.seq) %2$s
+                   ($3->>'number' IS NOT NULL, coalesce(($3->>'number')::numeric, 0), coalesce($3->>'text', ''), ($3->>'seq')::bigint)
+             ORDER BY v.there DESC, (v.number IS NOT NULL)%3$s, coalesce(v.number, 0)%3$s, coalesce(v.said, '') COLLATE "C"%3$s, v.seq%3$s) o $q$,
+    CASE WHEN field IS NULL THEN by_change ELSE by_field END, beyond, direction)
+    INTO ids, places USING candidates, field, past;
 END$$;
 
--- Words only: at most 500, newest first; no words, no answer. Kept for older API code.
-CREATE FUNCTION core_search(q text, lim int) RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp AS $$
-  SELECT f.id FROM public.core_find(NULL, q, NULL, NULL, NULL, NULL, false, NULL, false,
-                                    CASE WHEN cardinality(public.core_terms(q)) > 0 THEN least(greatest(coalesce(lim, 20), 0), 500) ELSE 0 END,
-                                    2000) f WHERE f.id IS NOT NULL
-$$;
+-- By which number a field goes in an order: a time by its seconds since 1970, a whole day by those of its beginning in UTC, a number by itself. NULL: by its text; so does a
+-- number too long to stand in a place.
+CREATE FUNCTION core_number_to_sort(field json) RETURNS numeric LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE said text := field #>> '{}';
+BEGIN
+  RETURN CASE json_typeof(field)
+    WHEN 'string' THEN CASE WHEN said ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN CASE WHEN pg_input_is_valid(said, 'date') THEN extract(epoch FROM said::date) END
+                            ELSE public.core_seconds(said) END
+    WHEN 'number' THEN CASE WHEN length(said) <= 40 AND said !~ '[eE][+-]?[0-9]{3,}' THEN said::numeric END END;
+END$$;
 
--- ---- Who may call these
-GRANT EXECUTE ON FUNCTION
-  core_find(text, text, jsonb, uuid, uuid, smallint, boolean, bigint, boolean, int, int),
-  core_find_sorted(text, text, jsonb, uuid, uuid, smallint, boolean, text, boolean, numeric, text, bigint, boolean, int, int),
-  core_search(text, int)
- TO core_app;
+-- ---- Two refusals of a search by links, here and in ladder.sql
+
+CREATE FUNCTION core_no_guest_by_links() RETURNS void LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_comes_by('site') = 'yes' THEN RAISE EXCEPTION 'a guest of a Site does not search by links' USING ERRCODE = '22023'; END IF;
+END$$;
+
+CREATE FUNCTION core_not_too_linked(nodes uuid[], most int) RETURNS void LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF cardinality(nodes) > most THEN RAISE EXCEPTION 'more than % Nodes are linked so: ask for fewer', most USING ERRCODE = '54000'; END IF;
+END$$;

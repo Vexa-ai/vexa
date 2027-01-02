@@ -1,72 +1,55 @@
--- Limits: usage counted against a declared limit on a node, exactly, under any number of callers.
---   a limit    a fact {"meter": k, "limit": L}, written by an operator, or by a setup in force (packages/kinds.sql)
---   a use      a fact {"meter": k, "use": n}; a negative n is a release
--- Over the limit the fact is refused (VX001); with no limit declared it is refused too (VX002). So "may this start" is the same call as
--- "add the fact": there is no second call to forget. All callers on one node go one at a time.
+-- How much may be used of something, and how much is: exact under any number of callers.
+-- The limit is the value of a Setting, whose key is `what`: for one Account, or for everybody (nodes/settings.sql). No copy of it stands here. What was used
+-- is one row of `usage`: for a key that ends in _day one for each day, by UTC; for any other a single one, that is never set back to nought.
+-- To ask whether something may be used and to use it is one call, so nobody can forget the second.
 SET ROLE core_owner;
 
--- The counter, worked out from the facts as closure is from the links: written only by the trigger below.
-CREATE TABLE meter (
-  node uuid   NOT NULL,
-  key  text   NOT NULL,
-  used bigint NOT NULL DEFAULT 0 CHECK (used >= 0),
-  lim  bigint NOT NULL,
-  PRIMARY KEY (node, key)
-) WITH (fillfactor = 50);
-CREATE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text := NEW.body->>'meter'; a bigint; u bigint; l bigint;
-BEGIN
-  IF k IS NULL THEN RETURN NEW; END IF;
-  IF NEW.body ? 'limit' THEN
-    INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
-      ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
-    RETURN NEW;
-  END IF;
-  a := (NEW.body->>'use')::bigint;
-  IF a IS NULL THEN RETURN NEW; END IF;
-  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND used + a <= lim;   -- waits for the row lock, then re-checks
-  IF NOT FOUND THEN
-    SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
-    IF NOT FOUND THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
-    RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
-  END IF;
-  RETURN NEW;
-END$$;
-CREATE TRIGGER fact_meter_i BEFORE INSERT ON fact FOR EACH ROW EXECUTE FUNCTION fact_meter();
+-- ---- What others call
 
--- Seen by whoever may see the node: the wall of node_see (access/walls.sql).
-GRANT SELECT ON meter TO core_app;
-ALTER TABLE meter ENABLE ROW LEVEL SECURITY;
-ALTER TABLE meter FORCE ROW LEVEL SECURITY;
-CREATE POLICY meter_see ON meter FOR SELECT USING (
-  EXISTS (SELECT 1 FROM public.link_grant a WHERE a.dst = meter.node AND (a.until IS NULL OR a.until > now()))
-  OR EXISTS (SELECT 1 FROM public.closure c JOIN public.link_grant a ON a.dst = c.anc
-             WHERE c.node = meter.node AND c.kind = 5 AND (a.until IS NULL OR a.until > now())));
-
--- ---- The daily cap of a loop
--- The cap is the newest loop-cap fact an operator wrote on the node; anyone who may see the node pays one unit.
-CREATE FUNCTION core_cap_charge(node uuid, key text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE cap bigint;
+-- * Uses so much of it, for oneself. All who use the same wait for one another at its row, so two do not take the last one together. Past the limit nothing is
+-- counted, and nothing else of that write stays either.
+-- What a program uses for itself counts for its person too, and at a job of theirs for both: so all their programs together use no more than one person may.
+-- The Brain itself and an Automation are not counted: a run has bounds of its own (ring_writes, chain_a_minute, for_each_nodes), and here all runs would wait for one another at one row.
+CREATE FUNCTION core_spend(what text, how_much bigint) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE x uuid; now_used bigint;
 BEGIN
-  IF NOT public.core_may_see(node) OR key !~ '^loop-changes-[0-9-]+$' THEN RAISE EXCEPTION 'no such cap' USING ERRCODE = '42501'; END IF;
-  SELECT CASE WHEN jsonb_typeof(f.body->'limit') = 'number' THEN (f.body->>'limit')::bigint END INTO cap FROM public.fact f
-   WHERE f.node = core_cap_charge.node AND f.body->>'kind' = 'loop-cap' AND public.core_operator_member(f.by) ORDER BY f.id DESC LIMIT 1;
-  IF cap IS NULL THEN RAISE EXCEPTION 'no daily cap declared by the operator' USING ERRCODE = 'VX002'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.meter m WHERE m.node = core_cap_charge.node AND m.key = core_cap_charge.key AND m.lim = cap) THEN
-    INSERT INTO public.fact (node, body, source) VALUES (core_cap_charge.node, jsonb_build_object('meter', key, 'limit', cap), 'brain-api:loop-cap');
-  END IF;
-  INSERT INTO public.fact (node, body, source) VALUES (core_cap_charge.node, jsonb_build_object('meter', key, 'use', 1), 'brain-api:loop-cap');
+  IF public.core_comes_by('worker', 'connection', 'automation') = 'yes' THEN RETURN; END IF;
+  FOR x IN SELECT DISTINCT u FROM unnest(ARRAY[public.core_caller(), (public.core_acting()).program, public.core_person()]) u
+            WHERE u IS NOT NULL ORDER BY u LOOP                          -- always in one order, so that two never wait for each other
+    INSERT INTO public.usage AS u (node, what, day, used) VALUES (x, core_spend.what, public.core_day_of(core_spend.what), how_much)
+      ON CONFLICT ON CONSTRAINT usage_once DO UPDATE SET used = u.used + how_much RETURNING u.used INTO now_used;
+    IF now_used > public.core_number(what, x) THEN
+      RAISE EXCEPTION 'past the limit %', what USING ERRCODE = 'VX001', DETAIL = jsonb_build_object('what', what, 'until', public.core_nought_at(public.core_day_of(what)))::text; END IF;
+  END LOOP;
 END$$;
 
--- ---- Upkeep
--- What the counter must equal, from the facts alone, and the differences.
-CREATE VIEW meter_rebuilt AS
-  SELECT node, body->>'meter' AS key, coalesce(sum((body->>'use')::bigint), 0)::bigint AS used,
-         (array_agg((body->>'limit')::bigint ORDER BY id DESC) FILTER (WHERE body ? 'limit'))[1] AS lim
-  FROM fact WHERE body ? 'meter' GROUP BY 1, 2;
-CREATE VIEW meter_diff AS
-  (SELECT node, key, used, lim FROM meter EXCEPT SELECT node, key, used, lim FROM meter_rebuilt)
-  UNION ALL (SELECT node, key, used, lim FROM meter_rebuilt EXCEPT SELECT node, key, used, lim FROM meter);
+-- * A line for each thing that was counted for this Node, or for oneself, today or for good.
+CREATE FUNCTION core_used(node uuid DEFAULT NULL) RETURNS TABLE (what text, most bigint, used bigint, until timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE x uuid := coalesce(node, public.core_caller());
+BEGIN
+  IF x <> public.core_caller() THEN PERFORM public.core_must_keep(x, looks => true); END IF;
+  RETURN QUERY SELECT u.what, (s.value #>> '{}')::bigint, u.used, public.core_nought_at(u.day)
+    FROM public.usage u JOIN public.core_settings(x) s ON s.key = u.what
+   WHERE u.node = x AND u.day IS NOT DISTINCT FROM public.core_day_of(u.what) ORDER BY u.what;
+END$$;
 
--- ---- Who may call these
-GRANT EXECUTE ON FUNCTION core_cap_charge(uuid, text) TO core_app;
+-- * The counts of days that are over. One without a day stays as long as its Node.
+CREATE FUNCTION core_end_counts(most int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n int;
+BEGIN
+  DELETE FROM public.usage u WHERE (u.node, u.what, u.day) IN (
+    SELECT o.node, o.what, o.day FROM public.usage o WHERE o.day < (public.core_kept_since('usage_keep_days') AT TIME ZONE 'UTC')::date ORDER BY o.day LIMIT most FOR UPDATE SKIP LOCKED);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END$$;
+
+-- ---- What only this file uses
+
+-- The day a key is counted for; NULL: for good.
+CREATE FUNCTION core_day_of(what text) RETURNS date LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN right(what, 4) = '_day' THEN (now() AT TIME ZONE 'UTC')::date END $$;
+
+-- When it begins at nought again.
+CREATE FUNCTION core_nought_at(day date) RETURNS timestamptz LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT (day + 1)::timestamp AT TIME ZONE 'UTC' $$;

@@ -1,198 +1,75 @@
--- Counts and sums over nodes, worked out when read and never stored. Each counts only what the caller could read one by one.
+-- How many, and how much together: counted when it is asked, never kept. It counts only what the caller could read one by one.
 SET ROLE core_owner;
 
--- ---- core_tally: the records find answers, grouped by time and by the values of fields
--- cond, kind        the set, as core_find reads it. It reads on past each scan bound until the index has no more or most_read records were
---                   judged: then `partial` is true
--- tp, u, hrs, bef   the time field, the unit (hour, day, week, month) and the window [now - bef - hrs, now - bef]. Every bucket is
---                   answered, empty ones with 0. No tp: one bucket
--- sp                at most 8 conditions; a record counts for each one it passes (split)
--- ofp, agg          one value over a field: count, sum, least, most, latest. A record whose value does not serve adds 1 to `skipped`
--- byp, byp2         group by one field's value, or by a pair; the most_groups greatest are answered, the rest folded into `other`
--- More buckets than `most`, or more cells than most_cells: 54000.
-CREATE FUNCTION core_tally(tk text, cond jsonb, tp text[], u text, hrs int, bef int, sp jsonb, step int, most_read int, most int,
-                           ofp text[] DEFAULT NULL, agg text DEFAULT NULL, byp text[] DEFAULT NULL, most_groups int DEFAULT NULL,
-                           most_cells int DEFAULT NULL, byp2 text[] DEFAULT NULL)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-#variable_conflict use_column
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-        np int := CASE WHEN jsonb_typeof(sp) = 'array' THEN jsonb_array_length(sp) ELSE 0 END;
-        t0 timestamptz := now(); lo timestamp; hi timestamp; w jsonb := cond;
-        ids uuid[] := '{}'; sqs bigint[] := '{}'; got uuid[]; gots bigint[]; m int; lastm bigint; sent bigint; below bigint; nxt bigint;
-        judged bigint := 0; one int; cut boolean := false;
-        fk text[]; res text[]; out jsonb; ncell bigint;
-        vz jsonb := CASE agg WHEN 'count' THEN '0'::jsonb WHEN 'sum' THEN '"0"'::jsonb ELSE 'null'::jsonb END;   -- v of no node
-        z0 jsonb; zv jsonb;
+-- * How many Nodes, or how much together: by steps of time, and by the values of one or two fields. What the arguments mean: README.md.
+-- It counts what core_find finds for the same question, and looks at so many of them as the Setting find_sort_most says: `partial` when there were more.
+CREATE FUNCTION core_tally(cond jsonb, by text[], bucket jsonb, of text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+#variable_conflict use_variable
+DECLARE every text := bucket->>'every'; since timestamp; before timestamp; steps timestamp[] := '{infinity}'; found uuid[]; partial boolean; answer jsonb; cells bigint;
+        steps_most int := public.core_number('count_steps_most')::int; groups_most int := public.core_number('count_groups_most')::int; cells_most int := public.core_number('count_cells_most')::int;
+        nothing jsonb := '{"n": 0}'::jsonb || CASE WHEN of IS NULL THEN '{}'::jsonb ELSE '{"value": "0"}' END;
 BEGIN
-  IF me IS NULL OR coalesce(step, 0) < 1 OR coalesce(most_read, 0) < 1 OR coalesce(most, 0) < 1 OR np > 8
-     OR (sp IS NOT NULL AND jsonb_typeof(sp) <> 'array')
-     OR (u IS NULL) <> (tp IS NULL) OR (u IS NULL) <> (hrs IS NULL)
-     OR (u IS NOT NULL AND (u NOT IN ('hour', 'day', 'week', 'month') OR coalesce(cardinality(tp), 0) NOT BETWEEN 1 AND 6
-                            OR hrs < 1 OR coalesce(bef, 0) < 0 OR hrs + coalesce(bef, 0) > 8784))
-     OR (ofp IS NULL) <> (agg IS NULL)
-     OR (agg IS NOT NULL AND (agg NOT IN ('count', 'sum', 'least', 'most', 'latest') OR coalesce(cardinality(ofp), 0) NOT BETWEEN 1 AND 6))
-     OR (byp IS NOT NULL AND (coalesce(cardinality(byp), 0) NOT BETWEEN 1 AND 6 OR coalesce(most_groups, 0) < 1 OR coalesce(most_cells, 0) < 1))
-     OR (byp2 IS NOT NULL AND (byp IS NULL OR coalesce(cardinality(byp2), 0) NOT BETWEEN 1 AND 6))
-     THEN RETURN NULL; END IF;
-  IF u IS NOT NULL THEN
-    hi := (t0 - make_interval(hours => coalesce(bef, 0))) AT TIME ZONE 'UTC'; lo := hi - make_interval(hours => hrs);
-    IF (SELECT count(*) FROM generate_series(date_trunc(u, lo), date_trunc(u, hi), ('1 ' || u)::interval)) > most THEN
-      RAISE EXCEPTION 'tally: more than % buckets', most USING ERRCODE = '54000';
-    END IF;
-    w := jsonb_build_object('all', CASE WHEN cond IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(cond) END
-           || jsonb_build_array(jsonb_build_object('path', 'record.' || array_to_string(tp, '.'), 'op', 'past_within', 'value', (hrs + coalesce(bef, 0)) * 3600)));
+  IF bucket IS NOT NULL THEN
+    since := (bucket->>'from')::timestamptz AT TIME ZONE 'UTC'; before := (bucket->>'to')::timestamptz AT TIME ZONE 'UTC';
+    steps := ARRAY(SELECT s FROM generate_series(date_trunc(every, since), before - interval '1 microsecond', ('1 ' || every)::interval) s LIMIT steps_most + 1);
+    IF cardinality(steps) > steps_most THEN RAISE EXCEPTION 'more than % steps of time', steps_most USING ERRCODE = '54000'; END IF;
   END IF;
-  -- the nodes: core_find, at most step entries a call and most_read in all (lim = scan, so every candidate of a call is judged); on from
-  -- its sentinel, or from the last match when every candidate matched, until the index has no more or most_read are judged (then partial).
-  -- Each node's seq with it (find's own order: latest with no tp)
-  LOOP
-    one := least(step, most_read - judged);
-    SELECT coalesce(array_agg(f.id) FILTER (WHERE f.id IS NOT NULL), '{}'), coalesce(array_agg(f.seq) FILTER (WHERE f.id IS NOT NULL), '{}'),
-           count(f.id)::int, (array_agg(f.seq ORDER BY f.seq) FILTER (WHERE f.id IS NOT NULL))[1], max(f.seq) FILTER (WHERE f.id IS NULL)
-      INTO got, gots, m, lastm, sent
-      FROM public.core_find(tk, NULL, w, NULL, NULL, NULL, false, below, false, one, one) f;
-    ids := ids || got; sqs := sqs || gots; judged := judged + one;
-    nxt := CASE WHEN sent IS NOT NULL THEN sent WHEN m >= one THEN lastm END;
-    EXIT WHEN nxt IS NULL OR nxt IS NOT DISTINCT FROM below;
-    IF judged >= most_read THEN cut := true; EXIT; END IF;
-    below := nxt;
+  SELECT f.nodes, f.partial INTO found, partial FROM public.core_find_for_tally(cond) f;
+
+  -- each Node is counted under the step of its time (`infinity` where time is not asked), in the whole (0) and in its group (1 and up; those past the
+  -- Setting fold into one more)
+  WITH node AS MATERIALIZED (
+    SELECT t.record, CASE WHEN bucket IS NULL THEN 'infinity' ELSE date_trunc(every, to_timestamp(t.time) AT TIME ZONE 'UTC') END AS step
+      FROM (SELECT r.record, CASE WHEN bucket IS NOT NULL THEN public.core_time_said(r.record #> public.core_path(bucket->>'time')) END AS time
+              FROM (SELECT public.core_json(n.body) AS record FROM public.core_access(found) a JOIN public.node n ON n.id = a.id OFFSET 0) r OFFSET 0) t
+     WHERE bucket IS NULL OR (t.time >= extract(epoch FROM since) AND t.time < extract(epoch FROM before))),
+  valued AS (
+    SELECT n.step, CASE jsonb_typeof(n.record #> public.core_path(of)) WHEN 'number' THEN (n.record #> public.core_path(of))::numeric END AS number,
+           CASE WHEN by IS NOT NULL THEN ARRAY(SELECT n.record #>> public.core_path(b.field) FROM unnest(by) WITH ORDINALITY b(field, nth) ORDER BY b.nth) END AS names
+      FROM node n),
+  sized AS (SELECT v.*, count(*) OVER (PARTITION BY v.step, v.names) AS size FROM valued v),
+  ranked AS (                                                -- the greatest groups first, and those of one size by their names
+    SELECT s.*, CASE WHEN by IS NOT NULL THEN dense_rank() OVER (PARTITION BY s.step ORDER BY s.size DESC, s.names COLLATE "C") END AS rank FROM sized s),
+  line AS (
+    SELECT r.step, g.group_nth, min(r.names) AS names, max(r.rank) AS last_rank,
+           jsonb_build_object('n', count(*)) || CASE WHEN of IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('value', coalesce(sum(r.number), 0)::text) END AS told
+      FROM ranked r, LATERAL (SELECT 0::bigint AS group_nth UNION ALL SELECT least(r.rank, groups_most + 1) WHERE by IS NOT NULL) g
+     GROUP BY r.step, g.group_nth),
+  grouped AS (
+    SELECT l.step, coalesce(jsonb_agg(jsonb_build_object('values', to_jsonb(l.names)) || l.told ORDER BY l.group_nth) FILTER (WHERE l.group_nth <= groups_most), '[]') AS groups,
+           (array_agg(jsonb_build_object('groups', l.last_rank - groups_most) || l.told) FILTER (WHERE l.group_nth > groups_most))[1] AS other
+      FROM line l WHERE l.group_nth > 0 GROUP BY l.step)
+  SELECT jsonb_build_object('counted', (SELECT count(*) FROM node), 'partial', partial,
+           'buckets', (SELECT coalesce(jsonb_agg(jsonb_build_object('at', CASE WHEN bucket IS NOT NULL THEN public.core_time_text(s.step AT TIME ZONE 'UTC') END)
+                                                 || coalesce(w.told, nothing)
+                                                 || CASE WHEN by IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('groups', coalesce(g.groups, '[]')) END
+                                                 || CASE WHEN g.other IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('other', g.other) END ORDER BY s.step), '[]')
+                         FROM unnest(steps) s(step) LEFT JOIN line w ON w.step = s.step AND w.group_nth = 0 LEFT JOIN grouped g ON g.step = s.step))
+         || CASE WHEN of IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('skipped', (SELECT count(*) FROM ranked r WHERE r.number IS NULL)) END,
+         (SELECT count(*) FROM line)
+    INTO answer, cells;
+  IF by IS NOT NULL AND cells > cells_most THEN RAISE EXCEPTION 'more than % groups in all', cells_most USING ERRCODE = '54000'; END IF;
+  RETURN answer;
+END$$;
+
+-- * record.<field>.<field> as the place in a text. NULL: the whole text.
+CREATE FUNCTION core_path(field text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT coalesce((string_to_array(field, '.'))[2:], '{}') $$;
+
+-- ---- What only this file uses
+
+-- The Nodes that core_find finds for {"kind", "words", "where", "within", "linked"}, page after page, until there are no more or so many were looked at. What is linked is
+-- found once for all the pages.
+CREATE FUNCTION core_find_for_tally(cond jsonb, OUT nodes uuid[], OUT partial boolean) LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE looks int := ceil(public.core_number('find_sort_most')::numeric / public.core_number('find_look_most')::numeric); page uuid[]; place jsonb; among uuid[];
+BEGIN
+  nodes := '{}';
+  among := (SELECT l.among FROM public.core_linked(nullif(cond->'linked', 'null'), public.core_search_keys(NULL, NULL), public.core_number('links_look_most')::int) l);
+  FOR look IN 1 .. looks LOOP
+    SELECT coalesce(array_agg(f.id) FILTER (WHERE f.id IS NOT NULL), '{}'), (array_agg(f.place) FILTER (WHERE f.id IS NULL))[1] INTO page, place
+      FROM public.core_find_among(among, cond->>'kind', cond->>'words', nullif(cond->'where', 'null'), (cond->>'within')::uuid, NULL, 'new', false, place,
+                                  public.core_number('page_most')::int) f;
+    nodes := nodes || page;
+    EXIT WHEN place IS NULL;
   END LOOP;
-  -- the whole count: core_find judged each of them, its rights too, in this same statement, so nothing is read a second time
-  IF u IS NULL AND np = 0 AND ofp IS NULL AND byp IS NULL THEN
-    RETURN (SELECT jsonb_build_object('buckets', jsonb_build_array(jsonb_build_object('at', NULL, 'n', q.n, 'split', '[]'::jsonb)), 'scanned', q.n, 'partial', cut)
-              FROM (SELECT count(DISTINCT z.zi) AS n FROM unnest(ids) z(zi)) q);
-  END IF;
-  SELECT array_agg(DISTINCT k) INTO fk FROM jsonb_array_elements(coalesce(sp, '[]'::jsonb)) p(c), unnest(public.core_where_fact_kinds(p.c)) k;
-  IF cardinality(fk) > 0 THEN res := ARRAY(SELECT r.source FROM public.core_reserved_source r); END IF;
-  z0 := (SELECT coalesce(jsonb_agg(0), '[]'::jsonb) FROM generate_series(1, np));
-  zv := (SELECT coalesce(jsonb_agg(vz), '[]'::jsonb) FROM generate_series(1, np));
-  -- the count, grouped here: each node once, its time, each of sp, its group and value. core_find answers only what the caller may see, in
-  -- this same statement; core_access is asked again only when sp reads facts, for those that only who may change the record reads (chg).
-  -- A bucket's key is its time, or 'infinity' for the one bucket with no tp (answered at null), so every match below is an equality
-  WITH q AS (SELECT z.zi, max(z.zs) AS sq FROM unnest(ids, sqs) z(zi, zs) GROUP BY z.zi),
-  r AS (
-    SELECT v.id, v.body, a.chg, q.sq,
-           CASE WHEN left(ltrim(v.body), 1) = '{' AND pg_input_is_valid(v.body, 'jsonb') THEN v.body::jsonb ELSE public.b2_json(v.body) END AS j,
-           CASE WHEN tp IS NOT NULL AND pg_input_is_valid(v.body, 'json') THEN public.core_epoch(v.body::json #> tp) END AS e
-      FROM q JOIN public.node v ON v.id = q.zi
-           LEFT JOIN (SELECT c.id, c.chg FROM public.core_access(ARRAY(SELECT q.zi FROM q)) c WHERE cardinality(fk) > 0) a ON a.id = q.zi),
-  b AS (
-    SELECT r.id, r.sq, r.e,
-           CASE WHEN u IS NOT NULL THEN date_trunc(u, to_timestamp(r.e) AT TIME ZONE 'UTC') ELSE 'infinity'::timestamp END AS at,
-           ARRAY(SELECT public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(r.j, r.id, fk, r.chg, res) ELSE r.j END, r.body, sp -> g.i, t0)::int
-                   FROM generate_series(0, np - 1) g(i) ORDER BY g.i) AS h,
-           CASE WHEN byp IS NOT NULL THEN r.j #>> byp END AS gv, CASE WHEN byp2 IS NOT NULL THEN r.j #>> byp2 END AS gv2,
-           CASE WHEN ofp IS NOT NULL THEN r.j #> ofp END AS x
-      FROM r WHERE u IS NULL OR (r.e >= extract(epoch FROM lo AT TIME ZONE 'UTC') AND r.e <= extract(epoch FROM hi AT TIME ZONE 'UTC'))),
-  -- each node's group size first (a window over b itself), then the groups ranked on it: greatest n first, ties by value, null last
-  bk AS (SELECT b.*, count(*) OVER (PARTITION BY b.at, b.gv, b.gv2) AS gk_n FROM b),
-  bx AS (
-    SELECT bk.*, CASE WHEN agg NOT IN ('count', 'latest') THEN coalesce(jsonb_typeof(bk.x) = 'number', false)
-                      ELSE coalesce(jsonb_typeof(bk.x) <> 'null', false) END AS ok,
-           CASE WHEN jsonb_typeof(bk.x) = 'number' THEN bk.x::numeric END AS xn,
-           CASE WHEN byp IS NOT NULL THEN dense_rank() OVER (PARTITION BY bk.at ORDER BY bk.gk_n DESC, bk.gv COLLATE "C" NULLS LAST,
-                                                                 bk.gv2 COLLATE "C" NULLS LAST) END AS rk
-      FROM bk),
-  ex AS (
-    SELECT bx.*, l.lvl, l.gk, l.gk2, l.grk, p.i
-      FROM bx
-      CROSS JOIN LATERAL (SELECT 'b'::text AS lvl, NULL::text AS gk, NULL::text AS gk2, NULL::bigint AS grk
-                          UNION ALL SELECT CASE WHEN bx.rk <= most_groups THEN 'g' ELSE 'o' END, CASE WHEN bx.rk <= most_groups THEN bx.gv END,
-                                           CASE WHEN bx.rk <= most_groups THEN bx.gv2 END,
-                                           CASE WHEN bx.rk <= most_groups THEN bx.rk END WHERE byp IS NOT NULL) l
-      CROSS JOIN LATERAL (SELECT 0 AS i UNION ALL SELECT g.i FROM generate_series(1, np) g(i) WHERE bx.h[g.i] = 1) p),
-  ag AS (
-    SELECT ex.at, ex.lvl, ex.gk, ex.gk2, ex.grk, ex.i, count(*) AS n, max(ex.rk) AS mrk,
-           CASE agg WHEN 'count' THEN to_jsonb(count(*) FILTER (WHERE ex.ok))
-                    WHEN 'sum' THEN to_jsonb(coalesce(sum(ex.xn) FILTER (WHERE ex.ok), 0)::text)
-                    WHEN 'most' THEN to_jsonb(max(ex.xn) FILTER (WHERE ex.ok)::text)
-                    WHEN 'latest' THEN (array_agg(ex.x ORDER BY ex.e DESC NULLS LAST, CASE WHEN tp IS NULL THEN ex.sq END DESC NULLS LAST, ex.id DESC)
-                                          FILTER (WHERE ex.ok))[1]
-                    WHEN 'least' THEN to_jsonb(((array_agg(ex.xn ORDER BY ex.xn) FILTER (WHERE ex.ok))[1])::text) END AS v
-      FROM ex GROUP BY ex.at, ex.lvl, ex.gk, ex.gk2, ex.grk, ex.i),
-  rw AS (
-    SELECT ag.at, ag.lvl, ag.gk, ag.gk2, ag.grk, max(ag.n) FILTER (WHERE ag.i = 0) AS n, max(ag.mrk) AS mrk,
-           (array_agg(ag.v) FILTER (WHERE ag.i = 0))[1] AS v,
-           coalesce(jsonb_object_agg(ag.i::text, ag.n) FILTER (WHERE ag.i > 0), '{}'::jsonb) AS sn,
-           coalesce(jsonb_object_agg(ag.i::text, coalesce(ag.v, 'null'::jsonb)) FILTER (WHERE ag.i > 0), '{}'::jsonb) AS sv
-      FROM ag GROUP BY ag.at, ag.lvl, ag.gk, ag.gk2, ag.grk),
-  ro AS (
-    SELECT rw.at, rw.lvl, rw.gk, rw.gk2, rw.grk, rw.n, rw.mrk,
-           jsonb_build_object('n', rw.n) || CASE WHEN ofp IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('v', coalesce(rw.v, vz)) END AS nv,
-           (SELECT coalesce(jsonb_agg(coalesce(rw.sn -> g.i::text, '0'::jsonb) ORDER BY g.i), '[]'::jsonb) FROM generate_series(1, np) g(i)) AS sa,
-           (SELECT coalesce(jsonb_agg(coalesce(rw.sv -> g.i::text, vz) ORDER BY g.i), '[]'::jsonb) FROM generate_series(1, np) g(i)) AS sva
-      FROM rw),
-  -- a group's or other's split (and split_v) only with sp; a bucket's split always
-  gs AS (
-    SELECT ro.*, ro.nv || CASE WHEN np = 0 THEN '{}'::jsonb ELSE jsonb_build_object('split', ro.sa)
-                            || CASE WHEN ofp IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('split_v', ro.sva) END END AS o
-      FROM ro WHERE ro.lvl <> 'b'),
-  gj AS (SELECT gs.at, jsonb_agg(jsonb_build_object('value', gs.gk)
-                                  || CASE WHEN byp2 IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('value2', gs.gk2) END || gs.o ORDER BY gs.grk) AS groups,
-                count(*) AS k
-           FROM gs WHERE gs.lvl = 'g' GROUP BY gs.at),
-  oj AS (SELECT gs.at, jsonb_build_object('groups', gs.mrk - most_groups) || gs.o AS o FROM gs WHERE gs.lvl = 'o'),
-  s AS (SELECT x.at FROM generate_series(date_trunc(u, lo), date_trunc(u, hi), ('1 ' || u)::interval) x(at) WHERE u IS NOT NULL
-        UNION ALL SELECT 'infinity'::timestamp WHERE u IS NULL)
-  SELECT jsonb_build_object('buckets', coalesce(jsonb_agg(
-           jsonb_build_object('at', CASE WHEN u IS NOT NULL THEN to_char(s.at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END,
-                              'n', coalesce(tb.n, 0), 'split', coalesce(tb.sa, z0))
-           || CASE WHEN ofp IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('v', coalesce(tb.nv -> 'v', vz), 'split_v', coalesce(tb.sva, zv)) END
-           || CASE WHEN byp IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('groups', coalesce(gj.groups, '[]'::jsonb)) END
-           || CASE WHEN oj.o IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('other', oj.o) END ORDER BY s.at), '[]'::jsonb),
-         'scanned', (SELECT count(*) FROM r), 'partial', cut)
-         || CASE WHEN ofp IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('skipped', (SELECT count(*) FROM bx WHERE NOT bx.ok)) END,
-         sum(greatest(1, coalesce(gj.k, 0) + CASE WHEN oj.o IS NULL THEN 0 ELSE 1 END))
-    INTO out, ncell
-    FROM s LEFT JOIN ro tb ON tb.at = s.at AND tb.lvl = 'b' LEFT JOIN gj ON gj.at = s.at LEFT JOIN oj ON oj.at = s.at;
-  IF byp IS NOT NULL AND ncell > most_cells THEN
-    RAISE EXCEPTION 'tally: more than % cells', most_cells USING ERRCODE = '54000';
-  END IF;
-  RETURN out;
+  partial := place IS NOT NULL;
 END$$;
-
--- ---- core_sum: one numeric field over the nodes linked to a node, counting only what a named group wrote
--- A node counts when the link was written by the group, the group created the node and wrote its current revision, the caller may see it,
--- and its body is of the kind named with a number in that field. A node that passes all but the last counts in `skipped`. "By the group"
--- is the group itself, a member at any depth, or a holder of change on it. No row for a node or a group the caller may not see.
-CREATE FUNCTION core_sum(x uuid, k smallint, outward boolean, field text, grp uuid, mkind text)
-RETURNS TABLE (total numeric, counted bigint, skipped bigint)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-BEGIN
-  IF me IS NULL OR x IS NULL OR grp IS NULL OR field IS NULL OR k IS NULL OR k IN (1, 2, 3) OR NOT public.core_may_see(x) OR NOT public.core_may_see(grp) THEN RETURN; END IF;   -- review core-fg #1: only who may see the group (never a member alone: that would probe others' membership)
-  RETURN QUERY
-    WITH m AS (
-      SELECT l.dst AS id FROM public.link l WHERE outward AND l.src = x AND l.kind = k AND public.core_in_group(l.by, grp)
-      UNION ALL
-      SELECT l.src FROM public.link l WHERE NOT outward AND l.dst = x AND l.kind = k AND public.core_in_group(l.by, grp)),
-    q AS (
-      SELECT CASE WHEN left(ltrim(n.body), 1) = '{' AND pg_input_is_valid(n.body, 'jsonb') THEN n.body::jsonb END AS b
-        FROM m JOIN public.node n ON n.id = m.id
-        JOIN public.core_creator cr ON cr.node = n.id
-       WHERE public.core_in_group(cr.holder, grp) AND public.core_in_group(n.by, grp) AND public.core_may_see(n.id)),
-    r AS (
-      SELECT q.b, coalesce(jsonb_typeof(q.b -> field) = 'number', false) AS num FROM q
-       WHERE q.b IS NOT NULL AND (mkind IS NULL OR q.b ->> 'kind' = mkind))
-    SELECT coalesce(sum((r.b ->> field)::numeric) FILTER (WHERE r.num), 0), count(*) FILTER (WHERE r.num), count(*) FILTER (WHERE NOT r.num)
-      FROM r;
-END$$;
-
--- ---- core_own_linked: the caller's own nodes linked to x, with their bodies, in one indexed read
--- Only nodes the caller created and linked. When somebody else wrote the current revision the body is NULL but the row is there: whoever
--- sums such nodes must learn that one was changed. The API does not call it: it is the owner's.
-CREATE FUNCTION core_own_linked(x uuid, k smallint) RETURNS TABLE (id uuid, body text, mine boolean)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-  WITH me AS (SELECT nullif(current_setting('core.caller', true), '')::uuid AS me)
-  SELECT n.id, CASE WHEN n.by = me.me THEN n.body END, n.by = me.me FROM me, public.link l
-    JOIN public.node n ON n.id = l.src
-    JOIN public.core_creator cr ON cr.node = l.src
-   WHERE l.dst = x AND l.kind = k AND l.by = me.me AND cr.holder = me.me AND k >= 100 AND public.core_may_see(x)
-$$;
-
--- ---- Who may call these
-GRANT EXECUTE ON FUNCTION
-  core_tally(text, jsonb, text[], text, int, int, jsonb, int, int, int, text[], text, text[], int, int, text[]),
-  core_sum(uuid, smallint, boolean, text, uuid, text)
- TO core_app;

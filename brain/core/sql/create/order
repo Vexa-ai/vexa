@@ -1,0 +1,101 @@
+# The order the files are loaded in, one a line: each after all it needs. create reads it.
+# A line `# == <folder>` begins a folder. It leans only on those above it, and create --to <folder> stops at its end.
+# Not here: first-account.sql, which makes the first Nodes when all of these are in, and the steps in upgrades/, for a Brain that people use.
+
+create/database-users.sql
+
+# Three folders that take from each other: who is asking, and which Setting holds, is asked of the rules in access.
+# == tables with nodes with access
+nodes/ids.sql
+nodes/caller.sql
+tables/search-words.sql
+tables/tables.sql
+tables/indexes.sql
+nodes/marks.sql
+nodes/facts.sql
+nodes/inside.sql
+nodes/names.sql
+nodes/settings.sql
+nodes/answers.sql
+create/brains-own-facts.sql
+
+access/rules.sql
+access/rights-read.sql
+access/guard-rights.sql
+access/sees.sql
+access/groups.sql
+access/who-else.sql
+access/site.sql
+access/walls.sql
+access/asking.sql
+access/locks.sql
+access/guard.sql
+access/guard-facts.sql
+access/grants.sql
+access/addresses.sql
+access/joining.sql
+access/going.sql
+access/programs.sql
+access/names.sql
+access/signed.sql
+access/passes.sql
+
+# == life
+life/ends.sql
+
+# == reading
+reading/holders.sql
+reading/condition.sql
+reading/own-links.sql
+reading/find.sql
+reading/count.sql
+reading/ladder.sql
+reading/like.sql
+reading/walk.sql
+reading/rights-on.sql
+reading/open.sql
+reading/changes.sql
+reading/reader-places.sql
+reading/site.sql
+
+# == packages
+packages/in-force.sql
+packages/automations.sql
+packages/kinds.sql
+packages/terms.sql
+packages/own-collection.sql
+packages/new-form.sql
+packages/left-behind.sql
+packages/versions.sql
+packages/declared.sql
+packages/accounts.sql
+packages/install/0-install.sql
+packages/install/1-read.sql
+packages/install/2-compare.sql
+packages/install/3-check-package.sql
+packages/install/3-check-nodes.sql
+packages/install/4-tell.sql
+packages/install/5-write.sql
+
+# == work
+work/runs.sql
+work/owned.sql
+work/outside-events.sql
+work/limits.sql
+work/sessions.sql
+work/job-marks.sql
+work/waiting-jobs.sql
+
+# == erase
+erase/what.sql
+erase/erase.sql
+erase/ask.sql
+
+# == health
+health/upkeep.sql
+health/made-from-the-truth.sql
+health/report.sql
+
+# == create
+create/upgrades/form.sql
+create/api-may-call.sql
