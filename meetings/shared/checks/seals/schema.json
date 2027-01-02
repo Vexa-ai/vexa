@@ -103,12 +103,6 @@
       "updated": "REAL NOT NULL",
       "value": "TEXT NOT NULL"
     },
-    "recap_use": {
-      "__create__": "CREATE TABLE recap_use (day TEXT NOT NULL, who TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(day, who))",
-      "amount": "INTEGER NOT NULL",
-      "day": "TEXT NOT NULL PRIMARY KEY",
-      "who": "TEXT NOT NULL PRIMARY KEY"
-    },
     "sensor_grants": {
       "__create__": "CREATE TABLE sensor_grants (id TEXT PRIMARY KEY, actor TEXT NOT NULL, connection TEXT NOT NULL, scope TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, revoked REAL NOT NULL DEFAULT 0, issued_via TEXT NOT NULL DEFAULT '')",
       "__indexes__": "CREATE INDEX sensor_grants_by_person ON sensor_grants(actor, connection)",

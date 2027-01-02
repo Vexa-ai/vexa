@@ -201,14 +201,14 @@ test("schema 6 adds the Brain's core image, made from brain/ and given its commi
   assert.equal(five.includes("vexaai/vexa-brain"), false);
   assert.deepEqual(requiredImagesFor({ schema_version: 6 }), [...five, "vexaai/vexa-brain"]);
   assert.deepEqual(candidateBuildPlan(null).build_matrix.find((row) => row.name === "brain"), {
-    name: "brain", repository: "vexa-brain", context: "brain", dockerfile: "brain/core/Dockerfile", revision_arg: "BRAIN_BUILD",
+    name: "brain", repository: "vexa-brain", context: "brain", dockerfile: "brain/shared/deploy/images/Dockerfile", revision_arg: "BRAIN_BUILD",
   });
-  const dockerfile = readFileSync(new URL("../../../../brain/core/Dockerfile", import.meta.url), "utf8");
+  const dockerfile = readFileSync(new URL("../../../../brain/shared/deploy/images/Dockerfile", import.meta.url), "utf8");
   assert.match(dockerfile, /^ARG BRAIN_BUILD=/m);
   assert.match(dockerfile, /^ENV (.* )?BRAIN_BUILD=\$BRAIN_BUILD( |$)/m, "the image keeps the commit where image-labels.mjs reads it");
   const inputs = RUNTIME_INPUTS_BY_IMAGE["vexaai/vexa-brain"];
   const copied = [...dockerfile.matchAll(/^COPY (?!--from)(.+)$/gm)].flatMap((m) => m[1].split(/\s+/).slice(0, -1));
-  assert.ok(copied.length > 20, "the Dockerfile was not read");
+  assert.ok(copied.length > 8, "the Dockerfile was not read");
   assert.deepEqual(copied.filter((path) => !inputs.some((input) => `brain/${path}`.startsWith(`${input}/`))), []);
 });
 

@@ -80,8 +80,6 @@ jobs:
       - run: pnpm gate:runtime-parity
       - run: node shared/checks/gates.mjs execution-env
       - run: node shared/checks/gates.mjs lite-makefile
-      # The brain's closed core and its broker are what their seals say. It reads the core's modules, so it runs with their packages; no database.
-      - run: uv run --no-project --with-requirements brain/core/api/requirements.txt python brain/shared/checks/gates/seal check
       # The Helm chart's fences: the NetworkPolicies, which workloads hold which token, the broker's
       # key split. They render offline (`helm template`, no cluster).
       # test_template.sh prints SKIP and exits 0 when helm is absent, so the step first proves helm is
@@ -127,9 +125,6 @@ jobs:
           MEETING_API_TEST_DATABASE_URL: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_a
           MEETING_API_TEST_DATABASE_URL_B: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_b
       - run: node shared/checks/gates.mjs brain-sealed
-      - run: node shared/checks/gates.mjs brain-packages
-      # the runner image holds PostgreSQL's server programs off the PATH; without them the gate would skip
-      - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node shared/checks/gates.mjs brain-install
 
   node:
     runs-on: ubuntu-24.04

@@ -3,8 +3,8 @@
 **Status:** Proposed · 2026-07-03 · **on hold**
 
 > The split and its sync trains are not in use. `Vexa-ai/vexa` is where product and governance files
-> change today; the sync tooling under `carve/` is kept but not run. The text below records the
-> proposal as it was made.
+> change today, and the sync tooling is not in the tree. The text below records the proposal as it
+> was made.
 
 ## Context
 

@@ -197,7 +197,9 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
     "shared/docs/licenses",
   ],
   "vexaai/vexa-brain": [
+    "brain/agent",
     "brain/core",
+    "brain/installer",
     "brain/shared",
   ],
 };
@@ -270,7 +272,7 @@ export const BUILD_MATRIX_BY_IMAGE = {
     name: "brain",
     repository: "vexa-brain",
     context: "brain",
-    dockerfile: "brain/core/Dockerfile",
+    dockerfile: "brain/shared/deploy/images/Dockerfile",
     revision_arg: "BRAIN_BUILD",
   },
 };
