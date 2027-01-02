@@ -107,14 +107,14 @@ const NOT_MODULES = new Set(["tests", "doubles"]);
 // Projects that hold tests and scripts and no module of a service.
 const NO_MODULES = new Set(["meetings/shared/deploy/compose/tests",
   "meetings/shared/deploy/lite", "meetings/shared/deploy/storage", "meetings/gateway/tests/meeting-status-ws",
-  "meetings/gateway/tests/webhook-signing", "brain/shared/deploy"]);
+  "meetings/gateway/tests/webhook-signing", "brain/shared/deploy/images"]);
 const unread = [];        // projects found with no module to read: a gate that skips one in silence proves nothing
 // A test harness whose files stand in its own folder: it is one module, by this name.
 const HARNESSES = { "meetings/gateway/tests/conformance": "conformance" };
 // Code that is no project: the folder, the name its edges are reported by, and the folders its programs put on the path.
 const PLAIN = [{ dir: "brain", module: "brain", paths: ["brain/core/api", "brain/installer"] }];
 // A project that only lists what its scripts install: they are read with the folder around it.
-const WITH_PARENT = new Set(["brain/shared/deploy"]);
+const WITH_PARENT = new Set(["brain/shared/deploy/images"]);
 // The core's folder `mcp` has the name of the public MCP library: an import of it says nothing.
 const AMBIGUOUS = new Set(["mcp"]);
 const isTest = (path) => /(^|\/)(tests?|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*|[^/]*_test)\.py$/.test(path);
