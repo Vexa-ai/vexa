@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v3/condition.schema.json",
+  "title": "condition",
+  "description": "When something holds. The same for an Automation, a Tool, a Step and a search. A search may read only record.",
+  "$ref": "#/$defs/condition",
+  "$defs": {
+    "sentence": {
+      "description": "What the caller hears: written out, or worked out and then cut at 1000 letters.",
+      "anyOf": [{"type": "string", "minLength": 1, "maxLength": 200}, {"$ref": "words.schema.json#/$defs/operation"}]
+    },
+    "checks": {
+      "type": "array", "minItems": 1, "maxItems": 16,
+      "items": {
+        "type": "object", "required": ["that", "say"], "additionalProperties": false,
+        "properties": {"that": {"$ref": "#/$defs/condition"}, "say": {"$ref": "#/$defs/sentence"}}
+      }
+    },
+    "told": {
+      "type": "array", "minItems": 1, "maxItems": 16,
+      "items": {
+        "type": "object", "required": ["when", "say"], "additionalProperties": false,
+        "properties": {"when": {"$ref": "#/$defs/condition"}, "say": {"$ref": "#/$defs/sentence"}}
+      }
+    },
+    "answers": {
+      "description": "An operation that answers yes or no, or reads one that stands there.",
+      "allOf": [{"$ref": "words.schema.json#/$defs/operation"}],
+      "properties": {
+        "op": {
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+            "in",
+            "contains",
+            "starts_with",
+            "exists",
+            "missing",
+            "past",
+            "future",
+            "and",
+            "or",
+            "not",
+            "if",
+            "coalesce",
+            "to_bool",
+            "get",
+            "field",
+            "var",
+            "setting"
+          ]
+        }
+      }
+    },
+    "condition": {"description": "Of an Automation, a Tool or a Step.", "anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group1"}]},
+    "group1": {
+      "description": "All of these, or any of these. At most 4 inside each other.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group2"}]}},
+        "any": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group2"}]}}
+      }
+    },
+    "group2": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group3"}]}},
+        "any": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group3"}]}}
+      }
+    },
+    "group3": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group4"}]}},
+        "any": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}, {"$ref": "#/$defs/group4"}]}}
+      }
+    },
+    "group4": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}]}},
+        "any": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/answers"}]}}
+      }
+    },
+    "asked": {
+      "description": "An example: a condition, what it may read, and whether it holds. Here and in a search the answer is the same.",
+      "type": "object",
+      "required": ["asks", "answers"],
+      "additionalProperties": false,
+      "properties": {
+        "asks": {
+          "type": "object",
+          "required": ["condition", "so_far"],
+          "additionalProperties": false,
+          "properties": {"condition": {"$ref": "#/$defs/condition"}, "so_far": {"type": "object"}}
+        },
+        "answers": {"type": "boolean"}
+      }
+    },
+    "of_a_search": {
+      "description": "The operations a search knows of what a record says. The database works them out by core/sql/reading/condition.sql, a run by core/api/language, and both run the same examples.",
+      "enum": ["get", "field", "eq", "ne", "lt", "le", "gt", "ge", "in", "contains", "starts_with", "exists", "missing", "past", "future", "and", "or", "not", "now", "now_plus"]
+    },
+    "searched": {
+      "description": "An example: a condition as it is sent for a search, and whether a search takes it.",
+      "type": "object",
+      "required": ["asks", "answers"],
+      "additionalProperties": false,
+      "properties": {
+        "asks": {"type": "object", "required": ["condition"], "additionalProperties": false, "properties": {"condition": true}},
+        "answers": {"type": "boolean"}
+      }
+    }
+  }
+}

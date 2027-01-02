@@ -1,0 +1,14 @@
+[
+ {"title": "another site, by a press", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "https://example.test/"}, "answers": {"stands": true}}},
+ {"title": "a path on this site", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "/app/tasks"}, "answers": {"stands": true}}},
+ {"title": "a value of ours goes to nobody else", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "https://example.test/{name}"}, "answers": {"stands": false}}},
+ {"title": "a value alone: the panel looks at it when it draws", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "{meeting_url}"}, "answers": {"stands": true}}},
+ {"title": "code for an address", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "javascript:alert(1)"}, "answers": {"stands": false}}},
+ {"title": "the same with a tab in it", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "java\tscript:alert(1)"}, "answers": {"stands": false}}},
+ {"title": "another site by two strokes", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "//example.test/x"}, "answers": {"stands": false}}},
+ {"title": "the same with strokes the other way", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "\\\\example.test\\x"}, "answers": {"stands": false}}},
+ {"title": "an address without a lock", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "pressed", "address": "http://example.test/"}, "answers": {"stands": false}}},
+ {"title": "a picture of this site", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "fetched", "address": "/a.png"}, "answers": {"stands": true}}},
+ {"title": "a picture from elsewhere: its owner would learn who looks", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "fetched", "address": "https://example.test/a.png"}, "answers": {"stands": false}}},
+ {"title": "one of several from elsewhere", "schema": "page.schema.json#/$defs/address", "verdict": "accept", "value": {"asks": {"how": "fetched", "address": "/a.png, https://example.test/b.png"}, "answers": {"stands": false}}}
+]

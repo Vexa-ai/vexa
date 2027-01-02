@@ -1,0 +1,9 @@
+[
+ {"title": "a line that opens a list", "schema": "page.schema.json#/$defs/menu_line", "verdict": "accept", "value": {"label": "Tasks", "kind": "Task", "under": "chores", "columns": ["name", "until"], "icon": "check", "rank": 10, "order": "-until"}},
+ {"title": "a line that opens nothing", "schema": "page.schema.json#/$defs/menu_line", "verdict": "refuse", "value": {"label": "Tasks", "under": "chores", "columns": ["name", "until"]}, "why": "a press on it would do nothing"},
+ {"title": "a line of a list without a column", "schema": "page.schema.json#/$defs/menu_line", "verdict": "refuse", "value": {"label": "Tasks", "kind": "Task", "under": "chores", "columns": []}, "why": "the list it opens would be empty, however many there are"},
+ {"title": "a line with a field nobody knows", "schema": "page.schema.json#/$defs/menu_line", "verdict": "refuse", "value": {"label": "Tasks", "kind": "Task", "under": "chores", "columns": ["name", "until"], "colour": "red"}, "why": "a field that has no form is drawn by nobody"},
+ {"title": "a part of the page of others", "schema": "page.schema.json#/$defs/page_part", "verdict": "accept", "value": {"page_html": "<shell-page-part on=\"Task\" rank=\"10\"><shell-read name=\"notes\" link=\"About\" kind=\"Note\"></shell-read></shell-page-part>", "page_links": {"About": "about"}, "rank": 10}},
+ {"title": "a part that does not say where among others it stands", "schema": "page.schema.json#/$defs/page_part", "verdict": "refuse", "value": {"page_html": "<shell-page-part on=\"Task\"></shell-page-part>"}, "why": "two Packages add to one page, and somebody has to be first"},
+ {"title": "a whole page as a part", "schema": "page.schema.json#/$defs/page_part", "verdict": "refuse", "value": {"page_html": "<shell-page kind=\"Task\"></shell-page>", "rank": 10}, "why": "a page stands alone, and a Kind has one"}
+]

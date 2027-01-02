@@ -1,0 +1,6 @@
+{
+ "title": "the service of one's own key answered",
+ "schema": "broker.schema.json#/$defs/own_answer",
+ "verdict": "accept",
+ "value": {"status": "ok", "answer": {"orders": []}}
+}

@@ -1,0 +1,144 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://example.test/contracts/database.v2/database.schema.json",
+ "title": "What the API may ask of the database",
+ "$defs": {
+  "code": {
+   "enum": [
+    "42501",
+    "VX004",
+    "VX006",
+    "VX007",
+    "25001",
+    "25006",
+    "22023",
+    "23505",
+    "23514",
+    "VX001",
+    "54000",
+    "40001",
+    "40P01",
+    "55P03",
+    "55006"
+   ]
+  },
+  "call": {
+   "$comment": "a call and its answer. A text `$Anna` is the id of what has this name in shared/stand; `?` in an answer is any value",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["asks", "answers"],
+   "properties": {
+    "asks": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": ["calls", "with"],
+     "properties": {
+      "as": {"type": ["string", "null"], "$comment": "who acts, by name; null: nothing was said of who acts"},
+      "through": {
+       "enum": [
+        "browser",
+        "confirm",
+        "machine",
+        "program",
+        "job",
+        "installer",
+        "agent",
+        "nobody",
+        "signin",
+        "connection",
+        "worker",
+        "automation",
+        "erase",
+        "asks",
+        "tries",
+        "site"
+       ]
+      },
+      "site": {"type": "string", "$comment": "the Site that a guest looks at"},
+      "fresh": {"type": "boolean"},
+      "only_look": {"type": "boolean"},
+      "at_group": {"type": "string"},
+      "calls": {"type": "string", "pattern": "^core_[a-z_]+$"},
+      "with": {"type": "object", "$comment": "the arguments by their names"},
+      "first": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["with"],
+        "oneOf": [{"required": ["calls"]}, {"required": ["writes"]}],
+        "properties": {
+         "named": {
+          "type": ["string", "object"],
+          "minLength": 1,
+          "minProperties": 1,
+          "additionalProperties": {"type": "string", "minLength": 1},
+          "$comment": "what it gives has this name from then on: the value, or of a row its `id`. For other columns of the row an object says which: {name: column}. `$` and the name stand for it, as for the names of shared/stand"
+         },
+         "writes": {
+          "enum": ["node", "link", "fact"],
+          "$comment": "a new row in this table, and no call; `with`: its columns. Only what `tables` of api_may.json lets the API do"
+         },
+         "as": {"type": "string"},
+         "through": {"type": "string"},
+         "site": {"type": "string"},
+         "fresh": {"type": "boolean"},
+         "calls": {"type": "string"},
+         "with": {"type": "object"}
+        },
+        "dependentSchemas": {"writes": {"properties": {"named": false}}}
+       },
+       "$comment": "what was done before, in the same database"
+      }
+     }
+    },
+    "answers": {
+     "oneOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["rows"],
+       "properties": {
+        "rows": {
+         "$comment": "a list of rows, each with its columns by name; for a function that gives one value a list with that value",
+         "type": ["array", "string"]
+        }
+       }
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": ["refuses"],
+       "properties": {"refuses": {"$ref": "#/$defs/code"}, "detail": {}, "constraint": {"type": "string"}}
+      }
+     ]
+    }
+   }
+  },
+  "report": {
+   "$comment": "what whoever puts a Brain up asks the database about itself, as the user core_reader, and its answer",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["asks", "answers"],
+   "properties": {
+    "asks": {
+     "oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["calls", "with"], "properties": {"calls": {"const": "core_report_parts"}, "with": {"type": "object", "maxProperties": 0}}},
+      {"type": "object", "additionalProperties": false, "required": ["calls", "with"], "properties": {"calls": {"const": "core_report"},
+       "with": {"type": "object", "additionalProperties": false, "required": ["part", "after"], "properties": {"part": {"type": "string"}, "after": {"type": ["string", "null"]}}}}}
+     ]
+    },
+    "answers": {
+     "oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["rows"], "properties": {"rows": {"type": "array", "items": {"oneOf": [
+       {"type": "object", "additionalProperties": false, "required": ["part", "must_be_nought"], "properties": {"part": {"type": "string"}, "must_be_nought": {"type": "boolean"}}},
+       {"type": "object", "additionalProperties": false, "required": ["name", "value", "looked_at", "left_out", "go_on"], "properties": {
+        "name": {"type": "string"}, "value": {"type": ["integer", "null"]}, "looked_at": {"type": "string"}, "left_out": {"type": "boolean"}, "go_on": {"type": ["string", "null"]}}}
+      ]}}}},
+      {"type": "object", "additionalProperties": false, "required": ["refuses"], "properties": {"refuses": {"$ref": "#/$defs/code"}}}
+     ]
+    }
+   }
+  }
+ }
+}

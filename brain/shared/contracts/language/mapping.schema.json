@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v3/mapping.schema.json",
+  "title": "mapping",
+  "description": "The body of a Mapping. Its values read what the service sent for this one; those of next read answer, items, last and sent.",
+  "$ref": "#/$defs/mapping",
+  "$defs": {
+    "mapping": {
+      "description": "How the answer of a service becomes Nodes.",
+      "type": "object",
+      "required": ["kind", "key", "node", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "Mapping"},
+        "key": {"description": "What the service calls this one.", "$ref": "words.schema.json#/$defs/value"},
+        "node": {
+          "type": "object",
+          "required": ["within", "kind", "match"],
+          "additionalProperties": false,
+          "properties": {
+            "within": {
+              "anyOf": [
+                {"anyOf": [{"$ref": "words.schema.json#/$defs/uuid"}, {"$ref": "words.schema.json#/$defs/seed"}]},
+                {"allOf": [{"$ref": "words.schema.json#/$defs/own"}, {"required": ["of", "grant"]}]}
+              ]
+            },
+            "kind": {"$ref": "words.schema.json#/$defs/kind"},
+            "match": {"$ref": "words.schema.json#/$defs/field"},
+            "key": {
+              "type": "object",
+              "required": ["within", "prefix"],
+              "additionalProperties": false,
+              "properties": {
+                "within": {"anyOf": [{"$ref": "words.schema.json#/$defs/uuid"}, {"$ref": "words.schema.json#/$defs/seed"}]},
+                "prefix": {"$ref": "words.schema.json#/$defs/field"}
+              }
+            }
+          }
+        },
+        "fields": {
+          "allOf": [
+            {"$ref": "words.schema.json#/$defs/fields"},
+            {
+              "minProperties": 1,
+              "not": {
+                "anyOf": [{"required": ["kind"]}, {"required": ["source"]}, {"required": ["request_id"]}, {"required": ["mapping"]}, {"required": ["skipped"]}]
+              }
+            }
+          ]
+        },
+        "name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "each": {
+          "description": "Where the list is, from answer. Without it the answer is one thing.",
+          "type": "string",
+          "pattern": "^answer(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["key", "within", "kind", "fields"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "object",
+                "required": ["prefix"],
+                "additionalProperties": false,
+                "properties": {"prefix": {"$ref": "words.schema.json#/$defs/field"}}
+              },
+              "within": {
+                "anyOf": [
+                  {"anyOf": [{"$ref": "words.schema.json#/$defs/uuid"}, {"$ref": "words.schema.json#/$defs/seed"}]},
+                  {"allOf": [{"$ref": "words.schema.json#/$defs/own"}, {"required": ["of", "grant"]}]}
+                ]
+              },
+              "kind": {"$ref": "words.schema.json#/$defs/kind"},
+              "fields": {
+                "allOf": [
+                  {"$ref": "words.schema.json#/$defs/fields"},
+                  {
+                    "minProperties": 1,
+                    "not": {
+                      "anyOf": [
+                        {"required": ["kind"]},
+                        {"required": ["source"]},
+                        {"required": ["request_id"]},
+                        {"required": ["mapping"]},
+                        {"required": ["skipped"]}
+                      ]
+                    }
+                  }
+                ]
+              },
+              "about": {"allOf": [{"$ref": "words.schema.json#/$defs/named"}, {"not": {"required": ["via"]}}]}
+            }
+          }
+        },
+        "max_items": {"type": "integer", "minimum": 1},
+        "next": {
+          "description": "How to ask for more.",
+          "type": "object",
+          "required": ["input", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "input": {"$ref": "words.schema.json#/$defs/input"},
+            "value": {"description": "What to send. Null, no or an empty text: there is no more.", "$ref": "words.schema.json#/$defs/operation"},
+            "keep": {
+              "description": "Where the next time begins, once all was read. Without it: from the start.",
+              "$ref": "words.schema.json#/$defs/operation"
+            },
+            "limit": {"type": "integer", "minimum": 1},
+            "resume": {"const": true}
+          },
+          "dependentRequired": {"keep": ["resume"]}
+        },
+        "per_person": {"const": true},
+        "carry": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "words.schema.json#/$defs/field"}},
+        "write": {"enum": ["facts", "fields"]},
+        "rules": {
+          "type": "object",
+          "minProperties": 1,
+          "$ref": "words.schema.json#/$defs/most_in_one",
+          "propertyNames": {"$ref": "words.schema.json#/$defs/field"},
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "object", "required": ["once"], "additionalProperties": false, "properties": {"once": {"const": true}}},
+              {
+                "type": "object",
+                "required": ["newer", "at"],
+                "additionalProperties": false,
+                "properties": {"newer": {"$ref": "words.schema.json#/$defs/field"}, "at": {"$ref": "words.schema.json#/$defs/value"}}
+              }
+            ]
+          }
+        }
+      },
+      "dependentRequired": {"next": ["each"], "carry": ["per_person"]},
+      "if": {"required": ["rules"]},
+      "then": {"required": ["write"], "properties": {"write": {"const": "fields"}}}
+    }
+  }
+}

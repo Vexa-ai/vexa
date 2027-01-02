@@ -1,0 +1,225 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://example.test/contracts/fact.v2/fact.schema.json",
+ "title": "The Facts the Brain writes itself",
+ "$defs": {
+  "fact": {
+   "oneOf": [{"$ref": "#/$defs/made"}, {"$ref": "#/$defs/changed"}, {"$ref": "#/$defs/link"}, {"$ref": "#/$defs/link_end"}, {"$ref": "#/$defs/link_gone"}, {"$ref": "#/$defs/ended"}, {"$ref": "#/$defs/back"}, {"$ref": "#/$defs/second_name"}, {"$ref": "#/$defs/agreed"}, {"$ref": "#/$defs/opened"}, {"$ref": "#/$defs/erase_asked"}, {"$ref": "#/$defs/erase_step"}, {"$ref": "#/$defs/erase_begun"}, {"$ref": "#/$defs/erased"}, {"$ref": "#/$defs/erased_here"}, {"$ref": "#/$defs/setting"}, {"$ref": "#/$defs/signin"}, {"$ref": "#/$defs/signed"}, {"$ref": "#/$defs/confirmed"}, {"$ref": "#/$defs/install_asked"}, {"$ref": "#/$defs/install_left"}, {"$ref": "#/$defs/switched"}, {"$ref": "#/$defs/turned"}, {"$ref": "#/$defs/all_turned"}, {"$ref": "#/$defs/given_to_everyone"}, {"$ref": "#/$defs/declared"}, {"$ref": "#/$defs/mapped"}, {"$ref": "#/$defs/trouble"}]
+  },
+  "made": {
+   "description": "a Node is made",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "rev"], "properties": {"op": {"const": "node.create"}, "rev": {"type": "integer", "minimum": 1}, "key": {"type": "string", "minLength": 1, "maxLength": 200}, "within": {"$ref": "#/$defs/id"}, "hand": {"enum": ["press", "job", "grant"]}, "grant": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}, "if": {"required": ["hand"], "properties": {"hand": {"const": "grant"}}}, "then": {"required": ["grant", "for"]}, "else": {"properties": {"grant": false, "for": false}}}}
+  },
+  "changed": {
+   "description": "its text is changed. The text before stands beside the Fact, in `before`",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "rev"], "properties": {"op": {"const": "node.edit"}, "rev": {"type": "integer", "minimum": 2}, "hand": {"enum": ["press", "job", "grant"]}, "grant": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}, "if": {"required": ["hand"], "properties": {"hand": {"const": "grant"}}}, "then": {"required": ["grant", "for"]}, "else": {"properties": {"grant": false, "for": false}}}}
+  },
+  "link": {
+   "description": "a link is made: one Fact on each Node, with the same `lid`",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "lid", "kind", "side"], "properties": {"op": {"const": "link.add"}, "lid": {"type": "integer", "minimum": 1}, "kind": {"type": "integer", "minimum": 1}, "side": {"enum": ["src", "dst"]}, "until": {"$ref": "#/$defs/time"}, "lapsed": {"const": true}, "hand": {"enum": ["press", "job", "grant"]}, "quiet": {"const": true}, "grant": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}, "allOf": [{"if": {"properties": {"side": {"const": "dst"}}}, "then": {"properties": {"hand": false}}, "else": {"properties": {"quiet": false}}}, {"if": {"required": ["quiet"]}, "then": {"properties": {"kind": {"anyOf": [{"enum": [2, 3, 4, 6]}, {"minimum": 100, "not": {"const": 110}}]}}}}, {"if": {"required": ["hand"], "properties": {"hand": {"const": "grant"}}}, "then": {"required": ["grant", "for"]}, "else": {"properties": {"grant": false, "for": false}}}]}}
+  },
+  "link_end": {
+   "description": "a link gets another end, or its time is over (`lapsed`)",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "lid", "kind", "side"], "properties": {"op": {"const": "link.until"}, "lid": {"type": "integer", "minimum": 1}, "kind": {"type": "integer", "minimum": 1}, "side": {"enum": ["src", "dst"]}, "until": {"$ref": "#/$defs/time"}, "lapsed": {"const": true}, "hand": {"enum": ["press", "job", "grant"]}, "quiet": {"const": true}, "grant": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}, "allOf": [{"if": {"properties": {"side": {"const": "dst"}}}, "then": {"properties": {"hand": false}}, "else": {"properties": {"quiet": false}}}, {"if": {"required": ["quiet"]}, "then": {"properties": {"kind": {"enum": [2, 3, 4]}}}}, {"if": {"required": ["hand"], "properties": {"hand": {"const": "grant"}}}, "then": {"required": ["grant", "for"]}, "else": {"properties": {"grant": false, "for": false}}}]}}
+  },
+  "link_gone": {
+   "description": "a link is taken back",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "lid", "kind", "side"], "properties": {"op": {"const": "link.remove"}, "lid": {"type": "integer", "minimum": 1}, "kind": {"type": "integer", "minimum": 1}, "side": {"enum": ["src", "dst"]}, "hand": {"enum": ["press", "job", "grant"]}, "quiet": {"const": true}, "grant": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}, "allOf": [{"if": {"properties": {"side": {"const": "dst"}}}, "then": {"properties": {"hand": false}}, "else": {"properties": {"quiet": false}}}, {"if": {"required": ["quiet"]}, "then": {"properties": {"kind": {"anyOf": [{"enum": [2, 3, 4, 6]}, {"minimum": 100, "not": {"const": 110}}]}}}}, {"if": {"required": ["hand"], "properties": {"hand": {"const": "grant"}}}, "then": {"required": ["grant", "for"]}, "else": {"properties": {"grant": false, "for": false}}}]}}
+  },
+  "ended": {
+   "description": "a Node ends",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "reason"], "properties": {"op": {"const": "node.end"}, "reason": {"type": "string", "minLength": 1, "$comment": "one word. Those the Brain writes stand in README.md"}, "because": {"type": "integer", "minimum": 1}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "back": {
+   "description": "it comes back",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "reason"], "properties": {"op": {"const": "node.unend"}, "reason": {"type": "string", "minLength": 1, "$comment": "one word. Those the Brain writes stand in README.md"}, "because": {"type": "integer", "minimum": 1}, "undoes": {"type": "integer", "minimum": 1}, "hand": {"enum": ["press", "job", "grant"]}, "grant": {"$ref": "#/$defs/id"}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "second_name": {
+   "description": "a second name",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "key"], "properties": {"op": {"const": "key.alias"}, "key": {"type": "string", "minLength": 1, "maxLength": 200}, "within": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "agreed": {
+   "description": "a yes to being in a Group was used, once; or the person said no to it. `consent`: the Fact that said it",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "consent"], "properties": {"op": {"enum": ["consent.used", "consent.refused"]}, "consent": {"type": "integer", "minimum": 1}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "opened": {
+   "description": "a Group is closed, or opened",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op"], "properties": {"op": {"enum": ["group.close", "group.open", "group.nobody_kept_it"]}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "erase_asked": {
+   "description": "a person asked to be erased, at this time",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "until"], "properties": {"op": {"const": "erase.asked"}, "until": {"$ref": "#/$defs/time"}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "erase_step": {
+   "description": "they changed their mind; or it began, and nothing of theirs runs; or it was given up, and it runs again",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op"], "properties": {"op": {"enum": ["erase.taken_back", "erase.stopped", "erase.opened"]}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "erase_begun": {
+   "description": "from here there is no way back, and how far it is",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "nodes"], "properties": {"op": {"const": "erase.begun"}, "nodes": {"type": "integer", "minimum": 0}, "groups": {"type": "array", "items": {"$ref": "#/$defs/id"}}, "went": {"type": "integer", "minimum": 0}, "next": {"type": "integer"}, "said": {"type": "integer"}, "words": {"const": true}, "cause": {"$ref": "#/$defs/cause"}}}},
+   "$comment": "nodes: how many went so far. groups: those that go with them. went: in this round, which goes on below the number `next`. words: what they said on Nodes that stay is gone; before that, it goes on below the Fact `said`"
+  },
+  "erased": {
+   "description": "a person is erased",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op"], "properties": {"op": {"const": "erase.done"}, "nodes": {"type": "integer", "minimum": 0}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "erased_here": {
+   "description": "an erase took Facts out of a Node that stays",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "core"}, "body": {"type": "object", "additionalProperties": false, "required": ["op"], "properties": {"op": {"const": "erase.removed"}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "setting": {
+   "description": "a Setting. Without `value` the usual one holds again. `for`: a limit for this Account or Group alone, in the Group the Fact is on",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "setting"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "key"], "properties": {"op": {"const": "setting"}, "key": {"type": "string", "minLength": 1}, "value": {}, "for": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "signin": {
+   "description": "what happened at a sign-in, on the Account",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "signin"}, "body": {"oneOf": [{"description": "a service proved another address", "type": "object", "additionalProperties": false, "required": ["did", "service", "address"], "properties": {"did": {"const": "address_proved"}, "service": {"type": "string", "minLength": 1}, "address": {"type": "string", "minLength": 1}}}, {"description": "the page they began at, the first time", "type": "object", "additionalProperties": false, "required": ["did", "page"], "properties": {"did": {"const": "came_from"}, "page": {"type": "string", "pattern": "^[a-z0-9-]{1,40}$"}}}, {"description": "one more way to sign in", "type": "object", "additionalProperties": false, "required": ["did", "service"], "properties": {"did": {"const": "signin_added"}, "service": {"type": "string", "minLength": 1}}}, {"description": "one way to sign in less", "type": "object", "additionalProperties": false, "required": ["did", "service"], "properties": {"did": {"const": "signin_ended"}, "service": {"type": "string", "minLength": 1}}}, {"description": "the machine made a link for somebody who was here before", "type": "object", "additionalProperties": false, "required": ["did", "until"], "properties": {"did": {"const": "link_made"}, "until": {"$ref": "#/$defs/time"}}}, {"description": "another device was let in", "type": "object", "additionalProperties": false, "required": ["did", "until"], "properties": {"did": {"const": "code_approved"}, "until": {"$ref": "#/$defs/time"}}}, {"description": "a key was made; never the key itself, only its id", "type": "object", "additionalProperties": false, "required": ["did", "key", "kind", "for", "until"], "properties": {"did": {"const": "key_made"}, "key": {"$ref": "#/$defs/id"}, "kind": {"enum": ["machine", "program", "broker", "installer", "agent"]}, "for": {"$ref": "#/$defs/id"}, "until": {"$ref": "#/$defs/time"}}}, {"description": "a key was taken back", "type": "object", "additionalProperties": false, "required": ["did", "key"], "properties": {"did": {"const": "key_taken_back"}, "key": {"$ref": "#/$defs/id"}}}, {"description": "a program was let in", "type": "object", "additionalProperties": false, "required": ["did", "program", "name", "home"], "properties": {"did": {"const": "program_let_in"}, "program": {"$ref": "#/$defs/id"}, "name": {"type": "string", "minLength": 1}, "home": {"type": "string", "minLength": 1}}}, {"description": "an erase was refused", "type": "object", "additionalProperties": false, "required": ["did", "why"], "properties": {"did": {"const": "not_erased"}, "why": {"type": "string", "minLength": 1}}}]}}
+  },
+  "signed": {
+   "description": "an act signed with one's own key",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "sign"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "hash", "act", "ops", "result", "relayed_by"], "properties": {"op": {"const": "signed-act"}, "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "act": {"enum": ["write", "erase", "batch", "join"], "$comment": "write and erase are written now. batch and join were, before: old Facts say so"}, "ops": {"type": "integer", "minimum": 0}, "result": {"const": "done"}, "relayed_by": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "confirmed": {
+   "description": "a person pressed an answer on the confirm page. `approves`: the very text they were shown",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "confirm"}, "body": {"type": "object", "additionalProperties": false, "required": ["op", "choice", "rev", "approves"], "properties": {"op": {"const": "confirm"}, "choice": {"type": "string", "minLength": 1, "maxLength": 40}, "rev": {"type": "integer", "minimum": 1}, "approves": {"type": "object", "additionalProperties": false, "required": ["node", "rev", "hash"], "properties": {"node": {"$ref": "#/$defs/id"}, "rev": {"type": "integer", "minimum": 1}, "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "install_asked": {
+   "description": "who asked for this version of a Package, on the Package at this Group. Without `version` it was taken out. The Group's own Account installs, so its name on the Fact does not say who",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"type": "string", "pattern": "^install:[^@]+$"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "who"], "properties": {"kind": {"const": "asked"}, "who": {"$ref": "#/$defs/id"}, "version": {"type": "string", "minLength": 1}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "install_left": {
+   "description": "what becomes of the Nodes of the Kinds that a Package drops",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"type": "string", "pattern": "^install:[^@]+$"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "kinds"], "properties": {"kind": {"const": "left"}, "kinds": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["do"], "properties": {"do": {"enum": ["stay", "move", "go"]}, "to": {"type": "string", "minLength": 1}, "days": {"type": "integer", "minimum": 0}}, "if": {"properties": {"do": {"const": "move"}}}, "then": {"required": ["to"]}}}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "switched": {
+   "description": "a Keeper switched an Automation on or off for a Group",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "switch"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "automation", "runs", "who"], "properties": {"kind": {"const": "automation switched"}, "automation": {"$ref": "#/$defs/id"}, "runs": {"type": "boolean"}, "who": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "turned": {
+   "description": "the Worker brought a Node to a new form, moved it or ended it; or left it, and `why` says so. `said`, `at`: what asked for it, the Kind and its revision, or the Package and its Fact",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "turn"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "said", "at"], "properties": {"kind": {"const": "turned"}, "said": {"$ref": "#/$defs/id"}, "at": {"type": "integer", "minimum": 1}, "why": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "all_turned": {
+   "description": "all Nodes of a Kind were gone through",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "turn"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "at"], "properties": {"kind": {"const": "all turned"}, "at": {"type": "integer", "minimum": 1}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "given_to_everyone": {
+   "description": "how far the Worker got in giving every Account what Packages declare for it, on «all». `of`: what is declared, hashed; `after`: the last Account; `done`: all were gone through",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "turn"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "of"], "properties": {"kind": {"const": "given to everyone"}, "of": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "after": {"$ref": "#/$defs/id"}, "done": {"const": true}, "cause": {"$ref": "#/$defs/cause"}}, "oneOf": [{"required": ["after"]}, {"required": ["done"]}]}}
+  },
+  "declared": {
+   "description": "this Node was made for a new Account because a Package declares it, and not by the person. `key`: its name there",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "signin"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "key"], "properties": {"kind": {"const": "declared"}, "key": {"type": "string", "minLength": 1}, "cause": {"$ref": "#/$defs/cause"}}}}
+  },
+  "mapped": {
+   "description": "what a Mapping keeps of one thing it read, when its Step writes Facts",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"type": "string", "pattern": "^broker:.+$"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "mapping", "request_id", "fields"], "properties": {"kind": {"const": "mapped"}, "mapping": {"$ref": "#/$defs/id"}, "request_id": {"$ref": "#/$defs/id"}, "fields": {"type": "object", "maxProperties": 32, "propertyNames": {"$ref": "#/$defs/field"}, "additionalProperties": {"type": ["string", "number", "boolean"]}}, "skipped": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/field"}}, "grant": {"$ref": "#/$defs/id"}, "cause": {"$ref": "#/$defs/cause"}}}},
+   "$comment": "A field that is not there is left out, and never filled. `skipped`: those that were there and could not be read. `grant`: by which it was read, when it was asked as a person"
+  },
+  "trouble": {
+   "description": "the Worker says on «all» what no run can tell. Once a day at most for each `what`",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["source", "body"],
+   "properties": {"source": {"const": "worker"}, "body": {"type": "object", "additionalProperties": false, "required": ["kind", "what", "since"], "properties": {"kind": {"const": "trouble"}, "what": {"enum": ["changes_lost", "erase_failed", "key_open", "disk_low", "erase_waits"]}, "since": {"$ref": "#/$defs/time"}, "count": {"type": "integer", "minimum": 1}, "names": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "cause": {"$ref": "#/$defs/cause"}}}},
+   "$comment": "changes_lost: the Worker stood still longer than changes are kept, so some Automations did not begin. erase_failed: an erase failed ten times in a row, or is not done a day after it began. key_open: a person is erased, and the Broker did not say that what they had at these services is ended. disk_low: so many percent of the disk of the database are free, fewer than 15. erase_waits: the day of so many has come, and a Group of theirs in which others work has no other Keeper. No person is named"
+  },
+  "id": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+  },
+  "time": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}"
+  },
+  "field": {
+   "type": "string",
+   "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+  },
+  "cause": {
+   "description": "Written by an Automation, for this run (`item`); or in a job, in this session. The database adds it, and nobody else may: a Fact without it was written by a person or a program at their own word",
+   "oneOf": [{"type": "object", "additionalProperties": false, "required": ["automation", "rev", "item", "depth"], "properties": {"automation": {"$ref": "#/$defs/id"}, "rev": {"type": "integer", "minimum": 1}, "item": {"$ref": "#/$defs/id"}, "depth": {"type": "integer", "minimum": 1}, "event": {"type": "integer", "minimum": 1}, "chain": {"type": "object", "additionalProperties": false, "required": ["id", "by", "seen"], "properties": {"id": {"type": "string", "pattern": "^[A-Za-z0-9:/_.-]{1,200}$"}, "by": {"$ref": "#/$defs/id"}, "seen": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{16}$"}}}}}, "$comment": "event: the Fact that began the run, absent when a schedule did"}, {"type": "object", "additionalProperties": false, "required": ["session"], "properties": {"session": {"$ref": "#/$defs/id"}}}]
+  }
+ }
+}

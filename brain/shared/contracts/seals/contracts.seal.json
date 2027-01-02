@@ -1,0 +1,15 @@
+{
+ "says": "The mark of each contract. Written by `shared/checks/sealed write`, never by hand",
+ "contracts": {
+  "api": "68e97b5deedf859ff56e4eb1f96e215fdeabc224541d3797cc22732aced53e6d",
+  "broker": "7170083c1f43965217c269086f83c658e006cfe413c8302445976568609601f6",
+  "database": "6de89362263afa04b2ffd90939551866fa90f6ba83f32ba37cca4534ea9bbf1b",
+  "fact": "f1f89d67ba7bfdff8e98beab0a7cc9872e38f7b792d5d2bb212fc20b38c3b9dc",
+  "jobs": "1b57436a0e52e1ba67529cfb41cd9b6f5cefa15a6c6835ea5c1fd5a0844ad2ed",
+  "language": "e3ab644751f561d61527297bdea47959e75aea6dc81baa845a9190caeb5b5111",
+  "package": "23ad6fe67a564f8d3aeedae9b4bcc5a3d1ad3755b68ac9cebfc3358e57d3d29a",
+  "page": "aefcd5aa7b0676f5e6cb5eea05dd905614fe4318958cccf5a002ba3f2892950b",
+  "sides.json": "7f08d89415364a4d3f4f29f332c7d1a6004d105acf429b1e91f1798008aafc25",
+  "examples.py": "4fc33b67d84651778eca2d5bc9d8d27605e6fb20a72a99a53bc9ab9827b28026"
+ }
+}

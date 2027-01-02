@@ -1,0 +1,339 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v3/tool.schema.json",
+  "title": "tool",
+  "description": "The body of a Tool. What needs more than one part of it at once is asked by the code alone: core/api/language.",
+  "$ref": "#/$defs/tool",
+  "$defs": {
+    "input": {
+      "description": "One input, or each member of a list. Another word only tells whoever fills it in. With a pattern goes a maxLength.",
+      "type": "object",
+      "dependentRequired": {"pattern": ["maxLength"]},
+      "properties": {
+        "type": {
+          "anyOf": [
+            {"enum": ["string", "integer", "number", "boolean", "object", "array", "null"]},
+            {"type": "array", "minItems": 1, "items": {"enum": ["string", "integer", "number", "boolean", "object", "array", "null"]}}
+          ]
+        },
+        "enum": {"type": "array", "minItems": 1},
+        "secret": {"type": "boolean"},
+        "minLength": {"type": "integer", "minimum": 0},
+        "maxLength": {"type": "integer", "minimum": 0},
+        "minItems": {"type": "integer", "minimum": 0},
+        "maxItems": {"type": "integer", "minimum": 0},
+        "minimum": {"type": "number"},
+        "maximum": {"type": "number"},
+        "pattern": {"type": "string", "maxLength": 1000},
+        "items": {"$ref": "#/$defs/input"}
+      }
+    },
+    "linked_way": {
+      "description": "One way of a search along links, said from the Node that is found.",
+      "type": "object",
+      "required": ["to", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "to": {"$ref": "words.schema.json#/$defs/value"},
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["kind"],
+            "additionalProperties": false,
+            "properties": {"kind": {"$ref": "words.schema.json#/$defs/link"}, "way": {"enum": ["out", "in"]}, "upto": {"$ref": "words.schema.json#/$defs/value"},
+                           "of_kind": {"$ref": "words.schema.json#/$defs/kind"}}
+          }
+        }
+      }
+    },
+    "by_inputs": {
+      "description": "A name made of what was filled in: the same inputs, the same Node.",
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {"type": "array", "minItems": 1, "$ref": "words.schema.json#/$defs/most_in_one", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "field": {
+          "type": "object",
+          "required": ["input", "path"],
+          "additionalProperties": false,
+          "properties": {"input": {"type": "string", "minLength": 1}, "path": {"$ref": "words.schema.json#/$defs/path"}}
+        }
+      },
+      "minProperties": 1
+    },
+    "for_my_group": {
+      "description": "A name for all in the Group of who calls, the same for each Tool of the Package: <package>:<prefix>:<key>. The make has bring_back.",
+      "type": "object",
+      "required": ["key", "within", "prefix"],
+      "additionalProperties": false,
+      "properties": {"key": {"$ref": "words.schema.json#/$defs/value"}, "within": {"const": "my_group"}, "prefix": {"$ref": "words.schema.json#/$defs/field"}}
+    },
+    "some_fields": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"$ref": "words.schema.json#/$defs/field"}},
+    "unless_like": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "same": {"$ref": "#/$defs/some_fields"},
+        "but": {"$ref": "words.schema.json#/$defs/value"},
+        "tied": {
+          "type": "object", "required": ["link", "to"], "additionalProperties": false,
+          "properties": {"link": {"$ref": "words.schema.json#/$defs/link"}, "to": {"$ref": "words.schema.json#/$defs/value"}}
+        }
+      }
+    },
+    "typed_in": {
+      "type": "object",
+      "required": ["op", "args"],
+      "additionalProperties": false,
+      "properties": {"op": {"const": "get"}, "args": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"type": "string", "pattern": "^inputs\\.\\w+$"}}}
+    },
+    "make": {
+      "type": "object",
+      "required": ["op", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "make"},
+        "within": {
+          "anyOf": [
+            {"$ref": "words.schema.json#/$defs/node"},
+            {"$ref": "words.schema.json#/$defs/own"},
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {"anyOf": [{"$ref": "words.schema.json#/$defs/node"}, {"$ref": "words.schema.json#/$defs/own"}]}
+            }
+          ]
+        },
+        "body": {
+          "allOf": [{"$ref": "words.schema.json#/$defs/fields"}, {"required": ["kind"], "properties": {"kind": {"$ref": "words.schema.json#/$defs/kind"}}}]
+        },
+        "key": {"anyOf": [{"$ref": "#/$defs/by_inputs"}, {"$ref": "#/$defs/for_my_group"}, {"$ref": "words.schema.json#/$defs/named"}, {"type": ["string", "integer"], "minLength": 1}, {"$ref": "words.schema.json#/$defs/operation"}]},
+        "bring_back": {"const": true},
+        "picture_from": {"$ref": "#/$defs/typed_in"},
+        "unless_like": {"$ref": "#/$defs/unless_like"},
+        "check": {"$ref": "condition.schema.json#/$defs/checks"},
+        "tell": {"$ref": "condition.schema.json#/$defs/told"},
+        "each": {"$ref": "words.schema.json#/$defs/each"},
+        "save_as": {"$ref": "words.schema.json#/$defs/field"}
+      },
+      "not": {"anyOf": [{"required": ["picture_from", "each"]}, {"required": ["unless_like", "each"]}]},
+      "if": {"required": ["unless_like"]}, "then": {"properties": {"body": {"required": ["name"]}}}
+    },
+    "edit": {
+      "type": "object",
+      "required": ["op", "node"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "edit"},
+        "node": {"$ref": "words.schema.json#/$defs/node"},
+        "fields": {"allOf": [{"$ref": "words.schema.json#/$defs/fields"}, {"not": {"required": ["kind"]}}]},
+        "places": {
+          "description": "A piece of text that stands there once, and what shall stand there.",
+          "type": "array",
+          "minItems": 1,
+          "$ref": "words.schema.json#/$defs/most_in_one",
+          "items": {
+            "type": "object",
+            "required": ["path", "old", "new"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {"$ref": "words.schema.json#/$defs/path"},
+              "old": {"$ref": "words.schema.json#/$defs/value"},
+              "new": {"$ref": "words.schema.json#/$defs/value"}
+            }
+          }
+        },
+        "inside_only": {"description": "Whether it goes out by no Site, with all that lies in it.", "anyOf": [{"type": "boolean"}, {"$ref": "words.schema.json#/$defs/operation"}]},
+        "from": {"allOf": [{"$ref": "words.schema.json#/$defs/fields"}, {"not": {"required": ["kind"]}}]},
+        "newer": {
+          "type": "object",
+          "required": ["field", "value"],
+          "additionalProperties": false,
+          "properties": {"field": {"$ref": "words.schema.json#/$defs/field"}, "value": {"$ref": "words.schema.json#/$defs/value"}}
+        },
+        "check": {"$ref": "condition.schema.json#/$defs/checks"},
+        "tell": {"$ref": "condition.schema.json#/$defs/told"},
+        "rev": {
+          "description": "The version that was read before: of the open Node, or one that was filled in.",
+          "allOf": [{"$ref": "words.schema.json#/$defs/operation"}],
+          "properties": {"op": {"const": "get"}, "args": {"items": {"pattern": "^(rev|inputs\\.[^.]+)$"}}}
+        },
+        "each": {"$ref": "words.schema.json#/$defs/each"}
+      },
+      "not": {"required": ["rev", "each"]},
+      "oneOf": [{"required": ["places"]}, {"required": ["fields"]}, {"required": ["inside_only"]}]
+    },
+    "link": {
+      "type": "object",
+      "required": ["op", "src", "dst", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "link"},
+        "src": {"$ref": "words.schema.json#/$defs/node"},
+        "dst": {"anyOf": [{"$ref": "words.schema.json#/$defs/node"}, {"$ref": "words.schema.json#/$defs/own"}]},
+        "kind": {"$ref": "words.schema.json#/$defs/link"},
+        "each": {"$ref": "words.schema.json#/$defs/each"}
+      }
+    },
+    "unlink": {
+      "type": "object",
+      "required": ["op", "src", "dst", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "unlink"},
+        "src": {"$ref": "words.schema.json#/$defs/node"},
+        "dst": {"anyOf": [{"$ref": "words.schema.json#/$defs/node"}, {"$ref": "words.schema.json#/$defs/own"}]},
+        "kind": {"$ref": "words.schema.json#/$defs/link"},
+        "each": {"$ref": "words.schema.json#/$defs/each"}
+      }
+    },
+    "get_node": {
+      "type": "object",
+      "required": ["op", "id"],
+      "additionalProperties": false,
+      "properties": {"op": {"const": "get_node"}, "id": {"$ref": "words.schema.json#/$defs/node"}, "wants": {"$ref": "words.schema.json#/$defs/value"}}
+    },
+    "get_node_by_name": {
+      "type": "object",
+      "required": ["op", "key"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "get_node_by_name"},
+        "key": {"$ref": "words.schema.json#/$defs/value"},
+        "within": {"$ref": "words.schema.json#/$defs/node"},
+        "wants": {"$ref": "words.schema.json#/$defs/value"}
+      }
+    },
+    "find": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "find"},
+        "kind": {"$ref": "words.schema.json#/$defs/value"},
+        "words": {"$ref": "words.schema.json#/$defs/value"},
+        "where": {
+          "description": "What of it reads record is judged by the database; the rest is worked out before.",
+          "$ref": "condition.schema.json#/$defs/condition"
+        },
+        "within": {"anyOf": [{"$ref": "words.schema.json#/$defs/node"}, {"$ref": "words.schema.json#/$defs/own"}]},
+        "right_of": {"$ref": "words.schema.json#/$defs/value"},
+        "linked": {
+          "description": "Only what is linked so, by every one of these ways; of those in an `any` one is enough. The steps are said from the Node that is found; `to` comes to a list of ids, and one of them is enough. A way whose `to` was not filled in asks nothing.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/linked_way"},
+              {"type": "object", "required": ["any"], "additionalProperties": false, "properties": {"any": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/$defs/linked_way"}}}}
+            ]
+          }
+        },
+        "order": {"$ref": "words.schema.json#/$defs/value"},
+        "ended": {"$ref": "words.schema.json#/$defs/value"},
+        "fields": {"$ref": "words.schema.json#/$defs/value"},
+        "after": {"$ref": "words.schema.json#/$defs/value"},
+        "most": {"$ref": "words.schema.json#/$defs/value"}
+      }
+    },
+    "walk": {
+      "type": "object",
+      "required": ["op", "node", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "walk"},
+        "node": {"$ref": "words.schema.json#/$defs/node"},
+        "kind": {"$ref": "words.schema.json#/$defs/link"},
+        "depth": {"$ref": "words.schema.json#/$defs/value"},
+        "way": {"enum": ["out", "in"]},
+        "fields": {"$ref": "words.schema.json#/$defs/value"},
+        "after": {"$ref": "words.schema.json#/$defs/value"},
+        "most": {"$ref": "words.schema.json#/$defs/value"}
+      }
+    },
+    "ask_about": {
+      "type": "object",
+      "required": ["op", "node", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "ask_about"},
+        "node": {"$ref": "words.schema.json#/$defs/node"},
+        "name": {"$ref": "words.schema.json#/$defs/value"},
+        "inputs": {"$ref": "words.schema.json#/$defs/value"}
+      }
+    },
+    "read_new": {
+      "type": "object",
+      "required": ["op", "node", "name", "inputs", "wait"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "read_new"},
+        "node": {"$ref": "words.schema.json#/$defs/node"},
+        "name": {"$ref": "words.schema.json#/$defs/value"},
+        "inputs": {"type": "object", "required": ["pick"], "additionalProperties": false, "properties": {"pick": {"$ref": "words.schema.json#/$defs/value"}}},
+        "wait": {"$ref": "words.schema.json#/$defs/value"},
+        "after": {"$ref": "words.schema.json#/$defs/value"}
+      }
+    },
+    "read": {
+      "oneOf": [
+        {"$ref": "#/$defs/get_node"},
+        {"$ref": "#/$defs/get_node_by_name"},
+        {"$ref": "#/$defs/find"},
+        {"$ref": "#/$defs/walk"},
+        {"$ref": "#/$defs/ask_about"},
+        {"$ref": "#/$defs/read_new"}
+      ]
+    },
+    "write": {
+      "oneOf": [
+        {"$ref": "#/$defs/make"},
+        {"$ref": "#/$defs/edit"},
+        {"$ref": "#/$defs/link"},
+        {"$ref": "#/$defs/unlink"},
+        {"$ref": "words.schema.json#/$defs/add_fact"},
+        {"$ref": "words.schema.json#/$defs/end"},
+        {"$ref": "words.schema.json#/$defs/bring_back"}
+      ]
+    },
+    "step": {"oneOf": [{"$ref": "#/$defs/read"}, {"$ref": "#/$defs/write"}]},
+    "tool": {
+      "description": "What a person or an agent may call. A field not named here is its Package's.",
+      "type": "object",
+      "required": ["kind", "name", "input_schema", "steps"],
+      "properties": {
+        "kind": {"const": "Tool"},
+        "name": {"$ref": "words.schema.json#/$defs/name"},
+        "description": {"description": "What a person or a model reads to choose it.", "type": "string"},
+        "input_schema": {
+          "description": "A JSON schema. An input with secret is never kept. None is called open_rev: by that name a call says which version of the open Node was read.",
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "object"},
+            "required": {"type": "array", "items": {"type": "string"}},
+            "properties": {"type": "object", "not": {"required": ["open_rev"]}, "additionalProperties": {"$ref": "#/$defs/input"}}
+          }
+        },
+        "steps": {
+          "description": "All of them read, or all of them write, and then in one write.",
+          "oneOf": [{"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/read"}}, {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/write"}}]
+        },
+        "on": {"description": "The Kind of the open Node it is offered on; Node for any.", "type": "string", "minLength": 1, "maxLength": 100},
+        "when": {"description": "Offered only while the open Node is so. It reads record and the time.", "$ref": "condition.schema.json#/$defs/condition"},
+        "needs_change": {"type": "boolean"},
+        "opens": {"anyOf": [{"type": "boolean"}, {"$ref": "words.schema.json#/$defs/field"}]},
+        "like_open": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 100}},
+        "lease": {"enum": ["take", "end"]},
+        "confirm": {"description": "A person says yes first.", "const": true}
+      },
+      "dependentRequired": {"when": ["on"], "needs_change": ["on"], "like_open": ["on"]}
+    }
+  }
+}

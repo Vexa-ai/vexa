@@ -1,8 +1,0 @@
-{
- "title": "no values",
- "schema": "limits.schema.json#",
- "verdict": "refuse",
- "value": {
-  "kind": "Limits"
- }
-}

@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v3/words.schema.json",
+  "title": "words",
+  "description": "The words of the language that more than one part uses. The other files point here.",
+  "$defs": {
+    "uuid": {"description": "The id of a Node.", "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "seed": {
+      "description": "A Node a Package brings, by its name. The installer puts the id in its place.",
+      "type": "string",
+      "pattern": "^@seed:[a-z0-9][a-z0-9:_.-]{0,127}$"
+    },
+    "name": {"description": "The name of a Connection or of a Tool.", "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+    "call": {"description": "The name of a call of a Connection, as broker.schema.json has it. None sends.", "$ref": "#/$defs/name", "not": {"pattern": "(^|[._-])send([._-]|$)"}},
+    "field": {"description": "A field of a Node, or a name for an answer.", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+    "setting": {"description": "The key of a Setting. That of a Package stands under its name: meetings.ready_before.", "type": "string", "pattern": "^([a-z][a-z0-9]{0,39}\\.)?[a-z][a-z0-9_]{0,63}$"},
+    "kind": {"description": "The Kind of a Node.", "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+    "link": {"description": "The kind of a link, by its name.", "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+    "word": {"description": "One word that says why.", "type": "string", "pattern": "^[a-z][a-z_]{0,31}$"},
+    "input": {
+      "description": "The name of what is sent to a service, as `argname` of broker.schema.json has it. No cookie or session of a browser, and nothing by which the service sends mail.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$",
+      "not": {"pattern": "[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Ss][Ss][Ii][Oo][Nn]|^[Ss][Ee][Nn][Dd]([Uu][Pp][Dd][Aa][Tt][Ee][Ss]|[Nn][Oo][Tt][Ii][Ff][Ii][Cc][Aa][Tt][Ii][Oo][Nn][Ss])$"}
+    },
+    "path": {
+      "description": "Names with dots. With which name it may begin depends on the place, and the code asks that.",
+      "type": "string",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$"
+    },
+    "zone": {"description": "A zone of the clock, by its name.", "type": "string", "pattern": "^[A-Z][A-Za-z0-9_+-]{0,31}(/[A-Z][A-Za-z0-9_+-]{0,31}){0,2}$"},
+    "time_of_day": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+    "literal": {
+      "description": "Plain data with no operation in it.",
+      "not": {"type": "object", "required": ["op", "args"], "maxProperties": 2},
+      "items": {"$ref": "#/$defs/literal"},
+      "additionalProperties": {"$ref": "#/$defs/literal"}
+    },
+    "operation": {
+      "description": "One operation and what it takes. This is the whole list.",
+      "type": "object",
+      "required": ["op", "args"],
+      "additionalProperties": false,
+      "properties": {"op": {"type": "string"}, "args": {"type": "array", "items": {"$ref": "#/$defs/value"}}},
+      "oneOf": [
+        {"properties": {"op": {"enum": ["now"]}, "args": {"minItems": 0, "maxItems": 0}}},
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "len",
+                "exists",
+                "missing",
+                "past",
+                "future",
+                "not",
+                "to_text",
+                "to_int",
+                "to_bool",
+                "to_time",
+                "lower",
+                "plain_text",
+                "url_host",
+                "email_domain",
+                "unique",
+                "flatten",
+                "compact",
+                "now_plus",
+                "epoch"
+              ]
+            },
+            "args": {"minItems": 1, "maxItems": 1}
+          }
+        },
+        {
+          "properties": {
+            "op": {"enum": ["sub", "div", "mod", "eq", "ne", "lt", "le", "gt", "ge", "in", "contains", "starts_with", "join", "split"]},
+            "args": {"minItems": 2, "maxItems": 2}
+          }
+        },
+        {"properties": {"op": {"enum": ["if", "replace"]}, "args": {"minItems": 3, "maxItems": 3}}},
+        {"properties": {"op": {"enum": ["add", "and", "or"]}, "args": {"minItems": 2, "maxItems": 63}}},
+        {"properties": {"op": {"enum": ["coalesce", "concat", "list"]}, "args": {"minItems": 1, "maxItems": 63}}},
+        {"properties": {"op": {"enum": ["first_link"]}, "args": {"minItems": 1, "maxItems": 2}}},
+        {"properties": {"op": {"const": "get"}, "args": {"minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/path"}}}},
+        {"properties": {"op": {"const": "var"}, "args": {"minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/field"}}}},
+        {"properties": {"op": {"const": "setting"}, "args": {"minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/setting"}}}},
+        {"properties": {"op": {"enum": ["field", "pluck"]}, "args": {"minItems": 2, "maxItems": 2, "prefixItems": [true, {"$ref": "#/$defs/path"}]}}},
+        {"properties": {"op": {"enum": ["map", "filter"]}, "args": {"minItems": 3, "maxItems": 3, "prefixItems": [true, {"$ref": "#/$defs/field"}]}}}
+      ]
+    },
+    "value": {
+      "description": "Plain data, or an operation. An operation may stand anywhere in plain data.",
+      "if": {"type": "object", "required": ["op", "args"], "maxProperties": 2},
+      "then": {"$ref": "#/$defs/operation"},
+      "else": {"items": {"$ref": "#/$defs/value"}, "additionalProperties": {"$ref": "#/$defs/value"}}
+    },
+    "most_in_one": {"maxItems": 32, "maxProperties": 32, "$comment": "More is a table, and belongs into Nodes of its own"},
+    "fields": {
+      "description": "Fields of a Node, each a value.",
+      "type": "object",
+      "$ref": "#/$defs/most_in_one",
+      "propertyNames": {"$ref": "#/$defs/field"},
+      "additionalProperties": {"$ref": "#/$defs/value"}
+    },
+    "named": {
+      "description": "A Node by its name among the names of a Group or of an Account. my_group: in an Automation the Group that the person it works for has for themselves. With via: not this one, but the one its field names.",
+      "type": "object",
+      "required": ["key", "within", "prefix"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"$ref": "#/$defs/value"},
+        "within": {"anyOf": [{"$ref": "#/$defs/operation"}, {"$ref": "#/$defs/seed"}, {"$ref": "#/$defs/uuid"}, {"const": "my_group"}]},
+        "prefix": {"$ref": "#/$defs/field"},
+        "via": {"$ref": "#/$defs/field"},
+        "by": {"$ref": "#/$defs/uuid"}
+      },
+      "dependentRequired": {"by": ["via"]}
+    },
+    "node": {
+      "description": "Which Node.",
+      "anyOf": [{"$ref": "#/$defs/operation"}, {"$ref": "#/$defs/seed"}, {"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/named"}]
+    },
+    "own": {
+      "description": "The own one that everybody has of a Collection of a Package that says each. Without of: that of the Group in which who called the Tool works. With of: that of this person alone, while their Grant lives.",
+      "type": "object",
+      "required": ["own"],
+      "additionalProperties": false,
+      "properties": {
+        "own": {"anyOf": [{"$ref": "#/$defs/seed"}, {"$ref": "#/$defs/uuid"}]},
+        "of": {"anyOf": [{"$ref": "#/$defs/operation"}, {"allOf": [{"$ref": "#/$defs/named"}, {"required": ["via", "by"]}]}]},
+        "grant": {"$ref": "#/$defs/name"}
+      },
+      "dependentRequired": {"of": ["grant"], "grant": ["of"]}
+    },
+    "their_grant": {
+      "description": "The living Grant of this person for this Connection.",
+      "type": "object",
+      "required": ["grant", "of"],
+      "additionalProperties": false,
+      "properties": {"grant": {"$ref": "#/$defs/name"}, "of": {"$ref": "#/$defs/own/properties/of"}}
+    },
+    "worked_out": {
+      "description": "An example: a value, what it may read, and what comes out.",
+      "type": "object",
+      "required": ["asks", "answers"],
+      "additionalProperties": false,
+      "properties": {
+        "asks": {
+          "type": "object",
+          "required": ["value", "so_far"],
+          "additionalProperties": false,
+          "properties": {"value": true, "so_far": {"type": "object"}}
+        },
+        "answers": {
+          "oneOf": [
+            {"type": "object", "required": ["gives"], "additionalProperties": false, "properties": {"gives": true}},
+            {"type": "object", "required": ["nothing"], "additionalProperties": false, "properties": {"nothing": {"const": true}}}
+          ]
+        }
+      }
+    },
+    "linked": {
+      "description": "Every Node linked to one.",
+      "type": "object",
+      "required": ["node", "link", "way", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "node": {"$ref": "#/$defs/node"},
+        "link": {"$ref": "#/$defs/link"},
+        "way": {"enum": ["out", "in"]},
+        "kind": {"$ref": "#/$defs/kind"},
+        "where": {"description": "Reads the linked Node as record.", "$ref": "condition.schema.json#/$defs/condition"}
+      }
+    },
+    "each": {
+      "description": "The Step once for each.",
+      "oneOf": [
+        {"type": "object", "required": ["linked"], "additionalProperties": false, "properties": {"linked": {"$ref": "#/$defs/linked"}}},
+        {"type": "object", "required": ["list"], "additionalProperties": false, "properties": {"list": {"$ref": "#/$defs/value"}}}
+      ]
+    },
+    "add_fact": {
+      "type": "object",
+      "required": ["op", "node", "body"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "add_fact"},
+        "node": {"$ref": "#/$defs/node"},
+        "body": {"$ref": "#/$defs/fields"},
+        "source": {"$ref": "#/$defs/value"},
+        "each": {"$ref": "#/$defs/each"}
+      }
+    },
+    "end": {
+      "type": "object",
+      "required": ["op", "node", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "end"},
+        "node": {"$ref": "#/$defs/node"},
+        "why": {"$ref": "#/$defs/word"},
+        "each": {"$ref": "#/$defs/each"}
+      }
+    },
+    "bring_back": {
+      "type": "object",
+      "required": ["op", "node", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "bring_back"},
+        "node": {"$ref": "#/$defs/node"},
+        "why": {"$ref": "#/$defs/word"},
+        "each": {"$ref": "#/$defs/each"}
+      }
+    },
+    "checked": {
+      "description": "An example: a whole body that has a right form, and whether it could work and is within these Settings.",
+      "type": "object",
+      "required": ["asks", "answers"],
+      "additionalProperties": false,
+      "properties": {
+        "asks": {
+          "type": "object",
+          "required": ["body"],
+          "additionalProperties": false,
+          "properties": {
+            "body": {"type": "object", "required": ["kind"]},
+            "settings": {"type": "object"},
+            "required": {
+              "description": "For a Tool: by the name of a Kind, the fields it requires.",
+              "type": "object",
+              "propertyNames": {"$ref": "#/$defs/kind"},
+              "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/field"}}
+            }
+          }
+        },
+        "answers": {"type": "boolean"}
+      }
+    }
+  }
+}

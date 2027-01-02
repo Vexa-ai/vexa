@@ -1,0 +1,4 @@
+[
+ {"title": "the words a text is found by, as numbers", "schema": "database.schema.json#/$defs/call", "verdict": "accept", "value": {"asks": {"as": "Anna", "through": "browser", "calls": "core_words_of", "with": {"body": "{\"kind\": \"Note\", \"title\": \"New\"}"}}, "answers": {"rows": ["?"]}}},
+ {"title": "a text of no words", "schema": "database.schema.json#/$defs/call", "verdict": "accept", "value": {"asks": {"as": "Anna", "through": "browser", "calls": "core_words_of", "with": {"body": ""}}, "answers": {"rows": [[]]}}}
+]

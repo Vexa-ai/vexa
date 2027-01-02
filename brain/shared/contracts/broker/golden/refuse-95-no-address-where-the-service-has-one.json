@@ -1,0 +1,59 @@
+{
+ "title": "no address where the service has one",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "their-crm",
+  "title": "Salesforce",
+  "host": "{org}",
+  "auth": "person",
+  "credential": {
+   "provider": "their_crm",
+   "oauth2": {
+    "client": "google",
+    "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token": "https://oauth2.googleapis.com/token",
+    "scopes": [
+     "openid",
+     "email"
+    ],
+    "params": {
+     "prompt": "consent"
+    },
+    "account": {
+     "call": "config.read",
+     "at": "user_email"
+    }
+   }
+  },
+  "grant_days": 365,
+  "calls": {
+   "config.read": {
+    "method": "GET",
+    "path": "/services/apexrest/heron/vexa/v1/config",
+    "args": [],
+    "money": false,
+    "keep": [
+     "accepts",
+     "user_email"
+    ]
+   },
+   "recap.put": {
+    "method": "PUT",
+    "path": "/services/apexrest/heron/vexa/v1/recaps/{id}",
+    "args": [
+     "id",
+     "updated_at",
+     "text"
+    ],
+    "money": false,
+    "keep": [
+     "result",
+     "salesforce_url"
+    ]
+   }
+  }
+ },
+ "why": "the sign-in at this service names no address, so the call would go nowhere"
+}

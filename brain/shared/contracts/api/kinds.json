@@ -1,0 +1,30 @@
+{
+ "says": "The Kinds the Brain itself knows, and what for. No Package may declare one of these names: by some of them it is decided who may see and change what. The core names no other Kind.",
+ "kinds": {
+  "User": "the Account of a person",
+  "Program": "the Account of a program a person let in",
+  "Account": "an Account of the Brain itself: no person, no program and no Automation",
+  "Erased": "what stays of an Account that was erased",
+  "Group": "what it is, brain/README.md says",
+  "Collection": "what it is, brain/README.md says",
+  "File": "a file",
+  "Waiting": "what waits for a person's yes",
+  "Setup": "a Package in force for a Group, and where its Nodes stand",
+  "Installed": "which version of a Package is in force",
+  "PackageRelease": "one version of a Package, as it was sent",
+  "Kind": "what a Node must look like",
+  "Type": "how a Node of a Kind is read and drawn",
+  "Contribution": "what a Package adds to the menu or to the page of another's Kind",
+  "LinkKind": "a link a Package adds",
+  "GlobalDeclaration": "one thing a Package says for the whole Brain",
+  "Tool": "what an Account can do with the Node it has open",
+  "Automation": "what is done by itself, in the name of an Account",
+  "Mapping": "how the answer of a service becomes Nodes",
+  "NodeFact": "what a Fact of a Package holds",
+  "Setting": "what can be set without a new version",
+  "Identity": "the Account as which the Automations of a Package act",
+  "Connection": "an outside service, as the Brain asks it",
+  "Grant": "what a person let the Brain do there, and until when",
+  "Site": "what guests see: its pages, and what they ask of the Brain"
+ }
+}

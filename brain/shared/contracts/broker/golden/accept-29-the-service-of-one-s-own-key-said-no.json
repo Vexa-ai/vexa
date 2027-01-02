@@ -1,0 +1,6 @@
+{
+ "title": "the service of one's own key said no",
+ "schema": "broker.schema.json#/$defs/own_answer",
+ "verdict": "accept",
+ "value": {"status": "refused", "reason": "the_service_said_no", "code": 403}
+}
